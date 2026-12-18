@@ -84,17 +84,16 @@ Run from the repo root, with the AWS profile from your checklist
    `cdk-hnb659fds-*` roles; you don't need AdministratorAccess on your user.
 4. **Review the change set**
    ```bash
-   npx -w @fog-mode/infrastructure cdk diff --profile fog-mode \
-     -c geminiModel=<model id> \
-     -c allowedOrigins=https://main.<amplify-app-id>.amplifyapp.com,http://localhost:3000
+   npx -w @fog-mode/infrastructure cdk diff --profile fog-mode
    ```
 5. **Deploy** (only after approval):
    ```bash
-   npx -w @fog-mode/infrastructure cdk deploy --profile fog-mode \
-     -c geminiModel=<model id> \
-     -c allowedOrigins=https://main.<amplify-app-id>.amplifyapp.com,http://localhost:3000
+   npx -w @fog-mode/infrastructure cdk deploy --profile fog-mode
    ```
    Note the `ApiUrl` output. Email stays **off** (`notificationsMode=disabled`).
+   The API accepts browser calls only from `http://localhost:3000` until the
+   site is on Amplify; then add its address and deploy again:
+   `-c allowedOrigins=https://main.<amplify-app-id>.amplifyapp.com,http://localhost:3000`
 6. **Point the frontend at it** (Amplify environment variables, then redeploy):
    `NEXT_PUBLIC_API_BASE_URL=<ApiUrl>` and `NEXT_PUBLIC_USE_MOCKS=false`.
 7. **Verify against the real services.** Each check is opt-in and must pass;
@@ -103,7 +102,7 @@ Run from the repo root, with the AWS profile from your checklist
    export AWS_PROFILE=fog-mode AWS_REGION=ap-south-1
    npm run test:integration -w @fog-mode/backend -- --secrets
    npm run test:integration -w @fog-mode/backend -- --rail <train> --station <code> --at <time with +05:30>
-   GEMINI_MODEL=<model id> npm run test:integration -w @fog-mode/backend -- --gemini
+   GEMINI_MODEL=gemini-3.8-flash npm run test:integration -w @fog-mode/backend -- --gemini
    npm run test:integration -w @fog-mode/backend -- --api <ApiUrl>
    ```
 8. **Turn on email, only after approval**, to the controlled inbox subscribed
@@ -111,7 +110,7 @@ Run from the repo root, with the AWS profile from your checklist
    ```bash
    ALERTS_TOPIC_ARN=arn:aws:sns:ap-south-1:<ACCOUNT_ID>:FogModeAlerts \
      npm run test:integration -w @fog-mode/backend -- --sns --confirm-send
-   npx -w @fog-mode/infrastructure cdk deploy --profile fog-mode -c notificationsMode=sns -c geminiModel=<model id> -c allowedOrigins=<…>
+   npx -w @fog-mode/infrastructure cdk deploy --profile fog-mode -c notificationsMode=sns
    ```
    SNS email goes to every confirmed subscriber of `FogModeAlerts`. SMS is
    not built (India requires DLT registration).
@@ -125,7 +124,7 @@ Run from the repo root, with the AWS profile from your checklist
 | `railApiBaseUrl` | `https://api.railradar.in` | must be https |
 | `railApiKeySecretName` | `fog-mode/railradar/api-key` | |
 | `geminiApiKeySecretName` | `fog-mode/gemini/api-key` | |
-| `geminiModel` | *(unset)* | the assistant answers 502 until set |
+| `geminiModel` | `gemini-3.8-flash` | Gemini model id; unset means the assistant answers 502 |
 | `alertsTopicName` | `FogModeAlerts` | imported, never created |
 | `allowedOrigins` | `http://localhost:3000` | comma list; `*` is refused |
 | `monitorShards` | `4` | buckets in the `dueForCheck` index |

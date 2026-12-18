@@ -9,6 +9,7 @@
     "alertsTopicName": "FogModeAlerts",
     "allowedOrigins": "http://localhost:3000",
     "monitorShards": "4",
-    "cli-telemetry": false
+    "cli-telemetry": false,
+    "geminiModel": "gemini-3.8-flash"
   }
 }
