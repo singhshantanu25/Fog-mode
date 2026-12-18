@@ -11,12 +11,13 @@ import { RailRadarProvider } from "../providers/railradar";
 import type { TrainDataProvider } from "../providers/types";
 import {
   DynamoAlertRepository,
+  DynamoEvaluationStore,
   DynamoJourneyRepository,
   DynamoLayoutRepository,
   DynamoObservationRepository,
   docClient,
 } from "../repositories/dynamo";
-import type { AlertRepository, JourneyRepository, LayoutRepository, ObservationRepository } from "../repositories/types";
+import type { AlertRepository, EvaluationStore, JourneyRepository, LayoutRepository, ObservationRepository } from "../repositories/types";
 
 /**
  * Everything a handler needs, injected so unit tests can pass in-memory
@@ -31,6 +32,8 @@ export interface Deps {
   journeys: JourneyRepository;
   observations: ObservationRepository;
   alerts: AlertRepository;
+  /** Atomic journey + alerts write for an evaluation. */
+  evaluations: EvaluationStore;
   layouts: LayoutRepository;
   events: EventPublisher;
   provider: TrainDataProvider;
@@ -58,7 +61,8 @@ export function awsDeps(service: string): Deps {
   const journeys = lazy(() => new DynamoJourneyRepository(doc, requireEnv("JOURNEYS_TABLE"), monitorShards()));
   const observations = lazy(() => new DynamoObservationRepository(doc, requireEnv("OBSERVATIONS_TABLE")));
   const alerts = lazy(() => new DynamoAlertRepository(doc, requireEnv("ALERTS_TABLE")));
-  const layouts = lazy(() => new DynamoLayoutRepository(doc, requireEnv("TRANSFERS_TABLE")));
+  const evaluations = lazy(() => new DynamoEvaluationStore(doc, journeys(), alerts(), requireEnv("ALERTS_TABLE")));
+  const layouts = lazy(() => new DynamoLayoutRepository(doc, requireEnv("TRANSFERS_TABLE"), optionalEnv("ALLOW_ILLUSTRATIVE_LAYOUTS", "false") === "true"));
   const events = lazy(() => new EventBridgePublisher(requireEnv("EVENT_BUS_NAME")));
   const provider = lazy((): TrainDataProvider => {
     if (railProviderName() === "mock") return new MockTrainProvider();
@@ -78,6 +82,7 @@ export function awsDeps(service: string): Deps {
     get journeys() { return journeys(); },
     get observations() { return observations(); },
     get alerts() { return alerts(); },
+    get evaluations() { return evaluations(); },
     get layouts() { return layouts(); },
     get events() { return events(); },
     get provider() { return provider(); },

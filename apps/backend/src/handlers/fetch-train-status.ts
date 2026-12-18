@@ -1,6 +1,7 @@
 import type { EventBridgeEvent } from "aws-lambda";
 import { createEvent, parseEvent } from "@fog-mode/event-contracts";
-import { normaliseObservation } from "@fog-mode/shared";
+import { invalidObservationReason, normaliseObservation } from "@fog-mode/shared";
+import { LIVE_ENGINE_CONFIG } from "../domain/live-config";
 import { newId } from "../lib/ids";
 import { snapshotToObservations } from "../providers/normalise";
 import { ProviderError } from "../providers/types";
@@ -28,6 +29,9 @@ export function makeFetchTrainStatusHandler(deps: Deps) {
       // All watches of a run share a train and date; the first one's station and time pick the run.
       const first = watches[0]!;
       snapshot = await deps.provider.getRun({ trainNumber, stationCode: first.stationCode, scheduledAt: first.scheduledAt });
+      if (!Number.isFinite(Date.parse(snapshot.providerUpdatedAt)) || !Number.isFinite(Date.parse(snapshot.fetchedAt))) {
+        throw new ProviderError("INVALID_RESPONSE", "Provider update time is not a valid timestamp");
+      }
     } catch (err) {
       if (!(err instanceof ProviderError)) throw err; // unknown errors retry, then go to the DLQ
       log.warn("Train status unavailable", { code: err.code, message: err.message });
@@ -43,9 +47,16 @@ export function makeFetchTrainStatusHandler(deps: Deps) {
     const storedIds: string[] = [];
     let ignored = 0;
     for (const obs of candidates) {
+      // Bad timestamps are rejected with a reason, never allowed to crash the run.
+      const invalid = invalidObservationReason(obs, LIVE_ENGINE_CONFIG);
+      if (invalid) {
+        ignored++;
+        log.warn("Observation rejected", { observationId: obs.observationId, kind: obs.kind, reason: invalid });
+        continue;
+      }
       if (obs.kind !== "LOCATION") {
         const existing = await deps.observations.forTrainAtStation(trainNumber, serviceDate, obs.stationCode);
-        const verdict = normaliseObservation(obs, existing);
+        const verdict = normaliseObservation(obs, existing, LIVE_ENGINE_CONFIG);
         if (!verdict.accepted) {
           ignored++;
           log.debug("Observation ignored", { observationId: obs.observationId, reason: verdict.reason });

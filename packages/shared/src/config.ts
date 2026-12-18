@@ -48,6 +48,12 @@ export interface EngineConfig {
     cooldownMinutes: number;
     /** Delay growth since the last notice that earns a "train delayed" alert. */
     delayStepMinutes: number;
+    /** How long an improved state must hold before "connection improving" is sent. */
+    recoveryConfirmMinutes: number;
+  };
+  observations: {
+    /** observedAt may be at most this far after receivedAt (clock skew allowance). */
+    maxFutureSkewMinutes: number;
   };
 }
 
@@ -77,5 +83,6 @@ export const DEFAULT_ENGINE_CONFIG: EngineConfig = {
       [Number.NEGATIVE_INFINITY, 1],
     ],
   },
-  alerts: { cooldownMinutes: 5, delayStepMinutes: 10 },
+  alerts: { cooldownMinutes: 5, delayStepMinutes: 10, recoveryConfirmMinutes: 3 },
+  observations: { maxFutureSkewMinutes: 2 },
 };

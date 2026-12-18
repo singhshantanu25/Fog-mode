@@ -4,6 +4,7 @@ import { shardFor } from "../domain/monitoring";
 import {
   ConflictError,
   type AlertRepository,
+  type EvaluationStore,
   type JourneyRecord,
   type JourneyRepository,
   type LayoutRepository,
@@ -104,6 +105,25 @@ export class MemoryAlertRepository implements AlertRepository {
   }
   async deleteForJourney(j: string) {
     for (const [key, a] of this.items) if (a.journeyId === j) this.items.delete(key);
+  }
+}
+
+/** In-memory double: JavaScript runs this without interleaving, so it is atomic. */
+export class MemoryEvaluationStore implements EvaluationStore {
+  /** Test hook: throw after the journey check, before anything is written. */
+  failNextCommit = false;
+  constructor(private readonly journeys: MemoryJourneyRepository, private readonly alerts: MemoryAlertRepository) {}
+  async commit(record: JourneyRecord, alerts: StoredAlert[]) {
+    const cur = this.journeys.items.get(record.journey.id);
+    if (!cur || cur.itemVersion !== record.itemVersion) throw new ConflictError();
+    if (this.failNextCommit) {
+      this.failNextCommit = false;
+      throw new Error("Simulated DynamoDB failure during commit");
+    }
+    const stored: StoredAlert[] = [];
+    for (const a of alerts) stored.push((await this.alerts.putIfAbsent(a)).alert);
+    const saved = await this.journeys.save(record);
+    return { record: saved, alerts: stored };
   }
 }
 

@@ -1,5 +1,6 @@
 import type { EventBridgeEvent } from "aws-lambda";
 import { createEvent, parseEvent } from "@fog-mode/event-contracts";
+import { MAX_DELIVERY_ATTEMPTS } from "../domain/evaluate";
 import { newId } from "../lib/ids";
 import { awsDeps, type Deps } from "../services/deps";
 
@@ -32,7 +33,16 @@ export function makeSendNotificationHandler(deps: Deps) {
       log.warn("Notification skipped: journey or alert no longer exists");
       return "missing";
     }
-    if (!(await deps.alerts.transitionDelivery(journeyId, deduplicationKey, "PENDING", "SENDING"))) {
+    // Claim it. PENDING is the first attempt; FAILED is a retry, allowed up
+    // to MAX_DELIVERY_ATTEMPTS. SENDING and SENT are never claimed again, so
+    // a redelivered event can't send twice.
+    const attempts = alert.deliveryAttempts ?? 0;
+    const from = alert.deliveryStatus === "FAILED" ? "FAILED" : "PENDING";
+    if (from === "FAILED" && attempts >= MAX_DELIVERY_ATTEMPTS) {
+      log.error("Notification not retried: attempt limit reached", { attempts });
+      return "gave-up";
+    }
+    if (!(await deps.alerts.transitionDelivery(journeyId, deduplicationKey, from, "SENDING", { deliveryAttempts: attempts + 1 }))) {
       log.info("Notification already claimed by another delivery attempt", { deliveryStatus: alert.deliveryStatus });
       return "duplicate";
     }

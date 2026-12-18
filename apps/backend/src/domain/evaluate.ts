@@ -25,8 +25,13 @@ export interface StoredAlert extends AlertRecord {
   providerMessageId?: string;
   deliveredAt?: string;
   deliveryError?: string;
+  /** Delivery attempts started (PENDING or FAILED -> SENDING). */
+  deliveryAttempts?: number;
   urgent: boolean;
 }
+
+/** A FAILED delivery is retried until this many attempts have been made. */
+export const MAX_DELIVERY_ATTEMPTS = 3;
 
 export interface ConnectionEvaluation {
   assessment: RiskAssessment;

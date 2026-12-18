@@ -8,7 +8,8 @@
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run",
     "test:integration": "tsx scripts/integration-check.ts",
-    "diagnose:gemini": "tsx scripts/gemini-diagnose.ts"
+    "diagnose:gemini": "tsx scripts/gemini-diagnose.ts",
+    "scenarios": "tsx scripts/engine-scenarios.ts"
   },
   "dependencies": {
     "@aws-sdk/client-dynamodb": "^3.1193.0",

@@ -51,9 +51,25 @@ export interface AlertRepository {
     deduplicationKey: string,
     from: DeliveryStatus,
     to: DeliveryStatus,
-    fields?: Partial<Pick<StoredAlert, "providerMessageId" | "deliveredAt" | "deliveryError">>,
+    fields?: Partial<Pick<StoredAlert, "providerMessageId" | "deliveredAt" | "deliveryError" | "deliveryAttempts">>,
   ): Promise<boolean>;
   deleteForJourney(journeyId: string): Promise<void>;
+}
+
+/**
+ * Writes one evaluation atomically: the journey (with its alert memory,
+ * conditional on the version that was read) and every new alert, or
+ * nothing. Without this, two concurrent evaluations could both insert
+ * alerts before one of them lost the journey's optimistic lock, leaving
+ * alerts that no saved memory accounts for.
+ */
+export interface EvaluationStore {
+  /**
+   * Throws ConflictError if the journey changed since it was read. Alerts
+   * whose dedup key already exists are left as they are and returned as
+   * stored. Returns the saved record and every alert as it is now stored.
+   */
+  commit(record: JourneyRecord, alerts: StoredAlert[]): Promise<{ record: JourneyRecord; alerts: StoredAlert[] }>;
 }
 
 export interface LayoutRepository {

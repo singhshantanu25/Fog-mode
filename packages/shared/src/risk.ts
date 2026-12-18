@@ -80,24 +80,70 @@ export function checkIntervalMinutes(
   return 1;
 }
 
+/**
+ * Has a source confirmed that train 1 reached the change station? Either an
+ * arrival observation carrying arrivedAt, or a position report saying the
+ * train is at, or has left, the change station.
+ */
+export function confirmedArrivalAt(
+  observations: TrainObservation[],
+  stationCode: string,
+): string | undefined {
+  let best: string | undefined;
+  for (const o of observations) {
+    if (o.ignoredReason) continue;
+    let at: string | undefined;
+    if (o.kind === "ARRIVAL_STATUS" && o.arrivedAt && o.stationCode === stationCode) at = o.arrivedAt;
+    if (o.kind === "LOCATION" && o.stationCode === stationCode && (o.locationStatus === "ARRIVED" || o.locationStatus === "DEPARTED")) {
+      at = o.observedAt;
+    }
+    if (at && Number.isFinite(Date.parse(at)) && (!best || Date.parse(at) < Date.parse(best))) best = at;
+  }
+  return best;
+}
+
+/**
+ * A train that hasn't been confirmed at the station can't have arrived in
+ * the past. Without this, stale data would let the latest-likely arrival
+ * slide behind "now", and missing updates would read as an arrival.
+ */
+function notBeforeNow(estimate: ArrivalEstimate, now: string | undefined): ArrivalEstimate {
+  if (!now) return estimate;
+  const n = toMs(now);
+  if (toMs(estimate.latest) >= n) return estimate;
+  return { ...estimate, latest: new Date(n).toISOString() };
+}
+
 export function estimateArrival(
   journey: Journey,
   observation: TrainObservation | undefined,
   ageMinutes: number | null,
   config: EngineConfig = DEFAULT_ENGINE_CONFIG,
   freshLimitMinutes: number = config.freshness.freshMaxMinutes,
+  context: { now?: string; arrivedAt?: string } = {},
 ): ArrivalEstimate {
   const scheduled = journey.firstTrain.scheduledArrival;
+  if (context.arrivedAt) {
+    const delay = Math.round(exactMinutesBetween(scheduled, context.arrivedAt));
+    return {
+      scheduled,
+      earliest: context.arrivedAt,
+      expected: context.arrivedAt,
+      latest: context.arrivedAt,
+      delayMinutes: delay,
+      basis: "observed",
+    };
+  }
   if (!observation) {
     const spread = config.arrival.scheduleOnlySpreadMinutes;
-    return {
+    return notBeforeNow({
       scheduled,
       earliest: addMinutes(scheduled, -spread / 2),
       expected: scheduled,
       latest: addMinutes(scheduled, spread),
       delayMinutes: 0,
       basis: "schedule-only",
-    };
+    }, context.now);
   }
   const delay = observation.delayMinutes;
   const expected = addMinutes(scheduled, delay);
@@ -108,14 +154,14 @@ export function estimateArrival(
     config.arrival.maxLateSpreadMinutes,
     config.arrival.baseSpreadMinutes + Math.round(aged * config.arrival.lateSpreadPerAgedMinute),
   );
-  return {
+  return notBeforeNow({
     scheduled,
     earliest: addMinutes(expected, -config.arrival.baseSpreadMinutes),
     expected,
     latest: addMinutes(expected, lateSpread),
     delayMinutes: delay,
     basis: "observed",
-  };
+  }, context.now);
 }
 
 function deriveConfidence(
@@ -159,7 +205,11 @@ export function assessRisk(input: AssessInput): RiskAssessment {
   const minutesToDeparture = exactMinutesBetween(now, journey.secondTrain.scheduledDeparture);
   const interval = checkIntervalMinutes(minutesToDeparture, config);
   const freshness = classifyFreshness(age, config, interval);
-  const arrival = estimateArrival(journey, arrivalObs, age, config, freshnessLimits(interval, config).fresh);
+  const arrivedAt = confirmedArrivalAt(observations, journey.transferStation.code);
+  const arrival = estimateArrival(journey, arrivalObs, age, config, freshnessLimits(interval, config).fresh, {
+    now,
+    arrivedAt,
+  });
 
   // Platforms come from the latest update that actually reported one, so a
   // later delay-only update doesn't silently revert a platform change.
@@ -185,7 +235,7 @@ export function assessRisk(input: AssessInput): RiskAssessment {
   const safety = journey.preferences.safetyBufferMinutes;
   const departure = journey.secondTrain.scheduledDeparture;
   const planningArrival: RiskAssessment["planningArrival"] =
-    freshness === "FRESH" && arrival.basis === "observed" ? "expected" : "latest";
+    arrivedAt || (freshness === "FRESH" && arrival.basis === "observed") ? "expected" : "latest";
   const planningTime = planningArrival === "expected" ? arrival.expected : arrival.latest;
 
   const bufferMinutes = Math.floor(
@@ -196,7 +246,8 @@ export function assessRisk(input: AssessInput): RiskAssessment {
   );
 
   let state = classifyRisk(bufferMinutes, input.previousState, config);
-  let uncertain = freshness === "STALE" || arrival.basis === "schedule-only";
+  // Once the train is confirmed at the station, its arrival is a fact, not an estimate.
+  const uncertain = !arrivedAt && (freshness === "STALE" || arrival.basis === "schedule-only");
 
   // Stale data must never create false certainty that the connection is
   // lost. CRITICAL needs evidence: if only the widened late edge is negative
@@ -219,7 +270,9 @@ export function assessRisk(input: AssessInput): RiskAssessment {
   const t1 = journey.firstTrain.number;
 
   const reasons: string[] = [];
-  if (arrivalObs) {
+  if (arrivedAt) {
+    reasons.push(`Train ${t1} reached ${station} ${formatAge(Math.max(0, exactMinutesBetween(arrivedAt, now)))}.`);
+  } else if (arrivalObs) {
     const lateness =
       arrival.delayMinutes > 0
         ? `running ${arrival.delayMinutes} min late`
@@ -243,8 +296,10 @@ export function assessRisk(input: AssessInput): RiskAssessment {
     reasons.push(
       `Platforms aren't confirmed, so we allow the longest change at ${station}: about ${transfer.minutes} min.`,
     );
+  } else if (transfer.layoutRejected) {
+    reasons.push(`The platform map for ${station} failed checks, so we allow a conservative ${transfer.minutes} min to change.`);
   } else {
-    reasons.push(`No layout for ${station}, so we allow a conservative ${transfer.minutes} min to change.`);
+    reasons.push(`No surveyed layout for ${station}, so we allow a conservative ${transfer.minutes} min to change.`);
   }
   if (transfer.stationDelayMinutes > 0) {
     reasons.push(`That includes ${transfer.stationDelayMinutes} min reported extra at ${station} (crowding or a closed route).`);
@@ -280,6 +335,8 @@ export function assessRisk(input: AssessInput): RiskAssessment {
     checkIntervalMinutes: interval,
     nextCheckAt,
     uncertain,
+    arrivalConfirmed: Boolean(arrivedAt),
+    latestObservationId: arrivalObs?.observationId,
     currentArrivalPlatform,
     currentDeparturePlatform,
     headline,
@@ -313,6 +370,18 @@ function describe(
         "Don't assume the train is on time. Check the coach display or NTES when you can. We'll keep retrying and tell you as soon as a confirmed update arrives.",
     };
   }
+  if (uncertain && state === "CLEAR") {
+    return {
+      headline: "Connection looks fine, but updates are missing",
+      recommendedAction: `On the timetable you have time, but we have no current update for your train, so this isn't confirmed. We'll check every ${ctx.interval} min and tell you if that changes.`,
+    };
+  }
+  if (uncertain && state === "CLEAR") {
+    return {
+      headline: "Connection looks fine, but updates are missing",
+      recommendedAction: `On the timetable you have time, but we have no current update for your train, so this isn't confirmed. We'll check every ${ctx.interval} min and tell you if that changes.`,
+    };
+  }
   switch (state) {
     case "CLEAR":
       return {
@@ -335,4 +404,27 @@ function describe(
         recommendedAction: `Look at later services to ${ctx.destination} now so you have a backup. We'll tell you straight away if the delay recovers.`,
       };
   }
+}
+
+export interface WhatIfDelay {
+  extraDelayMinutes: number;
+  spareMinutes: number;
+  riskState: RiskState;
+}
+
+/**
+ * Deterministic "what if the first train loses N more minutes" for the
+ * assistant to explain. Every minute of extra delay moves the planning
+ * arrival N minutes later, so the buffer falls by exactly N; the state is
+ * classified with no hysteresis (it is a hypothetical, not a transition).
+ * Returns null once arrival is confirmed, because then delay can't grow.
+ */
+export function whatIfExtraDelay(
+  assessment: RiskAssessment,
+  extraDelayMinutes: number,
+  config: EngineConfig = DEFAULT_ENGINE_CONFIG,
+): WhatIfDelay | null {
+  if (assessment.arrivalConfirmed) return null;
+  const spare = assessment.bufferMinutes - Math.max(0, Math.round(extraDelayMinutes));
+  return { extraDelayMinutes, spareMinutes: spare, riskState: classifyRisk(spare, null, config) };
 }

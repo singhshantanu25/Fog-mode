@@ -6,7 +6,7 @@ import { createLogger } from "../src/lib/logger";
 import { RecordingPublisher } from "../src/lib/events";
 import type { Notifier } from "../src/notifications/notifier";
 import { MockTrainProvider } from "../src/providers/mock";
-import { BundledLayoutRepository, MemoryAlertRepository, MemoryJourneyRepository, MemoryObservationRepository } from "../src/repositories/memory";
+import { BundledLayoutRepository, MemoryAlertRepository, MemoryEvaluationStore, MemoryJourneyRepository, MemoryObservationRepository } from "../src/repositories/memory";
 import type { Deps } from "../src/services/deps";
 
 export const T0 = "2026-12-20T03:00:00.000Z"; // 08:30 IST
@@ -49,14 +49,17 @@ export function testDeps(overrides: Partial<Deps> = {}) {
   const events = new RecordingPublisher();
   const provider = new MockTrainProvider(clock.fn);
   const lines: string[] = [];
+  const journeys = (overrides.journeys as MemoryJourneyRepository | undefined) ?? new MemoryJourneyRepository(4);
+  const alerts = (overrides.alerts as MemoryAlertRepository | undefined) ?? new MemoryAlertRepository();
   const deps: Deps = {
     clock: clock.fn,
     log: createLogger({ service: "test" }, (l) => lines.push(l), "debug"),
     ownerId: "public",
     shards: 4,
-    journeys: new MemoryJourneyRepository(4),
+    journeys,
     observations: new MemoryObservationRepository(),
-    alerts: new MemoryAlertRepository(),
+    alerts,
+    evaluations: new MemoryEvaluationStore(journeys, alerts),
     layouts: new BundledLayoutRepository(),
     events,
     provider,

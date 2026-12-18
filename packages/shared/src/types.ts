@@ -116,6 +116,12 @@ export interface TrainObservation {
   sequence?: number;
   /** Set when the normaliser rejected the observation (e.g. out of order). */
   ignoredReason?: string;
+  /**
+   * ARRIVAL_STATUS only: the actual arrival time at `stationCode`, when the
+   * source confirms the train has arrived there. Without it the engine never
+   * assumes the train has arrived, however old the data is.
+   */
+  arrivedAt?: ISODateString;
 }
 
 /* ------------------------------------------------------------------ */
@@ -175,6 +181,8 @@ export interface TransferEstimate {
   /** Reported extra time at the station (crowding, closures), included in minutes. */
   stationDelayMinutes: number;
   stepFree: boolean;
+  /** Set when a layout was supplied but failed validation and was not used. */
+  layoutRejected?: string;
 }
 
 /* ------------------------------------------------------------------ */
@@ -212,6 +220,10 @@ export interface RiskAssessment {
   nextCheckAt: ISODateString;
   /** True when the state is held back because data is stale. */
   uncertain: boolean;
+  /** True once a source has confirmed train 1 reached the change station. */
+  arrivalConfirmed?: boolean;
+  /** Id of the arrival observation the assessment used, if any. */
+  latestObservationId?: string;
   currentArrivalPlatform?: string;
   currentDeparturePlatform?: string;
   headline: string;
@@ -269,4 +281,11 @@ export interface AlertMemory {
   lastDeparturePlatform?: string;
   /** The first train's delay the passenger was last told about. */
   lastNotifiedDelay?: number;
+  /**
+   * An improvement on notifiedState that has not been confirmed yet. A
+   * recovery is only announced once the better state has held for
+   * `alerts.recoveryConfirmMinutes`, so a buffer that keeps crossing a
+   * boundary can't send alternating "at risk" and "improving" alerts.
+   */
+  recoveryCandidate?: { state: RiskState; firstSeenAt: ISODateString };
 }

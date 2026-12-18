@@ -40,7 +40,24 @@ export function readConfig(ctx: Ctx): FogModeConfig {
   if (origins.includes("*")) throw new Error('allowedOrigins must list real origins, not "*"');
 
   const geminiModel = ctx("geminiModel");
+  // Optional engine threshold overrides, as JSON. The Lambdas validate the
+  // values at start-up; here we only refuse text that isn't JSON at all.
+  const overridesRaw = ctx("engineConfigOverrides");
+  const engineConfigOverrides =
+    overridesRaw === undefined || overridesRaw === null || overridesRaw === ""
+      ? undefined
+      : typeof overridesRaw === "string" ? overridesRaw : JSON.stringify(overridesRaw);
+  if (engineConfigOverrides) {
+    try {
+      JSON.parse(engineConfigOverrides);
+    } catch {
+      throw new Error("engineConfigOverrides must be JSON");
+    }
+  }
+  const allowIllustrativeLayouts = String(ctx("allowIllustrativeLayouts") ?? "false") === "true";
   return {
+    engineConfigOverrides,
+    allowIllustrativeLayouts,
     notificationsMode,
     railProvider,
     railApiBaseUrl,

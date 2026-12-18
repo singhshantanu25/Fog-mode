@@ -147,3 +147,22 @@ describe("snapshotToObservations (normalizeTrainUpdate)", () => {
     expect(snapshotToObservations(snap, [{ stationCode: "PRYJ", role: "SECOND_TRAIN_DEPARTURE" }])).toHaveLength(0);
   });
 });
+
+describe("RailRadarProvider timeouts (Phase 4: API timeout)", () => {
+  it("turns a request that doesn't answer in time into a TIMEOUT ProviderError", async () => {
+    const hang = ((_url: URL | string, init?: RequestInit) =>
+      new Promise<Response>((_resolve, reject) => {
+        init?.signal?.addEventListener("abort", () => reject(init.signal!.reason));
+      })) as typeof fetch;
+    const p = new RailRadarProvider({
+      baseUrl: "https://api.railradar.in",
+      apiKey: async () => "rg_test_key_123",
+      fetchImpl: hang,
+      clock: () => "2026-12-20T04:30:00.000Z",
+      timeoutMs: 50,
+    });
+    const err = await p.getRun(req).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ProviderError);
+    expect((err as ProviderError).code).toBe("TIMEOUT");
+  });
+});

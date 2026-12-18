@@ -29,6 +29,14 @@ const repoRoot = path.resolve(here, "../../..");
 const handlerDir = path.join(repoRoot, "apps/backend/src/handlers");
 
 export interface FogModeConfig {
+  /** JSON threshold overrides for the risk and alert engine (ENGINE_CONFIG_OVERRIDES). */
+  engineConfigOverrides?: string;
+  /**
+   * Use the bundled illustrative station layouts for live journeys. Off by
+   * default: their walking times are invented, so live journeys use only
+   * surveyed layouts from the StationTransfers table, or the conservative default.
+   */
+  allowIllustrativeLayouts: boolean;
   /** "disabled" (default) never publishes; "sns" publishes email alerts to the imported topic. */
   notificationsMode: "disabled" | "sns";
   /** "railradar" for live data. "mock" exists only for local tests and is refused here. */
@@ -168,6 +176,8 @@ export class FogModeStack extends Stack {
       MONITOR_SHARDS: String(cfg.monitorShards),
       LOG_LEVEL: "info",
       NODE_OPTIONS: "--enable-source-maps",
+      ALLOW_ILLUSTRATIVE_LAYOUTS: String(cfg.allowIllustrativeLayouts),
+      ...(cfg.engineConfigOverrides ? { ENGINE_CONFIG_OVERRIDES: cfg.engineConfigOverrides } : {}),
     };
 
     const fn = (name: string, file: string, opts: { timeout: number; env?: Record<string, string>; async?: boolean }) => {

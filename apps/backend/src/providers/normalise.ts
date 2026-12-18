@@ -31,13 +31,15 @@ export function snapshotToObservations(snapshot: TrainRunSnapshot, watches: Watc
           ? Math.round((Date.parse(stop.actualArrival) - Date.parse(stop.scheduledArrival)) / 60_000)
           : snapshot.delayMinutes;
       out.push({
-        observationId: stableId("obs", snapshot.provider, snapshot.trainNumber, snapshot.startDate, w.stationCode, "ARRIVAL_STATUS", snapshot.providerUpdatedAt, delay, stop.platform),
+        observationId: stableId("obs", snapshot.provider, snapshot.trainNumber, snapshot.startDate, w.stationCode, "ARRIVAL_STATUS", snapshot.providerUpdatedAt, delay, stop.platform, stop.actualArrival),
         journeyId: "",
         kind: "ARRIVAL_STATUS",
         trainNumber: snapshot.trainNumber,
         stationCode: w.stationCode,
         delayMinutes: delay,
         platform: stop.platform,
+        // Only an actual arrival the provider reports counts as "arrived".
+        arrivedAt: stop.actualArrival && Number.isFinite(Date.parse(stop.actualArrival)) ? stop.actualArrival : undefined,
         observedAt: snapshot.providerUpdatedAt,
         receivedAt: snapshot.fetchedAt,
         dataSource,

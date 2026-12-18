@@ -6,6 +6,7 @@ import {
   GetCommand,
   PutCommand,
   QueryCommand,
+  TransactWriteCommand,
   UpdateCommand,
 } from "@aws-sdk/lib-dynamodb";
 import { ConditionalCheckFailedException } from "@aws-sdk/client-dynamodb";
@@ -15,6 +16,7 @@ import { monitorBucket, shardFor } from "../domain/monitoring";
 import {
   ConflictError,
   type AlertRepository,
+  type EvaluationStore,
   type JourneyRecord,
   type JourneyRepository,
   type LayoutRepository,
@@ -49,11 +51,12 @@ type Doc = ReturnType<typeof docClient>;
 export class DynamoJourneyRepository implements JourneyRepository {
   constructor(
     private readonly doc: Doc,
-    private readonly table: string,
+    readonly table: string,
     private readonly shards: number,
   ) {}
 
-  private item(r: JourneyRecord, version: number) {
+  /** Item shape for a write at `version`. Used by DynamoEvaluationStore too. */
+  item(r: JourneyRecord, version: number) {
     const monitoring = r.journey.status === "MONITORING" && r.nextCheckAt;
     return {
       journeyId: r.journey.id,
@@ -268,20 +271,81 @@ export class DynamoAlertRepository implements AlertRepository {
 }
 
 /**
- * Surveyed station layouts from the StationTransfers table. Stations not in
- * the table fall back to the bundled illustrative layouts (isDemoLayout:
- * true), and unknown stations get the engine's conservative default.
+ * Surveyed station layouts from the StationTransfers table. The bundled
+ * layouts are illustrative (invented walking times), so live journeys only
+ * use them when ALLOW_ILLUSTRATIVE_LAYOUTS is "true". Otherwise a station
+ * with no surveyed layout gets the engine's conservative default, marked
+ * uncertain, rather than a transfer time nobody measured.
  */
 export class DynamoLayoutRepository implements LayoutRepository {
   private cache = new Map<string, { value: StationLayout | undefined; at: number }>();
-  constructor(private readonly doc: Doc, private readonly table: string) {}
+  constructor(
+    private readonly doc: Doc,
+    private readonly table: string,
+    private readonly allowIllustrative = false,
+  ) {}
 
   async get(code: string) {
     const hit = this.cache.get(code);
     if (hit && Date.now() - hit.at < 10 * 60_000) return hit.value;
     const res = await this.doc.send(new GetCommand({ TableName: this.table, Key: { stationCode: code, sk: "LAYOUT" } }));
-    const value = (res.Item?.layout as StationLayout | undefined) ?? findStation(code);
+    const surveyed = res.Item?.layout as StationLayout | undefined;
+    const value = surveyed ?? (this.allowIllustrative ? findStation(code) : undefined);
     this.cache.set(code, { value, at: Date.now() });
     return value;
+  }
+}
+
+/**
+ * One DynamoDB transaction per evaluation: the journey Put conditional on
+ * itemVersion, plus a Put per alert conditional on its dedup key not
+ * existing. If the journey changed, nothing is written (ConflictError). If
+ * only some alerts already exist (a redelivered event), those are dropped
+ * and the transaction is retried once with the rest.
+ */
+export class DynamoEvaluationStore implements EvaluationStore {
+  constructor(
+    private readonly doc: Doc,
+    private readonly journeys: DynamoJourneyRepository,
+    private readonly alerts: DynamoAlertRepository,
+    private readonly alertsTable: string,
+  ) {}
+
+  async commit(record: JourneyRecord, alerts: StoredAlert[]) {
+    let pending = [...alerts];
+    const existing: StoredAlert[] = [];
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      const next = record.itemVersion + 1;
+      try {
+        await this.doc.send(new TransactWriteCommand({
+          TransactItems: [
+            {
+              Put: {
+                TableName: this.journeys.table, Item: this.journeys.item(record, next),
+                ConditionExpression: "itemVersion = :v", ExpressionAttributeValues: { ":v": record.itemVersion },
+              },
+            },
+            ...pending.map((a) => ({
+              Put: {
+                TableName: this.alertsTable,
+                Item: { ...a, sk: alertKey(a.deduplicationKey), expiresAt: ttl(30) },
+                ConditionExpression: "attribute_not_exists(sk)",
+              },
+            })),
+          ],
+        }));
+        return { record: { ...record, itemVersion: next }, alerts: [...existing, ...pending] };
+      } catch (e) {
+        const reasons = (e as { name?: string; CancellationReasons?: Array<{ Code?: string }> });
+        if (reasons.name !== "TransactionCanceledException" || !reasons.CancellationReasons) throw e;
+        const codes = reasons.CancellationReasons.map((r) => r.Code ?? "None");
+        if (codes[0] === "ConditionalCheckFailed") throw new ConflictError();
+        const clashing = pending.filter((_, i) => codes[i + 1] === "ConditionalCheckFailed");
+        if (clashing.length === 0 || attempt === 2) throw e;
+        for (const a of clashing) existing.push((await this.alerts.get(a.journeyId, a.deduplicationKey)) ?? a);
+        pending = pending.filter((a) => !clashing.includes(a));
+      }
+    }
+    throw new Error("unreachable");
   }
 }

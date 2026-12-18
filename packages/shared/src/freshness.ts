@@ -53,6 +53,8 @@ export function latestObservation(
   let latest: TrainObservation | undefined;
   for (const o of observations) {
     if (o.kind !== kind || o.ignoredReason) continue;
+    // Defence in depth: stored data written before validation existed.
+    if (invalidObservationReason(o) !== null) continue;
     if (!latest || isNewer(o, latest)) latest = o;
   }
   return latest;
@@ -62,10 +64,47 @@ export function latestObservation(
  * Decide whether an incoming observation should be accepted, given what is
  * already stored. Returns a reason string when it must be ignored.
  */
+const validMs = (v: unknown): number | null => {
+  if (typeof v !== "string" || v.length === 0) return null;
+  const ms = Date.parse(v);
+  return Number.isFinite(ms) ? ms : null;
+};
+
+/**
+ * Reject observations whose timestamps can't be trusted. An invalid time
+ * can't be ordered, and an observedAt in the future would stay "fresh"
+ * forever and block every genuine update after it. Returns a reason, or
+ * null when the timestamps are usable.
+ */
+export function invalidObservationReason(
+  o: TrainObservation,
+  config: EngineConfig = DEFAULT_ENGINE_CONFIG,
+): string | null {
+  const observed = validMs(o.observedAt);
+  const received = validMs(o.receivedAt);
+  if (observed === null) return "Invalid observedAt timestamp";
+  if (received === null) return "Invalid receivedAt timestamp";
+  if (observed - received > config.observations.maxFutureSkewMinutes * 60_000) {
+    return "observedAt is later than the time it was received, so the source clock can't be trusted";
+  }
+  if (o.arrivedAt !== undefined) {
+    const arrived = validMs(o.arrivedAt);
+    if (arrived === null) return "Invalid arrivedAt timestamp";
+    if (arrived - received > config.observations.maxFutureSkewMinutes * 60_000) {
+      return "arrivedAt is in the future";
+    }
+  }
+  if (!Number.isFinite(o.delayMinutes)) return "Delay is not a number";
+  return null;
+}
+
 export function normaliseObservation(
   incoming: TrainObservation,
   existing: TrainObservation[],
+  config: EngineConfig = DEFAULT_ENGINE_CONFIG,
 ): { accepted: boolean; reason?: string } {
+  const invalid = invalidObservationReason(incoming, config);
+  if (invalid) return { accepted: false, reason: invalid };
   if (existing.some((o) => o.observationId === incoming.observationId)) {
     return { accepted: false, reason: "Duplicate observation already processed" };
   }

@@ -197,6 +197,22 @@ describe("FogModeStack (notifications disabled, the default)", () => {
     });
   });
 
+  it("keeps illustrative station layouts off and adds no engine overrides by default", () => {
+    const fns = Object.values(t.findResources("AWS::Lambda::Function")) as { Properties: { Environment: { Variables: Record<string, unknown> } } }[];
+    for (const f of fns) {
+      expect(f.Properties.Environment.Variables.ALLOW_ILLUSTRATIVE_LAYOUTS).toBe("false");
+      expect(f.Properties.Environment.Variables.ENGINE_CONFIG_OVERRIDES).toBeUndefined();
+    }
+  });
+
+  it("passes checked engine overrides through when given", () => {
+    const o = synth({ engineConfigOverrides: '{"risk":{"clearMinBuffer":20}}' });
+    o.hasResourceProperties("AWS::Lambda::Function", {
+      FunctionName: "fog-mode-evaluate-connection",
+      Environment: { Variables: Match.objectLike({ ENGINE_CONFIG_OVERRIDES: '{"risk":{"clearMinBuffer":20}}' }) },
+    });
+  });
+
   it("leaves the Gemini model unset until one is chosen", () => {
     t.hasResourceProperties("AWS::Lambda::Function", {
       FunctionName: "fog-mode-ai-chat",

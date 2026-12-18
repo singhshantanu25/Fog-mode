@@ -30,7 +30,7 @@ export function makeAiChatHandler(deps: Deps) {
         journey: record.journey, observations, layout, now,
         previousState: record.alertMemory?.lastState ?? null, config: LIVE_ENGINE_CONFIG,
       });
-      const reply = await answerQuestion({ journey: record.journey, assessment, question: parsed.data.message, model: deps.model, id: newId("msg"), now });
+      const reply = await answerQuestion({ journey: record.journey, assessment, question: parsed.data.message, model: deps.model, id: newId("msg"), now, config: LIVE_ENGINE_CONFIG });
       log.info("Assistant answered", { journeyId: record.journey.id, model: deps.model.model, state: assessment.state });
       return ok(reply);
     } catch (err) {

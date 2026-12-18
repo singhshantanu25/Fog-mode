@@ -75,6 +75,21 @@ describe("AI assistant", () => {
     expect(model.lastSystem).toMatch(/Never invent/);
   });
 
+  it("gives Gemini engine-computed what-if figures and the transfer breakdown, so it never has to calculate", async () => {
+    const model = new FakeModel();
+    const t = testDeps({ model });
+    const created = body(await makeApiHandler(t.deps)(apiEvent("POST /journeys", { body: formInput() }))).data;
+    await makeAiChatHandler(t.deps)(apiEvent("POST /ai/chat", { body: { journeyId: created.id, message: "What if my first train is 30 more minutes late?" } }));
+    const facts = JSON.parse(model.lastUser.split("FACTS:\n")[1]!.split("\n\nPASSENGER QUESTION")[0]!);
+    const w30 = facts.whatIfFirstTrainLosesMore.find((w: { extraDelayMinutes: number }) => w.extraDelayMinutes === 30);
+    expect(w30.spareMinutes).toBe(facts.spareMinutes - 30);
+    expect(["CLEAR", "WATCH", "AT_RISK", "CRITICAL"]).toContain(w30.riskState);
+    expect(facts.transfer).toHaveProperty("walkingMinutes");
+    expect(facts.transfer).toHaveProperty("crowdAllowanceMinutes");
+    expect(facts.transfer).toHaveProperty("basis");
+    expect(model.lastSystem).toMatch(/Never do arithmetic/);
+  });
+
   it("returns 502 instead of a made-up answer when the model fails", async () => {
     const model = new FakeModel();
     model.reply = "not json";

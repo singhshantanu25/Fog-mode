@@ -22,6 +22,11 @@ export class MockTrainProvider implements TrainDataProvider {
   setPlatform(trainNumber: string, stationCode: string, platform: string) {
     this.platforms.set(`${trainNumber}#${stationCode}`, platform);
   }
+  private patches = new Map<string, Partial<TrainRunSnapshot>>();
+  /** Tests only: overwrite fields of the next snapshot (e.g. a bad timestamp). */
+  patchNext(trainNumber: string, patch: Partial<TrainRunSnapshot>) {
+    this.patches.set(trainNumber, patch);
+  }
   failNext(trainNumber: string, error: ProviderError) {
     this.failures.set(trainNumber, error);
   }
@@ -35,6 +40,8 @@ export class MockTrainProvider implements TrainDataProvider {
     }
     const now = this.clock();
     const delay = this.delays.get(req.trainNumber) ?? 0;
+    const patch = this.patches.get(req.trainNumber) ?? {};
+    this.patches.delete(req.trainNumber);
     return {
       provider: this.name,
       trainNumber: req.trainNumber,
@@ -53,6 +60,7 @@ export class MockTrainProvider implements TrainDataProvider {
           status: "upcoming",
         },
       ],
+      ...patch,
     };
   }
 }

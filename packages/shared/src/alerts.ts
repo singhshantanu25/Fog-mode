@@ -61,6 +61,25 @@ function inCooldown(
   return since < config.alerts.cooldownMinutes ? Math.ceil(config.alerts.cooldownMinutes - since) : null;
 }
 
+/**
+ * A recovery counts once the improved state (or better) has been seen on
+ * evaluations spanning at least recoveryConfirmMinutes. The first sighting
+ * only starts the clock.
+ */
+function recoveryConfirmed(memory: AlertMemory, state: RiskState, now: string, config: EngineConfig): boolean {
+  const c = memory.recoveryCandidate;
+  if (!c || RISK_ORDER[state] > RISK_ORDER[c.state]) {
+    // New candidate, or it slipped back part of the way: restart the clock at this state.
+    memory.recoveryCandidate = { state, firstSeenAt: now };
+    return config.alerts.recoveryConfirmMinutes <= 0;
+  }
+  if (RISK_ORDER[state] < RISK_ORDER[c.state]) {
+    // Improved further: keep the original start, report the better state.
+    memory.recoveryCandidate = { state: c.state, firstSeenAt: c.firstSeenAt };
+  }
+  return exactMinutesBetween(c.firstSeenAt, now) >= config.alerts.recoveryConfirmMinutes;
+}
+
 export interface EvaluateInput {
   journey: Journey;
   assessment: RiskAssessment;
@@ -163,16 +182,23 @@ export function evaluateAlerts(input: EvaluateInput): { decisions: AlertDecision
   memory.lastDeparturePlatform = a.currentDeparturePlatform ?? memory.lastDeparturePlatform;
 
   /* 3. Stale data: warn once per outage, without claiming a missed train. */
-  // Once train 1 has probably arrived, a quiet feed isn't news to the passenger.
-  const likelyArrived = Date.parse(now) > Date.parse(a.arrival.latest);
+  // Once train 1 is confirmed at the station, a quiet feed isn't news to the passenger.
+  const likelyArrived = a.arrivalConfirmed === true;
+  // When the same evaluation also raises the risk, the escalation message
+  // already says updates have stopped, so one message is sent, not two.
+  const escalatingOnStaleData = a.uncertain && RISK_ORDER[a.state] > RISK_ORDER[memory.notifiedState];
   if (a.freshness === "STALE" && a.arrival.basis === "observed" && !likelyArrived) {
-    if (!memory.staleWarningActive) {
+    if (!memory.staleWarningActive && escalatingOnStaleData) {
+      memory.staleWarningActive = true;
+    } else if (!memory.staleWarningActive) {
       push({
         alertType: "DATA_STALE",
         title: "No recent update for your train",
         message: `We haven't had a confirmed update for train ${t1} in ${a.dataAgeMinutes} min. Your connection estimate is uncertain until we do. This doesn't mean you'll miss it.`,
         urgent: false,
-        deduplicationKey: key("DATA_STALE", String(a.dataAgeMinutes ?? 0)),
+        // Keyed on the last update we had, not on its age, so two concurrent
+        // evaluations of the same outage produce the same key.
+        deduplicationKey: key("DATA_STALE", a.latestObservationId ?? "none"),
         reason: "Train data crossed the stale threshold.",
       });
       memory.staleWarningActive = true;
@@ -185,6 +211,9 @@ export function evaluateAlerts(input: EvaluateInput): { decisions: AlertDecision
   const told = memory.notifiedState;
   const worse = RISK_ORDER[a.state] > RISK_ORDER[told];
   const better = RISK_ORDER[a.state] < RISK_ORDER[told];
+
+  // Any evaluation that isn't an improvement cancels a pending recovery.
+  if (!better) memory.recoveryCandidate = undefined;
 
   if (worse) {
     if (a.state === "CRITICAL") {
@@ -228,7 +257,19 @@ export function evaluateAlerts(input: EvaluateInput): { decisions: AlertDecision
         deduplicationKey: key("CONNECTION_RECOVERED", "unconfirmed"),
         previousRiskState: told,
       });
+    } else if (!recoveryConfirmed(memory, a.state, now, config)) {
+      decisions.push({
+        alertType: "CONNECTION_RECOVERED",
+        notify: false,
+        reason: `Held: the estimate improved to ${STATE_WORD[a.state]}, but it must hold for ${config.alerts.recoveryConfirmMinutes} min before we say so, so a buffer near a boundary can't flip alerts back and forth.`,
+        title: "Connection improving",
+        message: "",
+        urgent: false,
+        deduplicationKey: key("CONNECTION_RECOVERED", `pending-${a.state}`),
+        previousRiskState: told,
+      });
     } else {
+      memory.recoveryCandidate = undefined;
       const before = decisions.length;
       push({
         alertType: "CONNECTION_RECOVERED",

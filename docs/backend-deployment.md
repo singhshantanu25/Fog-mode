@@ -1,7 +1,8 @@
 # Deploying the backend (AWS CDK, ap-south-1)
 
-**Nothing in this repo has been deployed.** This page is the runbook for
-when the owner approves it.
+Stack `FogMode` is deployed (18 Dec 2026). The fixes from the readiness
+audit (see `FOG_MODE_PRODUCTION_READINESS_REPORT.md`) are in the code but
+**not deployed** until the owner approves a redeploy.
 
 ## Where each piece stands
 
@@ -192,3 +193,8 @@ Run `aws login --profile fog-mode` again when the session ends. With
 | `alertsTopicName` | `FogModeAlerts` | imported, never created |
 | `allowedOrigins` | `http://localhost:3000` | comma list; `*` is refused |
 | `monitorShards` | `4` | buckets in the `dueForCheck` index |
+| `allowIllustrativeLayouts` | `false` | `true` lets live journeys use the bundled demo station graphs (not surveyed). Off by default, so a live journey falls back to the conservative station default and says the platforms aren't confirmed |
+| `engineConfigOverrides` | unset | JSON of numeric engine thresholds, for example `{"risk":{"clearMinBuffer":20}}`. Checked at synth and again at cold start: unknown keys, values outside -60 to 240, or an out-of-order set (clear > watch > atRisk, 0 < fresh < aging) are refused |
+
+To print the engine's behaviour for the ten audit scenarios without any AWS
+call: `npm run scenarios -w apps/backend`.

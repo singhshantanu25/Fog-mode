@@ -84,6 +84,32 @@ export function shortestTransferPath(
   return { minutes: dist.get(to) ?? 0, steps };
 }
 
+/**
+ * Structural checks on a station graph. A layout that fails is not used at
+ * all: one bad edge (negative, zero-length between different places, not a
+ * number, or pointing at a node that doesn't exist) could make a transfer
+ * look shorter than it is. Returns the problems found; empty means valid.
+ */
+export function validateLayout(layout: StationLayout): string[] {
+  const issues: string[] = [];
+  const ids = new Set<string>();
+  for (const n of layout.nodes ?? []) {
+    if (!n.id) issues.push("A node has no id");
+    else if (ids.has(n.id)) issues.push(`Duplicate node ${n.id}`);
+    ids.add(n.id);
+  }
+  if (!layout.nodes?.some((n) => n.isPlatform)) issues.push("No platform nodes");
+  for (const e of layout.edges ?? []) {
+    const name = `${e.from}->${e.to}`;
+    if (!ids.has(e.from) || !ids.has(e.to)) issues.push(`Edge ${name} points at an unknown node`);
+    if (typeof e.minutes !== "number" || !Number.isFinite(e.minutes)) issues.push(`Edge ${name} has no valid duration`);
+    else if (e.minutes < 0) issues.push(`Edge ${name} has a negative duration`);
+    else if (e.minutes === 0 && e.from !== e.to) issues.push(`Edge ${name} has zero duration`);
+    if (e.minutes > 60) issues.push(`Edge ${name} is longer than 60 min, which is not a platform change`);
+  }
+  return issues;
+}
+
 export function platformNodes(layout: StationLayout): string[] {
   return layout.nodes.filter((n) => n.isPlatform).map((n) => n.id);
 }
@@ -140,6 +166,13 @@ export function estimateTransfer(
   if (!layout) {
     return finish(config.transfer.defaultStationTransferMinutes, [], "station-default", true);
   }
+  const issues = validateLayout(layout);
+  if (issues.length > 0) {
+    return {
+      ...finish(config.transfer.defaultStationTransferMinutes, [], "station-default", true),
+      layoutRejected: issues.slice(0, 3).join("; "),
+    };
+  }
 
   const platforms = platformNodes(layout);
   const fromSet = input.arrivalPlatform && platforms.includes(input.arrivalPlatform)
@@ -151,15 +184,21 @@ export function estimateTransfer(
   const bothKnown = fromSet.length === 1 && toSet.length === 1;
 
   let worst: { result: PathResult; from: string; to: string } | null = null;
+  let unreachable = false;
   for (const f of fromSet) {
     for (const t of toSet) {
       const result = shortestTransferPath(layout, f, t, { stepFree: input.stepFree });
-      if (!result) continue;
+      if (!result) {
+        unreachable = true;
+        continue;
+      }
       if (!worst || result.minutes > worst.result.minutes) worst = { result, from: f, to: t };
     }
   }
 
-  if (!worst) {
+  // If any possible pair has no route (for example no step-free route), the
+  // worst case is "no known route", not the longest route that does exist.
+  if (!worst || unreachable) {
     // No feasible route (e.g. step-free requested and no lift). Fall back to a
     // conservative default rather than pretending the transfer is quick.
     return finish(config.transfer.defaultStationTransferMinutes * 2, [], "station-default", true);

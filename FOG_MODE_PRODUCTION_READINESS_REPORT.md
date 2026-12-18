@@ -1,0 +1,380 @@
+# Fog Mode: production readiness report
+
+Audit date: 18–19 December 2026 (IST). Scope: the whole repository plus the
+stack `FogMode` deployed in ap-south-1. Code at the commit that adds this file.
+
+This report keeps four kinds of evidence apart, and only the first counts as
+"working" in the sense the brief asks for:
+
+| Label | Meaning |
+| --- | --- |
+| **VERIFIED LIVE** | Seen working against the real AWS service or real third-party API, with output shown |
+| **LOCALLY TESTED** | Real code exercised by automated tests; AWS and third parties replaced by in-memory doubles or fixtures |
+| **MOCK ONLY** | Only ever exercised through a labelled mock (mock rail provider, fake model, recording notifier) |
+| **NOT DONE / BLOCKED** | Not built, not run, or not possible from where the audit ran |
+
+The audit ran in a cloud sandbox whose network proxy blocks AWS endpoints,
+Google's API and browser downloads. So nothing marked VERIFIED LIVE below
+was re-checked during this audit; those rows rest on output the owner ran on
+her Mac on 18 Dec and shared. `scripts/aws-evidence.sh` is the read-only
+script that gathers the remaining live evidence.
+
+---
+
+## A. Executive summary
+
+**Short answer to the key question.** Not yet, and the reason is evidence,
+not design. *Can Fog Mode reliably determine whether a passenger is likely to
+miss a connecting train despite incomplete railway updates and changing
+platform-transfer requirements, and send an accurate, timely, non-duplicated
+alert?*
+
+- **Decision logic: yes on synthetic inputs.** After this audit the engine
+  handles missing, late, duplicated, out-of-order and malformed updates
+  conservatively. It never treats silence as arrival. It recalculates on a
+  platform change and sends each alert once, even when events are delivered
+  twice or runs race. 169 automated tests and 10/10 scenarios pass.
+- **On real railway data: unproven.** No live RailRadar call has been made
+  yet. Whether RailRadar reports platforms for a given train is unknown.
+- **Changing platform-transfer requirements: only partly real.** No
+  surveyed station layouts exist. In live mode every transfer is therefore a
+  conservative 12-minute station default, marked "platforms not confirmed".
+  The Dijkstra graph logic is correct and tested, but it runs only on
+  illustrative layouts, which are now off in live mode by default.
+- **Accurate, timely, non-duplicated alerts: logic yes, delivery no.**
+  Notifications are switched off by the owner's choice. No message has been
+  sent through SNS, so delivery is unverified.
+- **The fixes are not deployed.** The deployed stack still runs the
+  pre-audit code, which has the defects listed in section C.3.
+
+**What the audit found.** I found and fixed 13 defects. Five of them could
+produce a wrong or missing alert in production:
+
+- a future-dated update could block every newer one
+- missing data could make the engine assume the train had arrived
+- a stale "all clear" was shown as confidently safe
+- an alert could be lost, or sent without its state change, because writes
+  were not atomic
+- a failed notification could never be retried
+
+Each fix has a regression test. 11 of those tests fail on the old code.
+
+**Readiness by area** (criteria in section E):
+
+| Area | Verified live | Locally tested (incl. live) |
+| --- | --- | --- |
+| Frontend | 0% | 33% |
+| Backend APIs | 13% | 88% |
+| AWS infrastructure | 20% | 90% |
+| Railway integration | 0% | 75% |
+| Risk engine | 0% | 80% |
+| Alert engine | 0% | 80% |
+| Gemini assistant | 29% | 71% |
+| End-to-end reliability | 0% | 0% |
+
+---
+
+## B. Feature matrix
+
+| Feature | Implemented | Locally tested | AWS deployed | Service connected | End-to-end verified | Status |
+| --- | --- | --- | --- | --- | --- | --- |
+| Journey API, 10 routes | yes | yes (in-memory DynamoDB double) | yes | yes | `GET /journeys` returned 200 | **PARTLY VERIFIED** |
+| Ownership / sign-in | no (`ownerId` is `public`) | — | — | — | — | **NOT DONE** |
+| DynamoDB tables and indexes | yes | synth assertions | yes | read through the API | one read | **PARTLY VERIFIED** |
+| Due-for-check index (no table scans) | yes | yes | yes | not checked | no | **AWS DEPLOYED** |
+| Scheduler, every 2 min | yes | synth assertion | yes | not checked | no | **AWS DEPLOYED** |
+| Dispatcher → FetchTrainStatus → EvaluateConnection | yes | pipeline tests with mock provider | yes | not checked | no | **AWS DEPLOYED** |
+| RailRadar client | yes | fixtures shaped from public docs, fake HTTP | yes | key readable from Parameter Store | no live call | **SERVICE CONNECTED (key only)** |
+| Platform data from RailRadar | parsed when present | yes | — | — | unknown | **BLOCKED on a live call** |
+| Station transfer graphs | algorithm yes; layouts illustrative | yes (synthetic and illustrative graphs) | illustrative off in live mode after redeploy | — | no surveyed data | **NOT DONE (data)** |
+| Risk engine | yes | yes (unit, property, scenarios) | old version | — | no | **LOCALLY TESTED** |
+| Alert decisions and dedup | yes | yes | old version | — | no | **LOCALLY TESTED** |
+| Atomic memory + alert commit (TransactWrite) | yes | yes (in-memory store); Dynamo path type-checked, not run | no | — | no | **LOCALLY TESTED** |
+| SendNotification retry and dedup | yes | yes (recording notifier) | old version | — | no | **LOCALLY TESTED** |
+| SNS email | yes, off | yes (recording notifier) | not created (off by choice) | no | no | **BLOCKED by choice** |
+| SMS | not built (India needs DLT registration) | — | — | — | — | **NOT DONE** |
+| Gemini assistant | yes | yes (fake model) | yes | key readable; model answered 1.9 s from a laptop | deployed route not called | **SERVICE CONNECTED** |
+| Dead-letter queue and alarms | yes | synth assertions | yes | not checked | no | **AWS DEPLOYED** |
+| Frontend (Next.js static) | yes | typecheck and build only | not hosted | not pointed at the API | no | **IMPLEMENTED** |
+| Frontend demo mode | yes, labelled "Demo data" | build only | — | — | — | **MOCK ONLY (by design)** |
+| Browser tests (Playwright) | no | — | — | — | — | **BLOCKED** (browser download blocked here) |
+
+---
+
+## C. Engine report
+
+### C.1 How a decision is made (deterministic; Gemini is not involved)
+
+1. **Observation intake.** Each railway update is validated by
+   `invalidObservationReason`. Rejected updates are logged and skipped, never
+   crashed on. Rejection reasons:
+   - an unparseable time
+   - an observed time more than 2 min ahead of when it was received
+   - an arrival time in the future
+   - a non-finite delay
+
+   A newer `observedAt` wins. Ties are broken by provider sequence, then by
+   receive time. Duplicates are dropped by a stable id.
+2. **Freshness.** Data age decides the state. The limits are configurable,
+   but never tighter than the polling interval allows: FRESH is under
+   max(fresh, interval + 3) min and AGING is under max(aging, 2 × interval + 3)
+   min, so data is not called stale before the next poll was due. With the
+   live schedule:
+
+   | Polling | FRESH | AGING | STALE |
+   | --- | --- | --- | --- |
+   | Every 15 min (more than 60 min before departure) | under 18 min | under 33 min | from 33 min |
+   | Every 5 min (final hour) | under 8 min | under 18 min | from 18 min |
+3. **Arrival window.** Earliest ≤ expected ≤ latest always holds (checked on
+   400 random inputs).
+   - Without a confirmed arrival, latest is never earlier than now.
+   - A confirmed arrival (the provider's actual arrival time, or a location
+     report that the train has arrived or departed at the station) sets all
+     three to that time.
+4. **Planning time.** The engine plans on the expected arrival only when data
+   is FRESH and observed, or arrival is confirmed. Otherwise it plans on the
+   latest likely arrival and marks the result uncertain.
+5. **Transfer.** Dijkstra runs over the station graph, honouring step-free
+   needs and walking pace, plus a 2 min crowd allowance and any reported
+   station delay.
+   - An unknown platform takes the worst case over all platforms.
+   - An invalid layout, a missing layout, or a pair with no route falls back
+     to 12 min or 24 min and is marked uncertain.
+   - Illustrative layouts are not used for live journeys unless you turn
+     `allowIllustrativeLayouts` on.
+6. **Buffer.** Departure − planning arrival − transfer − safety margin,
+   computed on UTC instants.
+7. **State.** CLEAR ≥ 15, WATCH ≥ 6, AT_RISK ≥ 0, else CRITICAL. Escalation is
+   immediate. De-escalation needs 3 min of margin past the threshold.
+   - A CRITICAL result from stale data alone is held at AT_RISK unless the
+     expected arrival is also critical.
+   - All thresholds are configurable with `engineConfigOverrides`, which is
+     validated.
+8. **Alerts.** An alert goes out on a transition, never on every update. Each
+   alert type has a stable dedup key and a 5 min cooldown; urgent alerts skip
+   the cooldown.
+   - A recovery is announced only after it holds for 3 min.
+   - A stale-data warning that coincides with an escalation is folded into one
+     message.
+   - Memory and alerts are committed in one conditional DynamoDB transaction.
+
+### C.2 Phase 3 results
+
+| Area | Cases | Result | Where |
+| --- | --- | --- | --- |
+| A. Observations 1–8 | fresh; 10 min and 20 min without an update (5-min and 15-min polling); old after new; duplicate; invalid timestamp; API unavailable | pass | `packages/shared/tests/phase3.test.ts`, `engine.test.ts`, `audit.test.ts`; `apps/backend/tests/pipeline.test.ts`, `railradar.test.ts` |
+| A6. Conflicting providers | — | **not applicable: one provider**. If a second is added, newest-observed wins today, with no source weighting | — |
+| B. FRESH / AGING / STALE | configurable, floored at the polling interval | pass | `phase3.test.ts` |
+| C. Arrival window | ordering on 400 random inputs; normal, delayed, increasing, decreasing, stale, missing | pass | `audit.test.ts` |
+| D. Graph (synthetic fixture) | P1→P2 = 3 min walk; P1→P9 = 10; same platform = 0; unknown destination = worst case, uncertain; platform not in graph = unknown; missing graph = 12 default; no step-free path = 24; platform change raises transfer by exactly 7 and lowers buffer by 7 | pass | `phase3.test.ts` |
+| E. Buffer | 30 / 15 / 5 / 0 / −7; arrival after departure (−30); same instant in UTC and IST; connection across midnight IST | pass | `phase3.test.ts` |
+| F. Thresholds | defaults at 15/14/6/5/0/−1; hysteresis at 8/9 and 17/18; override changes state | pass | `audit.test.ts`, `phase3.test.ts` |
+| G. Alert scenarios 1–10 | see C.4 | 10/10 pass | `npm run scenarios -w apps/backend` |
+
+About the transfer minutes: I did not invent any station-specific transfer
+times. The graph tests use a synthetic fixture whose numbers exist only to
+make the arithmetic checkable. The scenarios use the bundled illustrative
+Prayagraj layout and say so in every row.
+
+### C.3 Defects found and fixed
+
+| # | Problem | Impact | Fix | Files | Regression test |
+| --- | --- | --- | --- | --- | --- |
+| 1 | An update dated in the future was accepted and then outranked every real update | Delay changes ignored until that time passed: **missed alert** | Reject future and unparseable timestamps; skip invalid stored ones | `shared/src/freshness.ts`, `backend/src/handlers/fetch-train-status.ts` | "rejects an observation dated in the future…" |
+| 2 | An unparseable provider timestamp threw inside event validation, so the whole run went to the dead-letter queue | Monitoring stopped for that journey | Treat it as an invalid provider response, which is logged and backed off | `fetch-train-status.ts` | "rejects an unparseable provider timestamp without crashing the run" |
+| 3 | With no update, the latest likely arrival could fall before now | Silence read as "already arrived": **false all-clear** | Clamp latest to now; only a confirmed arrival ends the window | `shared/src/risk.ts`, `backend/src/providers/normalise.ts` | "never lets the latest likely arrival fall before now…" |
+| 4 | Arrival was inferred from timing, not confirmed by the provider | Same as 3 | `arrivedAt` comes only from the provider's actual arrival or an arrived/departed location | `risk.ts`, `alerts.ts`, `normalise.ts` | "treats a provider-confirmed arrival as fact" |
+| 5 | A stale CLEAR result showed the comfortable "you have time" headline | Passenger over-confident on old data | Stale CLEAR says updates are missing | `risk.ts` | "a CLEAR result on stale data says updates are missing" |
+| 6 | Layouts with negative, NaN or dangling edges were accepted | Shortest path could be negative or nonsense | `validateLayout`; a rejected layout falls back to the default | `shared/src/transfer.ts` | "station graph validation" tests |
+| 7 | Worst-case transfer ignored platform pairs with no route | An unknown platform could look quicker than a known one | Any unreachable pair means the conservative fallback | `transfer.ts` | "an unknown platform is never quicker than any known pair" |
+| 8 | Live journeys used illustrative (invented) demo layouts | Transfer times not grounded in any survey | Off by default (`allowIllustrativeLayouts=false`) | `repositories/dynamo.ts`, `services/deps.ts`, CDK | "does not use illustrative layouts in live mode…", infra test |
+| 9 | A buffer hovering at WATCH/AT_RISK alternated escalation and recovery alerts | Alert spam | Recovery must hold 3 min before it is announced | `shared/src/alerts.ts`, `config.ts` | "a buffer oscillating across WATCH/AT_RISK…" |
+| 10 | The DATA_STALE dedup key included the data age, so it changed every poll | Repeated stale warnings | Key on the last observation id | `alerts.ts` | "the stale-data alert key does not depend on how old the data is" |
+| 11 | Going stale while risk rose sent two messages | Duplicate-feeling alerts | One escalation message that says updates are missing | `alerts.ts` | "going stale while the risk rises sends one message, not two" |
+| 12 | Journey memory and alert rows were written separately | Crash in between: alert lost, or alert recorded without its state change | One conditional `TransactWrite`; a lost publish is requested again after 2 min | `repositories/dynamo.ts`, `memory.ts`, `services/connection.ts` | "a failed commit leaves neither alerts nor memory behind", "two evaluations racing…", "requests a PENDING alert again…" |
+| 13 | A FAILED notification could never be retried | One SNS blip and the alert never arrives | Retry from FAILED, at most 3 attempts | `handlers/send-notification.ts` | "retries a FAILED delivery…", "stops retrying after three attempts…" |
+
+**Also changed (not defects).** Engine thresholds can now be changed
+without code, through the validated `engineConfigOverrides`. Gemini now
+receives engine-computed what-if figures (15, 30 and 60 extra minutes) and
+the transfer breakdown, and is told never to do arithmetic. Before, a
+question like "what if my first train is 30 minutes later?" invited the
+model to calculate.
+
+### C.4 Alert scenarios (generated by `npm run scenarios -w apps/backend`)
+
+The journey for every scenario:
+
+- first train arrives at T0+60
+- connecting train departs at T0+110
+- platform 1 to platform 2
+- 5 min safety margin
+- live engine settings
+- illustrative Prayagraj layout
+
+Scenario 6 runs the real `SendNotification` handler with a recording
+notifier. No scenario calls SNS.
+
+| # | Scenario | Input | Previous → new state | Buffer | Freshness | Transfer | Decision | Reason | SNS invoked | Expected | Result |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | Normal journey | Train on time, fresh update at +5 min (after monitoring started) | CLEAR → CLEAR | 38 min | FRESH (0 min old), confidence HIGH | 7 min (platforms, P1→P2, illustrative layout) | NO ALERT | Held: still clear after this update, so there's nothing new to tell you. | No (decision only; SNS is not called here) | No notification | PASS |
+| 2 | Risk increases | Delay 0 → 24 min, fresh | CLEAR → WATCH | 14 min | FRESH (0 min old), confidence HIGH | 7 min (platforms, P1→P2, illustrative layout) | NOTIFY RISK_ESCALATED | Risk rose from clear to watch. | No (decision only; SNS is not called here) | Early warning (RISK_ESCALATED to WATCH) | PASS |
+| 3 | Serious connection risk | Delay 24 → 33 min, fresh | WATCH → AT_RISK | 5 min | FRESH (0 min old), confidence HIGH | 7 min (platforms, P1→P2, illustrative layout) | NOTIFY RISK_ESCALATED | Risk rose from watch to at risk. | No (decision only; SNS is not called here) | Actionable alert (RISK_ESCALATED to AT_RISK) | PASS |
+| 4 | Critical connection | Delay 33 → 44 min, fresh | AT_RISK → CRITICAL | -6 min | FRESH (0 min old), confidence HIGH | 7 min (platforms, P1→P2, illustrative layout) | NOTIFY CONNECTION_INFEASIBLE (urgent) | Risk rose from at risk to critical. Urgent alerts skip the cooldown. | No (decision only; SNS is not called here) | Urgent alert with alternative action | PASS |
+| 5 | Minor delay fluctuation | Delay 24 → 26 min, state unchanged | WATCH → WATCH | 12 min | FRESH (0 min old), confidence HIGH | 7 min (platforms, P1→P2, illustrative layout) | NO ALERT | Held: still watch after this update, so there's nothing new to tell you. | No (decision only; SNS is not called here) | No repeated notification | PASS |
+| 6 | Repeated duplicate events | The same NotificationRequested event delivered 3 times to the SendNotification handler | - → - | - | - | - | Handler results: sent, duplicate, duplicate | The PENDING→SENDING claim is a conditional write; only one delivery can win it. | Recording double called 1 time(s); real SNS not called | One logical notification | PASS |
+| 7 | Risk oscillation | Delay alternates 33/24 min every 2 min, 6 updates | WATCH → WATCH | 14 min | FRESH (0 min old), confidence HIGH | 7 min (platforms, P1→P2, illustrative layout) | HOLD CONNECTION_RECOVERED (notifications across all 6 updates: 1) | Held: the estimate improved to watch, but it must hold for 3 min before we say so, so a buffer near a boundary can't flip alerts back and forth. | No (decision only; SNS is not called here) | No spam: one escalation, recovery held | PASS |
+| 8 | Stale railway data | Last update at T0 (on time); at 25 min with no update: AGING, no alert; at 40 min with no update: STALE | CLEAR → WATCH | 13 min | STALE (40 min old), confidence LOW | 7 min (platforms, P1→P2, illustrative layout) | NOTIFY RISK_ESCALATED | Risk rose from clear to watch. | No (decision only; SNS is not called here) | Uncertainty warning, no confident missed-connection claim | PASS |
+| 9 | Platform changes | Departure platform 2 → 8, delay unchanged at 24 min (transfer was 7 min) | WATCH → WATCH | 8 min | FRESH (0 min old), confidence HIGH | 13 min (platforms, P1→P8, illustrative layout) | NOTIFY PLATFORM_CHANGED | Platform assignment changed, which changes the walking route. | No (decision only; SNS is not called here) | Immediate recalculation and alert | PASS |
+| 10 | Connection recovery | Delay 33 → 0 min; confirmed again 4 min later | AT_RISK → CLEAR | 38 min | FRESH (0 min old), confidence HIGH | 7 min (platforms, P1→P2, illustrative layout) | First update: HOLD CONNECTION_RECOVERED; second: NOTIFY CONNECTION_RECOVERED | Risk eased from at risk to clear on confirmed data. | No (decision only; SNS is not called here) | Recovery notice once the improvement holds 3 min | PASS |
+
+### C.5 Known limitations (not fixed)
+
+1. **No sign-in.** Anyone with the API address can list and read journeys. The
+   API is throttled at 10 requests a second, but it is not private. This is
+   the biggest gap before real passengers use it.
+2. **The connecting train's own delay is ignored.** The engine uses its
+   scheduled departure. That errs toward false alarms, never missed ones, but
+   it can over-warn.
+3. **One rail provider.** There is no cross-check, so if RailRadar is wrong,
+   Fog Mode is wrong. RailRadar is not affiliated with Indian Railways.
+4. **No surveyed station layouts.** Live transfers are the 12 min default
+   until real layouts are added to `FogMode-StationTransfers`.
+5. **An alert stuck in SENDING after a Lambda timeout is not resent**
+   automatically. This is deliberate, to avoid a duplicate, so that alert
+   would need a manual check.
+6. **Good news waits 3 minutes** (the recovery confirmation).
+7. **The RailRadar free plan allows about 500 calls a month.** Calls are
+   shared and cached per train run, but there is no hard monthly cap in code.
+8. **The dedup and transaction path for DynamoDB is type-checked but has
+   only run against the in-memory store.** It needs one live run after the
+   redeploy.
+
+---
+
+## D. Test evidence
+
+All run in the audit sandbox on the final code:
+
+| Check | Command | Result |
+| --- | --- | --- |
+| Type check, all workspaces | `npm run typecheck` | clean |
+| Shared engine tests | `npm test -w packages/shared` | 76 passed |
+| Backend tests | `npm test -w apps/backend` | 72 passed |
+| Event contract tests | `npm test -w packages/event-contracts` | 5 passed |
+| Infrastructure assertions | `npm test -w infrastructure/cdk` | 16 passed |
+| **Total** | | **169 passed, 0 failed, 0 skipped** (95 before the audit) |
+| Scenarios | `npm run scenarios -w apps/backend` | 10/10 pass |
+| CDK synth | `npm run synth` | succeeds |
+| Web build | `npm run build` | 8 static routes |
+| Old-code check | regression tests run against the pre-audit code with `git stash` | 11 fail, as expected |
+
+**Live evidence on file (owner's Mac, 18 Dec 2026):**
+
+- CDK deploy finished.
+- Both Parameter Store keys are readable as SecureString.
+- `GET /journeys` returned HTTP 200 with an empty list.
+- The Gemini integration check passed on `gemini-3.1-flash-lite` in 1.9 s.
+
+**Live evidence still to collect:**
+
+1. `bash scripts/aws-evidence.sh`, which is read-only.
+2. One controlled RailRadar call: `npm run test:integration -w @fog-mode/backend -- --rail …`.
+3. The five Gemini questions against the deployed `POST /ai/chat`.
+4. The frontend against the live API.
+5. After the redeploy, one journey through the real pipeline.
+
+No API keys, passwords, temporary credentials, email addresses or phone
+numbers appear in this report or in any test output.
+
+---
+
+## E. Readiness percentages
+
+Each area has an explicit list of acceptance criteria. A criterion counts
+toward **Verified live** only with live output. It counts toward **Locally
+tested** when real code passed automated tests, even with AWS replaced by
+doubles. Mock-only criteria (the mock rail provider, the fake model or the
+recording notifier being the only thing exercised) count toward neither.
+
+**Status codes:**
+
+- L = verified live
+- T = locally tested
+- M = mock only
+- N = not done or blocked
+
+### Frontend: 0/9 live, 3/9 tested (33%)
+
+T builds as a static export · T typecheck clean · T demo data labelled "Demo
+data" · N reads the live API · N creates a journey through the live API · N
+shows the live engine state · N assistant against the deployed route · N
+browser tests · N hosted
+
+### Backend APIs: 1/8 live (13%), 7/8 tested (88%)
+
+L `GET /journeys` from DynamoDB · T create with validation · T read,
+edit, cancel, delete · T alerts read and mark · T field-error envelope · T
+throttling configured · T CORS limited to listed origins · N per-user
+ownership
+
+### AWS infrastructure: 2/10 live (20%), 9/10 tested (90%)
+
+L stack deployed · L keys in Parameter Store readable · T six arm64 Node
+22 functions · T four tables, indexes, TTL · T 2-minute schedule · T event
+routing · T dead-letter queue and alarms · T least-privilege IAM · T free-tier
+capacity · N audit fixes deployed
+
+### Railway integration: 0/8 live, 6/8 tested (75%)
+
+T documented endpoint with bearer key · T schema check rejects bad
+responses · T timeout becomes TIMEOUT and backs off · T rate-limit backoff · T
+invalid timestamps rejected · T one call shared per train run · N live call
+returns a parsed run · N platform data confirmed
+
+### Risk engine: 0/10 live, 8/10 tested (80%)
+
+T freshness, configurable · T out-of-order, duplicate and invalid updates
+· T arrival-window ordering · T silence never means arrival · T Dijkstra with
+worst case for unknowns · T buffer including midnight and time zone · T
+thresholds and hysteresis configurable · T stale never shown as confidently
+safe · N surveyed station layouts · N run on real railway data
+
+### Alert engine: 0/10 live, 8/10 tested (80%)
+
+T transitions only · T stable dedup keys · T atomic commit · T duplicate
+delivery sends once · T FAILED retried at most 3 times · T lost publish
+requested again · T no flapping · T one message for stale plus escalation · N
+SNS delivery confirmed to a controlled inbox · N fixes deployed
+
+### Gemini assistant: 2/7 live (29%), 5/7 tested (71%)
+
+L key read server-side from Parameter Store · L model answers through the
+fallback list · T grounded on engine facts with no contact details · T
+what-if and transfer figures computed by the engine · T 502 instead of a
+made-up answer · N deployed `POST /ai/chat` called · N the five audit
+questions answered by the real model
+
+### End-to-end reliability: 0/6 live, 0/6 tested (0%)
+
+M create → dispatch → fetch → evaluate → alert (in-memory doubles and the
+mock provider only) · N same flow on AWS with RailRadar · N dead-letter queue
+empty over 24 h · N no error logs over 24 h · N alert delivered to a
+controlled inbox · N frontend to backend live
+
+---
+
+## F. What it takes to finish (in order)
+
+1. **Run `bash scripts/aws-evidence.sh`** (read-only) and share the output.
+2. **Approve a redeploy** so the 13 fixes go live:
+   `npx -w @fog-mode/infrastructure cdk deploy` (about a minute, no new paid
+   resources).
+3. **Make one controlled RailRadar call** for a real train running that day.
+   It uses 1–2 of the roughly 500 monthly calls and shows whether platforms
+   are reported.
+4. **Ask the deployed assistant the five audit questions** on that journey.
+5. **Leave the journey monitoring for one cycle**, then rerun step 1 to see
+   evaluations in the logs and an empty dead-letter queue.
+6. **Only with your separate yes:** turn on SNS email to the controlled inbox
+   and send one test alert.

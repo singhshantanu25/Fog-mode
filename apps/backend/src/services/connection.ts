@@ -8,6 +8,8 @@ import { ConflictError, type JourneyRecord } from "../repositories/types";
 import type { Deps } from "./deps";
 
 const SOURCE = "fog-mode.risk" as const;
+/** A PENDING alert older than this is requested again on the next evaluation. */
+const REQUEUE_PENDING_AFTER_MS = 2 * 60_000;
 
 export interface EvaluateOptions {
   trigger: EvaluationTrigger;
@@ -17,11 +19,11 @@ export interface EvaluateOptions {
 
 /**
  * calculateRisk + evaluateAlert for one journey, then persist:
- * 1. alerts, each a conditional put on its dedup key (exactly once),
- * 2. the journey's alert memory, assessment and next check, with
- *    optimistic locking (retried on a concurrent update),
- * 3. domain events, including NotificationRequested for every alert still
- *    waiting for delivery, so a crash between steps never loses a notice.
+ * 1. in one DynamoDB transaction: the journey's alert memory, assessment
+ *    and next check (optimistic lock on itemVersion) and every new alert
+ *    (conditional on its dedup key), so both are written or neither is,
+ * 2. domain events, including NotificationRequested for every new PENDING
+ *    alert and for any PENDING alert an earlier run left behind.
  */
 export async function evaluateJourney(deps: Deps, journeyId: string, opts: EvaluateOptions): Promise<"evaluated" | "completed" | "skipped"> {
   for (let attempt = 1; attempt <= 3; attempt++) {
@@ -62,11 +64,6 @@ async function evaluateOnce(deps: Deps, record: JourneyRecord, now: string, opts
   ]);
   const result = evaluateConnection({ journey, observations, layout, memory: record.alertMemory, now, trigger: opts.trigger });
 
-  const pending = [];
-  for (const alert of result.alerts) {
-    const { alert: stored } = await deps.alerts.putIfAbsent(alert);
-    if (stored.deliveryStatus === "PENDING") pending.push(stored);
-  }
 
   // A new or edited journey with no train data yet is fetched as soon as
   // its polling window is open, rather than waiting a full interval.
@@ -77,7 +74,24 @@ async function evaluateOnce(deps: Deps, record: JourneyRecord, now: string, opts
       ? windowOpens
       : Math.max(Date.parse(nextCheckAfter(result.assessment, now, opts.retryAfterSeconds)), windowOpens),
   ).toISOString();
-  await deps.journeys.save({ ...record, alertMemory: result.memory, lastAssessment: result.assessment, nextCheckAt });
+  // Journey memory and new alerts are written in one transaction, so an
+  // alert exists if and only if the saved memory accounts for it.
+  const committed = await deps.evaluations.commit(
+    { ...record, alertMemory: result.memory, lastAssessment: result.assessment, nextCheckAt },
+    result.alerts,
+  );
+  const pending = committed.alerts.filter((x) => x.deliveryStatus === "PENDING");
+
+  // Recovery: an alert left PENDING by an earlier run (crash after the
+  // commit, before publishing) is requested again. The sender's conditional
+  // claim makes a second request harmless if the first did get through.
+  const requeueBefore = Date.parse(now) - REQUEUE_PENDING_AFTER_MS;
+  const fresh = new Set(pending.map((p) => p.deduplicationKey));
+  for (const old of await deps.alerts.listByJourney(journey.id)) {
+    if (old.deliveryStatus === "PENDING" && !fresh.has(old.deduplicationKey) && Date.parse(old.createdAt) <= requeueBefore) {
+      pending.push(old);
+    }
+  }
 
   const a = result.assessment;
   const meta = () => ({ eventId: newId("evt"), occurredAt: now });
