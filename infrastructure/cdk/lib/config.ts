@@ -1,0 +1,49 @@
+import type { FogModeConfig } from "./fog-mode-stack";
+
+type Ctx = (key: string) => unknown;
+
+/** Reads stack settings from CDK context (cdk.json or `-c key=value`), and refuses unsafe values. */
+export function readConfig(ctx: Ctx): FogModeConfig {
+  const str = (key: string, fallback?: string): string => {
+    const v = ctx(key);
+    if (v === undefined || v === null || v === "") {
+      if (fallback !== undefined) return fallback;
+      throw new Error(`Missing CDK context "${key}". Set it in cdk.json or pass -c ${key}=...`);
+    }
+    return String(v);
+  };
+
+  const notificationsMode = str("notificationsMode", "disabled");
+  if (notificationsMode !== "disabled" && notificationsMode !== "sns") {
+    throw new Error(`notificationsMode must be "disabled" or "sns", got "${notificationsMode}"`);
+  }
+  const railProvider = str("railProvider", "railradar");
+  if (railProvider !== "railradar") {
+    // The mock provider exists for local tests only and is never deployed.
+    throw new Error(`railProvider must be "railradar" in a deployed stack, got "${railProvider}"`);
+  }
+  const railApiBaseUrl = str("railApiBaseUrl");
+  if (!/^https:\/\//.test(railApiBaseUrl)) throw new Error("railApiBaseUrl must be an https URL");
+
+  const shards = Number(str("monitorShards", "4"));
+  if (!Number.isInteger(shards) || shards < 1 || shards > 32) throw new Error("monitorShards must be 1-32");
+
+  const origins = str("allowedOrigins")
+    .split(",")
+    .map((o) => o.trim())
+    .filter(Boolean);
+  if (origins.includes("*")) throw new Error('allowedOrigins must list real origins, not "*"');
+
+  const geminiModel = ctx("geminiModel");
+  return {
+    notificationsMode,
+    railProvider,
+    railApiBaseUrl,
+    railApiKeySecretName: str("railApiKeySecretName"),
+    geminiApiKeySecretName: str("geminiApiKeySecretName"),
+    geminiModel: geminiModel ? String(geminiModel) : undefined,
+    alertsTopicName: str("alertsTopicName"),
+    allowedOrigins: origins,
+    monitorShards: shards,
+  };
+}

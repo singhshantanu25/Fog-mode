@@ -1,0 +1,14 @@
+{
+  "app": "npx tsx bin/fog-mode.ts",
+  "context": {
+    "notificationsMode": "disabled",
+    "railProvider": "railradar",
+    "railApiBaseUrl": "https://api.railradar.in",
+    "railApiKeySecretName": "fog-mode/railradar/api-key",
+    "geminiApiKeySecretName": "fog-mode/gemini/api-key",
+    "alertsTopicName": "FogModeAlerts",
+    "allowedOrigins": "http://localhost:3000",
+    "monitorShards": "4",
+    "cli-telemetry": false
+  }
+}

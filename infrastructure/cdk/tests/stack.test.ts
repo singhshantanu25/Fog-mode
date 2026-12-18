@@ -1,0 +1,199 @@
+import { App } from "aws-cdk-lib";
+import { Match, Template } from "aws-cdk-lib/assertions";
+import { beforeAll, describe, expect, it } from "vitest";
+import { readConfig } from "../lib/config";
+import { FogModeStack, type FogModeConfig } from "../lib/fog-mode-stack";
+
+const base: Record<string, unknown> = {
+  notificationsMode: "disabled",
+  railProvider: "railradar",
+  railApiBaseUrl: "https://api.railradar.in",
+  railApiKeySecretName: "fog-mode/railradar/api-key",
+  geminiApiKeySecretName: "fog-mode/gemini/api-key",
+  alertsTopicName: "FogModeAlerts",
+  allowedOrigins: "http://localhost:3000",
+  monitorShards: "4",
+};
+
+function synth(over: Record<string, unknown> = {}) {
+  const app = new App();
+  const config: FogModeConfig = readConfig((k) => ({ ...base, ...over })[k]);
+  // Synth with a fixed, made-up account so ARNs are concrete; nothing is deployed.
+  const stack = new FogModeStack(app, "FogModeTest", { env: { account: "111111111111", region: "ap-south-1" }, config });
+  return Template.fromStack(stack);
+}
+
+function policiesFor(t: Template, functionName: string): unknown[] {
+  const fns = t.findResources("AWS::Lambda::Function", { Properties: { FunctionName: functionName } });
+  const roleRef = (Object.values(fns)[0] as { Properties: { Role: { "Fn::GetAtt": [string] } } }).Properties.Role["Fn::GetAtt"][0];
+  const policies = t.findResources("AWS::IAM::Policy", { Properties: { Roles: [{ Ref: roleRef }] } });
+  return Object.values(policies).flatMap((p) => (p as { Properties: { PolicyDocument: { Statement: unknown[] } } }).Properties.PolicyDocument.Statement);
+}
+
+describe("FogModeStack (notifications disabled, the default)", () => {
+  let t: Template;
+  beforeAll(() => {
+    t = synth();
+  });
+
+  it("creates four on-demand tables with the expected keys and TTL", () => {
+    t.resourceCountIs("AWS::DynamoDB::Table", 4);
+    t.hasResourceProperties("AWS::DynamoDB::Table", {
+      TableName: "FogMode-Journeys",
+      BillingMode: "PAY_PER_REQUEST",
+      KeySchema: [{ AttributeName: "journeyId", KeyType: "HASH" }],
+      TimeToLiveSpecification: { AttributeName: "expiresAt", Enabled: true },
+      GlobalSecondaryIndexes: Match.arrayWith([
+        Match.objectLike({ IndexName: "byOwner", Projection: { ProjectionType: "ALL" } }),
+        Match.objectLike({
+          IndexName: "dueForCheck",
+          KeySchema: [
+            { AttributeName: "monitorBucket", KeyType: "HASH" },
+            { AttributeName: "nextCheckAt", KeyType: "RANGE" },
+          ],
+          Projection: { ProjectionType: "KEYS_ONLY" },
+        }),
+      ]),
+    });
+    for (const [name, pk] of [["FogMode-TrainObservations", "runKey"], ["FogMode-AlertLedger", "journeyId"], ["FogMode-StationTransfers", "stationCode"]]) {
+      t.hasResourceProperties("AWS::DynamoDB::Table", {
+        TableName: name,
+        BillingMode: "PAY_PER_REQUEST",
+        KeySchema: [{ AttributeName: pk, KeyType: "HASH" }, { AttributeName: "sk", KeyType: "RANGE" }],
+      });
+    }
+  });
+
+  it("runs six arm64 Node 22 functions", () => {
+    t.resourceCountIs("AWS::Lambda::Function", 6);
+    const fns = Object.values(t.findResources("AWS::Lambda::Function")) as { Properties: { Runtime: string; Architectures: string[] } }[];
+    for (const f of fns) {
+      expect(f.Properties.Runtime).toBe("nodejs22.x");
+      expect(f.Properties.Architectures).toEqual(["arm64"]);
+    }
+  });
+
+  it("does not create an SNS topic, a subscription or any secret value", () => {
+    t.resourceCountIs("AWS::SNS::Topic", 0);
+    t.resourceCountIs("AWS::SNS::Subscription", 0);
+    t.resourceCountIs("AWS::SecretsManager::Secret", 0);
+    t.hasResourceProperties("AWS::Lambda::Function", {
+      FunctionName: "fog-mode-send-notification",
+      Environment: { Variables: Match.objectLike({ NOTIFICATIONS_MODE: "disabled", ALERTS_TOPIC_ARN: Match.absent() }) },
+    });
+    expect(JSON.stringify(policiesFor(t, "fog-mode-send-notification"))).not.toContain("sns:Publish");
+  });
+
+  it("never deploys the mock rail provider", () => {
+    t.hasResourceProperties("AWS::Lambda::Function", {
+      FunctionName: "fog-mode-fetch-train-status",
+      Environment: { Variables: Match.objectLike({ RAIL_PROVIDER: "railradar", RAIL_API_BASE_URL: "https://api.railradar.in" }) },
+    });
+    expect(() => synth({ railProvider: "mock" })).toThrow(/railradar/);
+  });
+
+  it("routes each event type to one worker on the custom bus", () => {
+    t.hasResourceProperties("AWS::Events::EventBus", { Name: "FogModeEventBus" });
+    t.hasResourceProperties("AWS::Events::Rule", {
+      EventPattern: { source: [{ prefix: "fog-mode." }], "detail-type": ["TrainStatusCheckRequested"] },
+    });
+    t.hasResourceProperties("AWS::Events::Rule", {
+      EventPattern: { "detail-type": ["JourneyCreated", "JourneyUpdated", "TrainStatusUpdated", "TrainStatusUnavailable"] },
+    });
+    t.hasResourceProperties("AWS::Events::Rule", { EventPattern: { "detail-type": ["NotificationRequested"] } });
+  });
+
+  it("schedules the dispatcher every 2 minutes", () => {
+    t.hasResourceProperties("AWS::Scheduler::Schedule", { ScheduleExpression: "rate(2 minutes)", State: "ENABLED" });
+  });
+
+  it("exposes exactly the documented routes, throttled, with CORS limited to listed origins", () => {
+    const routes = Object.values(t.findResources("AWS::ApiGatewayV2::Route")).map((r) => (r as { Properties: { RouteKey: string } }).Properties.RouteKey).sort();
+    expect(routes).toEqual([
+      "DELETE /journeys/{journeyId}",
+      "GET /journeys",
+      "GET /journeys/{journeyId}",
+      "GET /journeys/{journeyId}/alerts",
+      "GET /journeys/{journeyId}/history",
+      "GET /journeys/{journeyId}/risk",
+      "POST /ai/chat",
+      "POST /alerts/read",
+      "POST /journeys",
+      "PUT /journeys/{journeyId}",
+    ]);
+    t.hasResourceProperties("AWS::ApiGatewayV2::Stage", {
+      StageName: "$default",
+      DefaultRouteSettings: { ThrottlingRateLimit: 10, ThrottlingBurstLimit: 20 },
+    });
+    t.hasResourceProperties("AWS::ApiGatewayV2::Api", { CorsConfiguration: Match.objectLike({ AllowOrigins: ["http://localhost:3000"] }) });
+    expect(() => synth({ allowedOrigins: "*" })).toThrow(/real origins/);
+  });
+
+  it("gives each function only the access its code uses", () => {
+    const fetch = JSON.stringify(policiesFor(t, "fog-mode-fetch-train-status"));
+    expect(fetch).toContain("secret:fog-mode/railradar/api-key-??????");
+    expect(fetch).not.toContain("gemini");
+    expect(fetch).not.toMatch(/Journeys|AlertLedger/);
+
+    const ai = JSON.stringify(policiesFor(t, "fog-mode-ai-chat"));
+    expect(ai).toContain("secret:fog-mode/gemini/api-key-??????");
+    expect(ai).not.toContain("railradar");
+    expect(ai).not.toContain("dynamodb:PutItem");
+    expect(ai).not.toContain("events:PutEvents");
+
+    const dispatch = JSON.stringify(policiesFor(t, "fog-mode-dispatch"));
+    expect(dispatch).not.toMatch(/secretsmanager|AlertLedger|TrainObservations/);
+
+    for (const f of ["fog-mode-api", "fog-mode-dispatch", "fog-mode-fetch-train-status", "fog-mode-evaluate-connection", "fog-mode-send-notification", "fog-mode-ai-chat"]) {
+      const all = JSON.stringify(policiesFor(t, f));
+      expect(all).not.toContain('"Action":"*"');
+      expect(all).not.toContain("dynamodb:Scan\",\"dynamodb:*");
+    }
+  });
+
+  it("keeps secrets out of function environments", () => {
+    const fns = Object.values(t.findResources("AWS::Lambda::Function")) as { Properties: { Environment: { Variables: Record<string, unknown> } } }[];
+    for (const f of fns) {
+      for (const k of Object.keys(f.Properties.Environment.Variables)) expect(k).not.toMatch(/KEY$|TOKEN|PASSWORD/);
+    }
+  });
+
+  it("sends failed async work to a dead-letter queue and alarms on it", () => {
+    t.resourceCountIs("AWS::SQS::Queue", 1);
+    t.hasResourceProperties("AWS::CloudWatch::Alarm", { AlarmName: "fog-mode-dead-letters" });
+    t.resourceCountIs("AWS::Lambda::EventInvokeConfig", 4);
+    t.hasResourceProperties("AWS::Events::Rule", {
+      Targets: [Match.objectLike({ DeadLetterConfig: Match.objectLike({ Arn: Match.anyValue() }), RetryPolicy: Match.objectLike({ MaximumRetryAttempts: 4 }) })],
+    });
+  });
+
+  it("leaves the Gemini model unset until one is chosen", () => {
+    t.hasResourceProperties("AWS::Lambda::Function", {
+      FunctionName: "fog-mode-ai-chat",
+      Environment: { Variables: Match.objectLike({ GEMINI_MODEL: Match.absent() }) },
+    });
+  });
+});
+
+describe("FogModeStack with SNS email turned on", () => {
+  it("imports her existing topic and lets only the notifier publish to it", () => {
+    const t = synth({ notificationsMode: "sns", geminiModel: "a-model-id" });
+    t.resourceCountIs("AWS::SNS::Topic", 0);
+    t.resourceCountIs("AWS::SNS::Subscription", 0);
+    t.hasResourceProperties("AWS::Lambda::Function", {
+      FunctionName: "fog-mode-send-notification",
+      Environment: { Variables: Match.objectLike({ NOTIFICATIONS_MODE: "sns", ALERTS_TOPIC_ARN: Match.anyValue() }) },
+    });
+    const notifier = Object.values(t.findResources("AWS::Lambda::Function", { Properties: { FunctionName: "fog-mode-send-notification" } }))[0];
+    const arn = JSON.stringify((notifier as { Properties: { Environment: { Variables: { ALERTS_TOPIC_ARN: unknown } } } }).Properties.Environment.Variables.ALERTS_TOPIC_ARN);
+    expect(arn).toContain(":sns:ap-south-1:111111111111:FogModeAlerts");
+    expect(JSON.stringify(policiesFor(t, "fog-mode-send-notification"))).toContain("sns:Publish");
+    for (const f of ["fog-mode-api", "fog-mode-evaluate-connection", "fog-mode-ai-chat"]) {
+      expect(JSON.stringify(policiesFor(t, f))).not.toContain("sns:Publish");
+    }
+    t.hasResourceProperties("AWS::Lambda::Function", {
+      FunctionName: "fog-mode-ai-chat",
+      Environment: { Variables: Match.objectLike({ GEMINI_MODEL: "a-model-id" }) },
+    });
+  });
+});

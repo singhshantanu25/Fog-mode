@@ -16,7 +16,7 @@ The demo pipeline mirrors the planned backend flow
 (normalise → calculate risk → evaluate alert → record notification) using the
 shared engine, so behaviour carries over unchanged.
 
-## Planned (Phases 3 to 8, not built yet)
+## Backend (implemented and tested, not deployed yet)
 
 ```mermaid
 flowchart LR
@@ -35,5 +35,7 @@ flowchart LR
   AI --> DDB
 ```
 
-Event and data-model docs (`event-flows.md`, `database-schema.md`) are written
-in Phases 4 and 5 alongside the implementation.
+The backend is built as six Lambdas (the fetch and normalise steps run in one
+function, as do risk and alert evaluation). The exact flow, tables and status
+are in [event-flows.md](event-flows.md), [database-schema.md](database-schema.md)
+and [backend-deployment.md](backend-deployment.md).

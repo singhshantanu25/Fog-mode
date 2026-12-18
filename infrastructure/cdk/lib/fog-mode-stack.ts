@@ -1,0 +1,321 @@
+import { fileURLToPath } from "node:url";
+import path from "node:path";
+import {
+  Annotations,
+  CfnOutput,
+  Duration,
+  RemovalPolicy,
+  Stack,
+  type StackProps,
+} from "aws-cdk-lib";
+import { CorsHttpMethod, HttpApi, HttpMethod, HttpStage } from "aws-cdk-lib/aws-apigatewayv2";
+import { HttpLambdaIntegration } from "aws-cdk-lib/aws-apigatewayv2-integrations";
+import { Alarm, ComparisonOperator, TreatMissingData } from "aws-cdk-lib/aws-cloudwatch";
+import { AttributeType, BillingMode, ProjectionType, Table } from "aws-cdk-lib/aws-dynamodb";
+import { EventBus, Match, Rule } from "aws-cdk-lib/aws-events";
+import { LambdaFunction } from "aws-cdk-lib/aws-events-targets";
+import { Architecture, Runtime } from "aws-cdk-lib/aws-lambda";
+import { NodejsFunction, OutputFormat } from "aws-cdk-lib/aws-lambda-nodejs";
+import { LogGroup, RetentionDays } from "aws-cdk-lib/aws-logs";
+import { Schedule, ScheduleExpression } from "aws-cdk-lib/aws-scheduler";
+import { LambdaInvoke } from "aws-cdk-lib/aws-scheduler-targets";
+import { Secret } from "aws-cdk-lib/aws-secretsmanager";
+import { Topic } from "aws-cdk-lib/aws-sns";
+import { Queue, QueueEncryption } from "aws-cdk-lib/aws-sqs";
+import type { Construct } from "constructs";
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const repoRoot = path.resolve(here, "../../..");
+const handlerDir = path.join(repoRoot, "apps/backend/src/handlers");
+
+export interface FogModeConfig {
+  /** "disabled" (default) never publishes; "sns" publishes email alerts to the imported topic. */
+  notificationsMode: "disabled" | "sns";
+  /** "railradar" for live data. "mock" exists only for local tests and is refused here. */
+  railProvider: "railradar";
+  railApiBaseUrl: string;
+  /** Secrets she creates by hand in Secrets Manager. The stack only references them. */
+  railApiKeySecretName: string;
+  geminiApiKeySecretName: string;
+  /** Gemini model id. Left unset until she picks one; the assistant then answers 502 "not configured". */
+  geminiModel?: string;
+  /** SNS topic she creates by hand. The stack imports it and never creates or subscribes anything. */
+  alertsTopicName: string;
+  allowedOrigins: string[];
+  monitorShards: number;
+}
+
+export interface FogModeStackProps extends StackProps {
+  config: FogModeConfig;
+}
+
+/** Event types each worker listens for. Producers set source "fog-mode.<service>". */
+const ROUTES = {
+  "fetch-train-status": ["TrainStatusCheckRequested"],
+  "evaluate-connection": ["JourneyCreated", "JourneyUpdated", "TrainStatusUpdated", "TrainStatusUnavailable"],
+  "send-notification": ["NotificationRequested"],
+} as const;
+
+export class FogModeStack extends Stack {
+  readonly api: HttpApi;
+
+  constructor(scope: Construct, id: string, props: FogModeStackProps) {
+    super(scope, id, props);
+    const cfg = props.config;
+
+    // ---------------------------------------------------------------- data
+    // On-demand tables; every routine read is a key lookup or an index query.
+    const journeys = new Table(this, "Journeys", {
+      tableName: "FogMode-Journeys",
+      partitionKey: { name: "journeyId", type: AttributeType.STRING },
+      billingMode: BillingMode.PAY_PER_REQUEST,
+      timeToLiveAttribute: "expiresAt",
+      removalPolicy: RemovalPolicy.DESTROY,
+    });
+    journeys.addGlobalSecondaryIndex({
+      indexName: "byOwner",
+      partitionKey: { name: "ownerId", type: AttributeType.STRING },
+      sortKey: { name: "createdAt", type: AttributeType.STRING },
+      projectionType: ProjectionType.ALL,
+    });
+    // Sparse: only journeys being monitored carry monitorBucket, so the
+    // dispatcher's query never touches finished or cancelled journeys.
+    journeys.addGlobalSecondaryIndex({
+      indexName: "dueForCheck",
+      partitionKey: { name: "monitorBucket", type: AttributeType.STRING },
+      sortKey: { name: "nextCheckAt", type: AttributeType.STRING },
+      projectionType: ProjectionType.KEYS_ONLY,
+    });
+
+    const observations = new Table(this, "TrainObservations", {
+      tableName: "FogMode-TrainObservations",
+      partitionKey: { name: "runKey", type: AttributeType.STRING },
+      sortKey: { name: "sk", type: AttributeType.STRING },
+      billingMode: BillingMode.PAY_PER_REQUEST,
+      timeToLiveAttribute: "expiresAt",
+      removalPolicy: RemovalPolicy.DESTROY,
+    });
+
+    const alerts = new Table(this, "AlertLedger", {
+      tableName: "FogMode-AlertLedger",
+      partitionKey: { name: "journeyId", type: AttributeType.STRING },
+      sortKey: { name: "sk", type: AttributeType.STRING },
+      billingMode: BillingMode.PAY_PER_REQUEST,
+      timeToLiveAttribute: "expiresAt",
+      removalPolicy: RemovalPolicy.DESTROY,
+    });
+
+    const transfers = new Table(this, "StationTransfers", {
+      tableName: "FogMode-StationTransfers",
+      partitionKey: { name: "stationCode", type: AttributeType.STRING },
+      sortKey: { name: "sk", type: AttributeType.STRING },
+      billingMode: BillingMode.PAY_PER_REQUEST,
+      removalPolicy: RemovalPolicy.DESTROY,
+    });
+
+    // -------------------------------------------------- events and secrets
+    const bus = new EventBus(this, "Bus", { eventBusName: "FogModeEventBus" });
+
+    const dlq = new Queue(this, "DeadLetters", {
+      queueName: "FogMode-DeadLetters",
+      retentionPeriod: Duration.days(14),
+      encryption: QueueEncryption.SQS_MANAGED,
+      enforceSSL: true,
+    });
+
+    const railSecret = Secret.fromSecretNameV2(this, "RailKey", cfg.railApiKeySecretName);
+    const geminiSecret = Secret.fromSecretNameV2(this, "GeminiKey", cfg.geminiApiKeySecretName);
+    const topic =
+      cfg.notificationsMode === "sns"
+        ? Topic.fromTopicArn(this, "Alerts", this.formatArn({ service: "sns", resource: cfg.alertsTopicName }))
+        : undefined;
+
+    const baseEnv: Record<string, string> = {
+      JOURNEYS_TABLE: journeys.tableName,
+      OBSERVATIONS_TABLE: observations.tableName,
+      ALERTS_TABLE: alerts.tableName,
+      TRANSFERS_TABLE: transfers.tableName,
+      EVENT_BUS_NAME: bus.eventBusName,
+      OWNER_ID: "public",
+      MONITOR_SHARDS: String(cfg.monitorShards),
+      LOG_LEVEL: "info",
+      NODE_OPTIONS: "--enable-source-maps",
+    };
+
+    const fn = (name: string, file: string, opts: { timeout: number; env?: Record<string, string>; async?: boolean }) => {
+      const logGroup = new LogGroup(this, `${name}Logs`, {
+        logGroupName: `/aws/lambda/fog-mode-${file}`,
+        retention: RetentionDays.TWO_WEEKS,
+        removalPolicy: RemovalPolicy.DESTROY,
+      });
+      const f = new NodejsFunction(this, name, {
+        functionName: `fog-mode-${file}`,
+        entry: path.join(handlerDir, `${file}.ts`),
+        handler: "handler",
+        runtime: Runtime.NODEJS_22_X,
+        architecture: Architecture.ARM_64,
+        memorySize: 256,
+        timeout: Duration.seconds(opts.timeout),
+        logGroup,
+        environment: { ...baseEnv, ...opts.env },
+        projectRoot: repoRoot,
+        depsLockFilePath: path.join(repoRoot, "package-lock.json"),
+        bundling: {
+          format: OutputFormat.CJS,
+          target: "node22",
+          minify: true,
+          sourceMap: true,
+          // Bundle the AWS SDK too, so the deployed code runs the exact versions the tests ran.
+          externalModules: [],
+        },
+        ...(opts.async ? { deadLetterQueue: dlq, retryAttempts: 2, maxEventAge: Duration.hours(1) } : {}),
+      });
+      new Alarm(this, `${name}Errors`, {
+        alarmName: `fog-mode-${file}-errors`,
+        metric: f.metricErrors({ period: Duration.minutes(5) }),
+        threshold: 1,
+        evaluationPeriods: 1,
+        comparisonOperator: ComparisonOperator.GREATER_THAN_OR_EQUAL_TO_THRESHOLD,
+        treatMissingData: TreatMissingData.NOT_BREACHING,
+      });
+      return f;
+    };
+
+    // ------------------------------------------------------------ functions
+    const journeyApi = fn("JourneyApi", "api", { timeout: 10 });
+    const assistant = fn("AiAssistant", "ai-chat", {
+      timeout: 30,
+      env: {
+        GEMINI_API_KEY_SECRET_NAME: cfg.geminiApiKeySecretName,
+        ...(cfg.geminiModel ? { GEMINI_MODEL: cfg.geminiModel } : {}),
+      },
+    });
+    const dispatcher = fn("Dispatcher", "dispatch", { timeout: 60, async: true });
+    const fetchStatus = fn("FetchTrainStatus", "fetch-train-status", {
+      timeout: 20,
+      async: true,
+      env: {
+        RAIL_PROVIDER: cfg.railProvider,
+        RAIL_API_BASE_URL: cfg.railApiBaseUrl,
+        RAIL_API_KEY_SECRET_NAME: cfg.railApiKeySecretName,
+      },
+    });
+    const evaluate = fn("EvaluateConnection", "evaluate-connection", { timeout: 20, async: true });
+    const notify = fn("SendNotification", "send-notification", {
+      timeout: 15,
+      async: true,
+      env: {
+        NOTIFICATIONS_MODE: cfg.notificationsMode,
+        ...(topic ? { ALERTS_TOPIC_ARN: topic.topicArn } : {}),
+      },
+    });
+
+    // -------------------------------------------- least-privilege grants
+    // Each function gets only the tables and actions its code calls.
+    journeys.grantReadWriteData(journeyApi);
+    alerts.grantReadWriteData(journeyApi);
+    observations.grantReadData(journeyApi);
+    transfers.grantReadData(journeyApi);
+    bus.grantPutEventsTo(journeyApi);
+
+    journeys.grantReadData(assistant);
+    observations.grantReadData(assistant);
+    transfers.grantReadData(assistant);
+    geminiSecret.grantRead(assistant);
+
+    journeys.grantReadWriteData(dispatcher);
+    bus.grantPutEventsTo(dispatcher);
+
+    observations.grantReadWriteData(fetchStatus);
+    railSecret.grantRead(fetchStatus);
+    bus.grantPutEventsTo(fetchStatus);
+
+    journeys.grantReadWriteData(evaluate);
+    alerts.grantReadWriteData(evaluate);
+    observations.grantReadData(evaluate);
+    transfers.grantReadData(evaluate);
+    bus.grantPutEventsTo(evaluate);
+
+    journeys.grantReadData(notify);
+    alerts.grantReadWriteData(notify);
+    bus.grantPutEventsTo(notify);
+    topic?.grantPublish(notify);
+
+    // --------------------------------------------------------- event rules
+    const targets = { "fetch-train-status": fetchStatus, "evaluate-connection": evaluate, "send-notification": notify };
+    for (const [file, types] of Object.entries(ROUTES) as [keyof typeof ROUTES, readonly string[]][]) {
+      new Rule(this, `Route-${file}`, {
+        ruleName: `fog-mode-${file}`,
+        eventBus: bus,
+        eventPattern: { source: Match.prefix("fog-mode."), detailType: [...types] },
+        targets: [
+          new LambdaFunction(targets[file], { deadLetterQueue: dlq, retryAttempts: 4, maxEventAge: Duration.hours(1) }),
+        ],
+      });
+    }
+
+    // Every 2 minutes the dispatcher queries only the journeys that are due.
+    new Schedule(this, "DispatchSchedule", {
+      scheduleName: "fog-mode-dispatch",
+      description: "Starts a monitoring pass over journeys whose next check is due",
+      schedule: ScheduleExpression.rate(Duration.minutes(2)),
+      target: new LambdaInvoke(dispatcher, { retryAttempts: 0, deadLetterQueue: dlq }),
+    });
+
+    new Alarm(this, "DeadLetterAlarm", {
+      alarmName: "fog-mode-dead-letters",
+      metric: dlq.metricApproximateNumberOfMessagesVisible({ period: Duration.minutes(5) }),
+      threshold: 1,
+      evaluationPeriods: 1,
+      comparisonOperator: ComparisonOperator.GREATER_THAN_OR_EQUAL_TO_THRESHOLD,
+      treatMissingData: TreatMissingData.NOT_BREACHING,
+    });
+
+    // ------------------------------------------------------------- HTTP API
+    this.api = new HttpApi(this, "Api", {
+      apiName: "fog-mode-api",
+      createDefaultStage: false,
+      corsPreflight: {
+        allowOrigins: cfg.allowedOrigins,
+        allowMethods: [CorsHttpMethod.GET, CorsHttpMethod.POST, CorsHttpMethod.PUT, CorsHttpMethod.DELETE],
+        allowHeaders: ["content-type"],
+        maxAge: Duration.hours(1),
+      },
+    });
+    new HttpStage(this, "DefaultStage", {
+      httpApi: this.api,
+      stageName: "$default",
+      autoDeploy: true,
+      throttle: { rateLimit: 10, burstLimit: 20 },
+    });
+
+    const journeyIntegration = new HttpLambdaIntegration("JourneyIntegration", journeyApi);
+    const route = (method: HttpMethod, p: string, integration = journeyIntegration) =>
+      this.api.addRoutes({ path: p, methods: [method], integration });
+    route(HttpMethod.POST, "/journeys");
+    route(HttpMethod.GET, "/journeys");
+    route(HttpMethod.GET, "/journeys/{journeyId}");
+    route(HttpMethod.PUT, "/journeys/{journeyId}");
+    route(HttpMethod.DELETE, "/journeys/{journeyId}");
+    route(HttpMethod.GET, "/journeys/{journeyId}/risk");
+    route(HttpMethod.GET, "/journeys/{journeyId}/alerts");
+    route(HttpMethod.GET, "/journeys/{journeyId}/history");
+    route(HttpMethod.POST, "/alerts/read");
+    route(HttpMethod.POST, "/ai/chat", new HttpLambdaIntegration("AssistantIntegration", assistant));
+
+    // ---------------------------------------------------------------- notes
+    if (!cfg.geminiModel) {
+      Annotations.of(assistant).addWarningV2(
+        "fog-mode:gemini-model",
+        "No geminiModel context set: the assistant route will answer 502 until a model id is chosen.",
+      );
+    }
+    if (cfg.notificationsMode === "disabled") {
+      Annotations.of(notify).addInfo("Notifications are disabled: alerts are stored with deliveryStatus DISABLED and nothing is published.");
+    }
+
+    new CfnOutput(this, "ApiUrl", { value: this.api.apiEndpoint, description: "Set NEXT_PUBLIC_API_BASE_URL to this" });
+    new CfnOutput(this, "EventBusName", { value: bus.eventBusName });
+    new CfnOutput(this, "DeadLetterQueueUrl", { value: dlq.queueUrl });
+  }
+}

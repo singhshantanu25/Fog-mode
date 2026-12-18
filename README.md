@@ -121,4 +121,7 @@ steps (Mumbai, ap-south-1).
 - [Risk engine](docs/risk-engine.md): freshness, arrival window, transfer graph, risk states, alert decisions
 - [Architecture](docs/architecture.md): what runs today and the planned AWS design
 - [API contract](docs/api.md)
-- [Deployment](docs/deployment.md)
+- [Deployment](docs/deployment.md): frontend on Amplify
+- [Backend deployment](docs/backend-deployment.md): CDK stack, what is and isn't deployed, costs
+- [Database schema](docs/database-schema.md)
+- [Event flows](docs/event-flows.md)
