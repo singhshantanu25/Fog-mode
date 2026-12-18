@@ -9,7 +9,8 @@
     "test": "vitest run",
     "test:integration": "tsx scripts/integration-check.ts",
     "diagnose:gemini": "tsx scripts/gemini-diagnose.ts",
-    "scenarios": "tsx scripts/engine-scenarios.ts"
+    "scenarios": "tsx scripts/engine-scenarios.ts",
+    "check:pipeline": "tsx scripts/live-pipeline-check.ts"
   },
   "dependencies": {
     "@aws-sdk/client-dynamodb": "^3.1193.0",

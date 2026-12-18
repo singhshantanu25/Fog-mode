@@ -13,6 +13,8 @@ set -u
 R="${AWS_REGION:-ap-south-1}"
 DAY_AGO_MS=$(( ($(date +%s) - 86400) * 1000 ))
 run() { echo; echo "### $1"; shift; "$@" --region "$R" --output text 2>&1 | head -40; }
+# Log searches come back one number per page of results; add them up.
+count() { echo; echo "### $1"; shift; "$@" --region "$R" --output text 2>&1 | awk '/^[0-9]+$/ {n += $1; next} {print} END {print n + 0}'; }
 
 run "1. Who is signed in (account and identity type)" \
   aws sts get-caller-identity --query '[Account,Arn]'
@@ -49,19 +51,23 @@ run "10. SNS topics named FogModeAlerts (expected: none, email is off)" \
   aws sns list-topics --query "Topics[?contains(TopicArn,'FogModeAlerts')].TopicArn"
 
 for f in dispatch fetch-train-status evaluate-connection send-notification api ai-chat; do
-  run "11. Last 24 h log lines in fog-mode-$f (count)" \
+  count "11. Last 24 h log lines in fog-mode-$f (count)" \
     aws logs filter-log-events --log-group-name "/aws/lambda/fog-mode-$f" --start-time "$DAY_AGO_MS" --query 'length(events)'
 done
 
-run "12. Last 24 h evaluations that ran (count of 'Connection evaluated')" \
+count "12. Last 24 h evaluations that ran (count of 'Connection evaluated')" \
   aws logs filter-log-events --log-group-name /aws/lambda/fog-mode-evaluate-connection --start-time "$DAY_AGO_MS" \
   --filter-pattern '"Connection evaluated"' --query 'length(events)'
 
 for f in dispatch fetch-train-status evaluate-connection send-notification api ai-chat; do
-  run "13. Last 24 h error lines in fog-mode-$f (count, should be 0)" \
+  count "13. Last 24 h error lines in fog-mode-$f (count, should be 0)" \
     aws logs filter-log-events --log-group-name "/aws/lambda/fog-mode-$f" --start-time "$DAY_AGO_MS" \
     --filter-pattern '{ $.level = "error" }' --query 'length(events)'
 done
+
+count "14. Last 24 h notifications held back because email is off" \
+  aws logs filter-log-events --log-group-name /aws/lambda/fog-mode-send-notification --start-time "$DAY_AGO_MS" \
+  --filter-pattern '"NOTIFICATIONS_MODE is disabled"' --query 'length(events)'
 
 echo
 echo "Done. Nothing was changed."
