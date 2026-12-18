@@ -10,6 +10,6 @@
     "allowedOrigins": "http://localhost:3000",
     "monitorShards": "4",
     "cli-telemetry": false,
-    "geminiModel": "gemini-3.8-flash,gemini-3.6-flash"
+    "geminiModel": "gemini-3.5-flash,gemini-2.5-flash"
   }
 }

@@ -88,8 +88,10 @@ Outside AWS, both providers are used on their free plans:
   minutes). Two journeys on the same train and day share calls. So the free
   plan covers about 10 monitored journeys a month; save them for testing and
   the demo.
-- **Gemini** `gemini-3.8-flash` is "Free of charge" on the Gemini API free
-  tier (pricing page, stored copy dated 27 Oct 2026). On the free tier Google
+- **Gemini** `gemini-3.5-flash` and `gemini-2.5-flash` are "Free of charge"
+  on the Gemini API free tier (pricing page). On 18 Dec `gemini-3.8-flash`
+  answered 503 "high demand" and `gemini-3.6-flash` gave no answer in 30 s,
+  so the default list uses the two models that answered. On the free tier Google
   may use prompts to improve its products. The assistant only sends train
   times, delays and the risk state, never names, emails or phone numbers.
 
@@ -155,14 +157,14 @@ Run `aws login --profile fog-mode` again when the session ends. With
    export AWS_PROFILE=fog-mode-tools AWS_REGION=ap-south-1
    npm run test:integration -w @fog-mode/backend -- --secrets   # reads both Parameter Store keys
    npm run test:integration -w @fog-mode/backend -- --rail <train> --station <code> --at <time with +05:30>
-   GEMINI_MODEL=gemini-3.8-flash,gemini-3.6-flash npm run test:integration -w @fog-mode/backend -- --gemini
+   GEMINI_MODEL=gemini-3.5-flash,gemini-2.5-flash npm run test:integration -w @fog-mode/backend -- --gemini
    npm run test:integration -w @fog-mode/backend -- --api <ApiUrl>
    ```
 
    If the Gemini check fails, this prints the time, Google's status and the thinking tokens for each model (2 or 3 requests, key never printed):
 
    ```bash
-   GEMINI_MODEL=gemini-3.8-flash,gemini-3.6-flash npm run diagnose:gemini -w @fog-mode/backend
+   GEMINI_MODEL=gemini-3.5-flash,gemini-2.5-flash npm run diagnose:gemini -w @fog-mode/backend
    ```
 8. **Turn on email, only after approval**, to the controlled inbox subscribed
    to the topic:
@@ -183,7 +185,7 @@ Run `aws login --profile fog-mode` again when the session ends. With
 | `railApiBaseUrl` | `https://api.railradar.in` | must be https |
 | `railApiKeyParameterName` | `/fog-mode/railradar/api-key` | SecureString parameter name |
 | `geminiApiKeyParameterName` | `/fog-mode/gemini/api-key` | SecureString parameter name |
-| `geminiModel` | `gemini-3.8-flash,gemini-3.6-flash` | Gemini model ids, tried in order when Google says a model is busy (both on the free tier); unset means the assistant answers 502. Each call asks for thinking level `low` (env `GEMINI_THINKING_LEVEL`), because the default `medium` was too slow for our 20 s limit |
+| `geminiModel` | `gemini-3.5-flash,gemini-2.5-flash` | Gemini model ids, tried in order when Google says a model is busy (both on the free tier); unset means the assistant answers 502. Each call asks for thinking level `low` (env `GEMINI_THINKING_LEVEL`), because the default `medium` was too slow for our 20 s limit |
 | `alertsTopicName` | `FogModeAlerts` | imported, never created |
 | `allowedOrigins` | `http://localhost:3000` | comma list; `*` is refused |
 | `monitorShards` | `4` | buckets in the `dueForCheck` index |

@@ -1,7 +1,7 @@
 /**
  * One-off Gemini diagnostic. Run from your own computer:
  *
- *   GEMINI_MODEL=gemini-3.8-flash,gemini-3.6-flash npm run diagnose:gemini -w @fog-mode/backend
+ *   GEMINI_MODEL=gemini-3.5-flash,gemini-2.5-flash npm run diagnose:gemini -w @fog-mode/backend
  *
  * It reads the key from Parameter Store with your AWS profile, then prints,
  * for each model: how long it took, Google's status or error, why it stopped,
@@ -14,7 +14,7 @@ import { ParameterStoreReader } from "../src/lib/secrets";
 import { thinkingLevelFrom } from "../src/ai/gemini";
 
 const PARAM = process.env.GEMINI_API_KEY_PARAMETER ?? "/fog-mode/gemini/api-key";
-const models = (process.env.GEMINI_MODEL ?? "gemini-3.8-flash,gemini-3.6-flash").split(",").map((m) => m.trim()).filter(Boolean);
+const models = (process.env.GEMINI_MODEL ?? "gemini-3.5-flash,gemini-2.5-flash").split(",").map((m) => m.trim()).filter(Boolean);
 const level = thinkingLevelFrom(process.env.GEMINI_THINKING_LEVEL);
 const LIMIT_MS = 30_000;
 
