@@ -95,8 +95,25 @@ set to be deleted with the stack), then delete the two parameters and the topic.
 
 ## Steps
 
-Run from the repo root, with the AWS profile from your checklist
-(`aws sts get-caller-identity --profile fog-mode` should show your account).
+Run from the repo root on your own computer. You need AWS CLI v2.32.0 or
+later (`aws --version`), installed from AWS's official installer.
+
+**Signing in without access keys.** `aws login` signs the CLI in through your
+browser with your console sign-in (root included) and keeps short-lived
+credentials that last up to 12 hours. CDK and the integration script then read
+them through a second profile that asks the CLI for fresh credentials:
+
+```bash
+aws login --profile fog-mode            # answer the region prompt with ap-south-1
+aws sts get-caller-identity --profile fog-mode
+aws configure set credential_process "aws configure export-credentials --profile fog-mode --format process" --profile fog-mode-tools
+aws configure set region ap-south-1 --profile fog-mode-tools
+export AWS_PROFILE=fog-mode-tools AWS_REGION=ap-south-1
+aws sts get-caller-identity             # same account, through the tools profile
+```
+
+Run `aws login --profile fog-mode` again when the session ends. With
+`AWS_PROFILE` set, the commands below need no `--profile`.
 
 1. **Install and test**
    ```bash
@@ -109,20 +126,19 @@ Run from the repo root, with the AWS profile from your checklist
    paste only the key as the value. Confirm the email subscription on the
    topic from your inbox.
 3. **Bootstrap CDK once per account and region.** This creates the S3 bucket
-   and roles CDK deploys through. It needs IAM and CloudFormation rights, so
-   run it once with your SSO admin session:
+   and roles CDK deploys through. It needs IAM and CloudFormation rights:
    ```bash
-   npx -w @fog-mode/infrastructure cdk bootstrap aws://<ACCOUNT_ID>/ap-south-1 --profile fog-mode
+   npx -w @fog-mode/infrastructure cdk bootstrap aws://<ACCOUNT_ID>/ap-south-1
    ```
    After bootstrap, day-to-day deploys only need permission to assume the
    `cdk-hnb659fds-*` roles; you don't need AdministratorAccess on your user.
 4. **Review the change set**
    ```bash
-   npx -w @fog-mode/infrastructure cdk diff --profile fog-mode
+   npx -w @fog-mode/infrastructure cdk diff
    ```
 5. **Deploy** (only after approval):
    ```bash
-   npx -w @fog-mode/infrastructure cdk deploy --profile fog-mode
+   npx -w @fog-mode/infrastructure cdk deploy
    ```
    Note the `ApiUrl` output. Email stays **off** (`notificationsMode=disabled`).
    The API accepts browser calls only from `http://localhost:3000` until the
@@ -133,7 +149,7 @@ Run from the repo root, with the AWS profile from your checklist
 7. **Verify against the real services.** Each check is opt-in and must pass;
    a missing setting fails, it is never skipped:
    ```bash
-   export AWS_PROFILE=fog-mode AWS_REGION=ap-south-1
+   export AWS_PROFILE=fog-mode-tools AWS_REGION=ap-south-1
    npm run test:integration -w @fog-mode/backend -- --secrets   # reads both Parameter Store keys
    npm run test:integration -w @fog-mode/backend -- --rail <train> --station <code> --at <time with +05:30>
    GEMINI_MODEL=gemini-3.8-flash npm run test:integration -w @fog-mode/backend -- --gemini
@@ -144,7 +160,7 @@ Run from the repo root, with the AWS profile from your checklist
    ```bash
    ALERTS_TOPIC_ARN=arn:aws:sns:ap-south-1:<ACCOUNT_ID>:FogModeAlerts \
      npm run test:integration -w @fog-mode/backend -- --sns --confirm-send
-   npx -w @fog-mode/infrastructure cdk deploy --profile fog-mode -c notificationsMode=sns
+   npx -w @fog-mode/infrastructure cdk deploy -c notificationsMode=sns
    ```
    SNS email goes to every confirmed subscriber of `FogModeAlerts`. SMS is
    not built (India requires DLT registration).
