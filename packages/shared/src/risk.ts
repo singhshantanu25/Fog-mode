@@ -316,6 +316,7 @@ export function assessRisk(input: AssessInput): RiskAssessment {
     toPlatform: transfer.toPlatform,
     destination: journey.secondTrain.destination.name,
     departed: minutesToDeparture < 0,
+    checks: checkSchedulePhrase(minutesToDeparture, interval, config),
   });
 
   return {
@@ -345,10 +346,23 @@ export function assessRisk(input: AssessInput): RiskAssessment {
   };
 }
 
+/**
+ * What we tell the passenger about when we'll look again. Outside the live
+ * window nothing is polled yet, so promising "every 15 min" would be untrue.
+ */
+export function checkSchedulePhrase(minutesToDeparture: number, interval: number, config: EngineConfig = DEFAULT_ENGINE_CONFIG): string {
+  const start = config.monitoring.liveChecksStartMinutes;
+  if (minutesToDeparture > start) {
+    const hours = start % 60 === 0 ? `${start / 60} hours` : `${start} min`;
+    return `Live checks start ${hours} before your connecting train leaves, then every ${interval} min, and we'll tell you if anything changes.`;
+  }
+  return `We'll check every ${interval} min and tell you if that changes.`;
+}
+
 function describe(
   state: RiskState,
   uncertain: boolean,
-  ctx: { station: string; interval: number; toPlatform?: string; destination: string; departed: boolean },
+  ctx: { station: string; interval: number; toPlatform?: string; destination: string; departed: boolean; checks: string },
 ): { headline: string; recommendedAction: string } {
   if (ctx.departed) {
     return {
@@ -373,20 +387,14 @@ function describe(
   if (uncertain && state === "CLEAR") {
     return {
       headline: "Connection looks fine, but updates are missing",
-      recommendedAction: `On the timetable you have time, but we have no current update for your train, so this isn't confirmed. We'll check every ${ctx.interval} min and tell you if that changes.`,
-    };
-  }
-  if (uncertain && state === "CLEAR") {
-    return {
-      headline: "Connection looks fine, but updates are missing",
-      recommendedAction: `On the timetable you have time, but we have no current update for your train, so this isn't confirmed. We'll check every ${ctx.interval} min and tell you if that changes.`,
+      recommendedAction: `On the timetable you have time, but we have no current update for your train, so this isn't confirmed. ${ctx.checks}`,
     };
   }
   switch (state) {
     case "CLEAR":
       return {
         headline: "Connection looks comfortable",
-        recommendedAction: `Nothing to do yet. We'll check again every ${ctx.interval} min and tell you if that changes.`,
+        recommendedAction: `Nothing to do yet. ${ctx.checks}`,
       };
     case "WATCH":
       return {

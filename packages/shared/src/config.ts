@@ -42,6 +42,8 @@ export interface EngineConfig {
   monitoring: {
     /** [minutesRemainingAbove, checkEveryMinutes], evaluated top-down. */
     schedule: Array<[number, number]>;
+    /** Live provider checks begin this many minutes before the connecting train leaves. */
+    liveChecksStartMinutes: number;
   };
   alerts: {
     /** Minimum gap between two alerts of the same type for one journey. */
@@ -82,6 +84,7 @@ export const DEFAULT_ENGINE_CONFIG: EngineConfig = {
       [60, 5],
       [Number.NEGATIVE_INFINITY, 1],
     ],
+    liveChecksStartMinutes: 240,
   },
   alerts: { cooldownMinutes: 5, delayStepMinutes: 10, recoveryConfirmMinutes: 3 },
   observations: { maxFutureSkewMinutes: 2 },

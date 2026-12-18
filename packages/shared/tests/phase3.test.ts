@@ -201,7 +201,7 @@ describe("Phase 3F: thresholds are configuration, not constants", () => {
     const tight: EngineConfig = {
       ...DEFAULT_ENGINE_CONFIG,
       freshness: { freshMaxMinutes: 1, agingMaxMinutes: 2 },
-      monitoring: { schedule: [[Number.NEGATIVE_INFINITY, 1]] },
+      monitoring: { schedule: [[Number.NEGATIVE_INFINITY, 1]], liveChecksStartMinutes: 240 },
     };
     const old = { ...fresh(addMinutes(now, -10), 0) };
     expect(assessAt(now, { arrival: 300, departure: 400 }, [old], tight).freshness).toBe("STALE");
@@ -234,5 +234,15 @@ describe("what-if delay for the assistant (engine-computed)", () => {
     const w = whatIfExtraDelay(a, 30)!;
     expect(w.spareMinutes).toBe(-5);
     expect(w.riskState).toBe("CRITICAL");
+  });
+});
+
+describe("check-schedule wording (live test on 19 Dec found a false promise)", () => {
+  it("doesn't promise 15-minute checks for a journey days away", () => {
+    const now = "2026-12-20T03:00:00.000Z";
+    const far = assessAt(now, { arrival: 3 * 24 * 60, departure: 3 * 24 * 60 + 50 }, []);
+    expect(far.recommendedAction).toMatch(/Live checks start 4 hours before your connecting train leaves/);
+    const soon = assessAt(now, { arrival: 60, departure: 110 }, []);
+    expect(soon.recommendedAction).not.toMatch(/Live checks start/);
   });
 });

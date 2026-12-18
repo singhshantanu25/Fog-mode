@@ -1,5 +1,5 @@
 import { DEFAULT_ENGINE_CONFIG, type EngineConfig } from "./config";
-import { RISK_ORDER } from "./risk";
+import { RISK_ORDER, checkSchedulePhrase } from "./risk";
 import { exactMinutesBetween } from "./time";
 import type {
   AlertMemory,
@@ -137,7 +137,7 @@ export function evaluateAlerts(input: EvaluateInput): { decisions: AlertDecision
     push({
       alertType: "MONITORING_STARTED",
       title: "Monitoring started",
-      message: `We're watching train ${t1} into ${station} and will check every ${a.checkIntervalMinutes} min. Current status: ${STATE_WORD[a.state]}.`,
+      message: `We're watching train ${t1} into ${station}. ${checkSchedulePhrase(a.minutesToDeparture, a.checkIntervalMinutes, config)} Current status: ${STATE_WORD[a.state]}.`,
       urgent: false,
       deduplicationKey: key("MONITORING_STARTED"),
       reason: "First assessment for this journey.",

@@ -63,6 +63,21 @@ function istDateTime(daysAhead: number, hhmm: string): string {
   return `${d.toISOString().slice(0, 10)}T${hhmm}`;
 }
 
+/** Wrap at 76 columns ourselves, so copying from a terminal can't drop the
+ *  space where the terminal would have wrapped the line. */
+function wrap(text: string, width = 76, indent = "      "): string {
+  const lines: string[] = [];
+  let line = "";
+  for (const word of text.replace(/\s+/g, " ").trim().split(" ")) {
+    if (line && line.length + 1 + word.length > width) {
+      lines.push(indent + line);
+      line = word;
+    } else line = line ? `${line} ${word}` : word;
+  }
+  if (line) lines.push(indent + line);
+  return lines.join("\n");
+}
+
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 async function main() {
@@ -122,7 +137,7 @@ async function main() {
         const r = await call<{ content: string }>("POST", "/ai/chat", { journeyId: id, message: q });
         const ok = r.status === 200 && Boolean(r.data?.content);
         record(`assistant: "${q}"`, ok, ok ? `${r.ms} ms` : `HTTP ${r.status} ${r.error ?? ""}`);
-        if (ok) console.log(`      ${r.data!.content.replace(/\s+/g, " ")}\n`);
+        if (ok) console.log(`${wrap(r.data!.content)}\n`);
       }
     }
   } finally {

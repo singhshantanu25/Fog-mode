@@ -15,6 +15,7 @@ const BASE_LIVE_CONFIG: EngineConfig = {
       [60, 15],
       [Number.NEGATIVE_INFINITY, 5],
     ],
+    liveChecksStartMinutes: 240,
   },
 };
 
@@ -72,7 +73,7 @@ export const LIVE_ENGINE_CONFIG: EngineConfig = engineConfigWithOverrides(
 );
 
 /** Live polling starts this many minutes before the connecting train leaves. */
-export const POLL_WINDOW_MINUTES = 240;
+export const POLL_WINDOW_MINUTES = BASE_LIVE_CONFIG.monitoring.liveChecksStartMinutes;
 
 /** Train 2 is only fetched (for its departure platform) inside this window. */
 export const DEPARTURE_PLATFORM_WINDOW_MINUTES = 90;

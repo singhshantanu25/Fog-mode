@@ -33,7 +33,11 @@ alert?*
   handles missing, late, duplicated, out-of-order and malformed updates
   conservatively. It never treats silence as arrival. It recalculates on a
   platform change and sends each alert once, even when events are delivered
-  twice or runs race. 169 automated tests and 10/10 scenarios pass.
+  twice or runs race. 170 automated tests and 10/10 scenarios pass.
+- **On AWS: the event chain works.** On 19 Dec a test journey went through
+  the API, EventBridge, EvaluateConnection and DynamoDB in 2 s. The deployed
+  assistant answered all five audit questions using the engine's figures
+  (section D.5).
 - **On real railway data: unproven.** No live RailRadar call has been made
   yet. Whether RailRadar reports platforms for a given train is unknown.
 - **Changing platform-transfer requirements: only partly real.** No
@@ -73,12 +77,12 @@ Each fix has a regression test. 11 of those tests fail on the old code.
 | Area | Verified live | Locally tested (incl. live) |
 | --- | --- | --- |
 | Frontend | 0% | 33% |
-| Backend APIs | 13% | 88% |
+| Backend APIs | 25% | 88% |
 | AWS infrastructure | 90% | 100% |
 | Railway integration | 0% | 75% |
 | Risk engine | 0% | 80% |
 | Alert engine | 10% | 90% |
-| Gemini assistant | 29% | 71% |
+| Gemini assistant | 57% | 100% |
 | End-to-end reliability | 0% | 0% |
 
 ---
@@ -87,12 +91,12 @@ Each fix has a regression test. 11 of those tests fail on the old code.
 
 | Feature | Implemented | Locally tested | AWS deployed | Service connected | End-to-end verified | Status |
 | --- | --- | --- | --- | --- | --- | --- |
-| Journey API, 10 routes | yes | yes (in-memory DynamoDB double) | yes | yes | `GET /journeys` returned 200 | **PARTLY VERIFIED** |
+| Journey API, 10 routes | yes | yes (in-memory DynamoDB double) | yes | yes | list, create, read assessment, read alerts and delete each answered live (D.5) | **PARTLY VERIFIED** |
 | Ownership / sign-in | no (`ownerId` is `public`) | — | — | — | — | **NOT DONE** |
 | DynamoDB tables and indexes | yes | synth assertions | yes | 4 tables ACTIVE, `byOwner` and `dueForCheck` present | read through the API | **VERIFIED LIVE (deployed); empty** |
 | Due-for-check index (no table scans) | yes | yes | yes | index present; dispatcher queries it every 2 min with 0 errors | no journey to find yet | **SERVICE CONNECTED** |
 | Scheduler, every 2 min | yes | synth assertion | yes | ENABLED, rate(2 minutes); dispatcher logged 659 lines in 24 h, 0 errors | yes, for an empty table | **VERIFIED LIVE** |
-| Dispatcher → FetchTrainStatus → EvaluateConnection | yes | pipeline tests with mock provider | yes | 3 event rules ENABLED | 0 fetches, 0 evaluations (no journeys) | **AWS DEPLOYED, never exercised** |
+| Dispatcher → FetchTrainStatus → EvaluateConnection | yes | pipeline tests with mock provider | yes | 3 event rules ENABLED | API → EventBridge → EvaluateConnection → DynamoDB proven live in 2 s (D.5); no RailRadar fetch yet | **PARTLY VERIFIED** |
 | RailRadar client | yes | fixtures shaped from public docs, fake HTTP | yes | key readable from Parameter Store | no live call | **SERVICE CONNECTED (key only)** |
 | Platform data from RailRadar | parsed when present | yes | — | — | unknown | **BLOCKED on a live call** |
 | Station transfer graphs | algorithm yes; layouts illustrative | yes (synthetic and illustrative graphs) | illustrative off in live mode after redeploy | — | no surveyed data | **NOT DONE (data)** |
@@ -102,7 +106,7 @@ Each fix has a regression test. 11 of those tests fail on the old code.
 | SendNotification retry and dedup | yes | yes (recording notifier) | audit build (19 Dec) | — | no | **AWS DEPLOYED, not yet run on a journey** |
 | SNS email | yes, off | yes (recording notifier) | not created (off by choice); confirmed: no `FogModeAlerts` topic | no | no | **BLOCKED by choice** |
 | SMS | not built (India needs DLT registration) | — | — | — | — | **NOT DONE** |
-| Gemini assistant | yes | yes (fake model) | yes | key readable; model answered 1.9 s from a laptop | deployed route not called | **SERVICE CONNECTED** |
+| Gemini assistant | yes | yes (fake model) | yes | key readable; deployed route answered all five audit questions in 1.3–3.9 s | engine figures quoted correctly (D.5) | **VERIFIED LIVE** |
 | Dead-letter queue and alarms | yes | synth assertions | yes | 0 messages waiting; 7 alarms OK | idle system only | **VERIFIED LIVE** |
 | Frontend (Next.js static) | yes | typecheck and build only | not hosted | not pointed at the API | no | **IMPLEMENTED** |
 | Frontend demo mode | yes, labelled "Demo data" | build only | — | — | — | **MOCK ONLY (by design)** |
@@ -268,11 +272,11 @@ All run in the audit sandbox on the final code:
 | Check | Command | Result |
 | --- | --- | --- |
 | Type check, all workspaces | `npm run typecheck` | clean |
-| Shared engine tests | `npm test -w packages/shared` | 76 passed |
+| Shared engine tests | `npm test -w packages/shared` | 77 passed |
 | Backend tests | `npm test -w apps/backend` | 72 passed |
 | Event contract tests | `npm test -w packages/event-contracts` | 5 passed |
 | Infrastructure assertions | `npm test -w infrastructure/cdk` | 16 passed |
-| **Total** | | **169 passed, 0 failed, 0 skipped** (95 before the audit) |
+| **Total** | | **170 passed, 0 failed, 0 skipped** (95 before the audit) |
 | Scenarios | `npm run scenarios -w apps/backend` | 10/10 pass |
 | CDK synth | `npm run synth` | succeeds |
 | Web build | `npm run build` | 8 static routes |
@@ -321,13 +325,58 @@ queue and event bus. The CDK warnings about bootstrap roles are expected when
 deploying as root, and the deploy proceeded. `cdk.json` still lists the
 Gemini models `gemini-3.1-flash-lite,gemini-3.5-flash-lite`.
 
-### D.3 Live evidence still to collect
+### D.5 Live pipeline check (19 Dec 2026, about 05:10 IST)
 
-1. After the redeploy: `npm run check:pipeline -w @fog-mode/backend -- --api <ApiUrl>`.
-   It creates one labelled test journey 3 days ahead, so it makes no RailRadar
-   call. It waits for MONITORING_STARTED, which proves the API → EventBridge →
-   EvaluateConnection → DynamoDB chain on AWS. It then asks the deployed
-   assistant the five audit questions and deletes the test journey.
+The owner ran `npm run check:pipeline` against the deployed API: **9/9 steps
+passed**. It used one test journey labelled "not a real trip", dated 3 days
+ahead, so no RailRadar call was made. The journey was deleted at the end.
+
+| Step | Result |
+| --- | --- |
+| Create journey | HTTP 201 in 2.0 s |
+| API → EventBridge → EvaluateConnection → DynamoDB | MONITORING_STARTED recorded 2 s after creation |
+| Engine assessment | CLEAR, confidence LOW, data STALE (timetable only), buffer 21 min, transfer 14 min (station default, platforms not confirmed) |
+| Assistant, 5 questions | all HTTP 200, 1.3–3.9 s |
+| Delete | DELETE 204, then GET 404 |
+
+**Checking the engine by hand.**
+- Timetable arrival 11:00, departure 11:50, so the gap is 50 min.
+- With timetable data only, the engine plans on the latest likely arrival,
+  11:10 (10 min spread), which leaves 40 min.
+- Take off the 14 min transfer (12 min station default plus 2 min crowd
+  allowance) and the 5 min safety margin: 21 min. That matches.
+- LOW confidence and STALE are correct for a journey with no live update.
+
+**Checking the assistant against the engine.**
+
+| Question | Verdict |
+| --- | --- |
+| 1. Will I catch my next train? | Correct. Says it looks fine but is unconfirmed, and quotes 21 min. Its "15 min more delay leaves 6 min" is the engine's what-if figure. |
+| 2. Why is my connection at risk? | Correct. Says the connection is not at risk (CLEAR) and explains the uncertainty. It did not invent a risk. |
+| 3. What if my first train is 30 more minutes late? | Correct. Says −9 min and CRITICAL, which is the engine's what-if figure (21 − 30), not the model's own arithmetic. |
+| 4. Why is my transfer time higher? | Explanation right, one label wrong. It called the 12-minute station default "12 minutes for walking", because the facts labelled it that way. **Fixed:** the facts now say `stationDefaultMinutes`, and the prompt says this is a flat allowance, not a measured walk. |
+| 5. What should I do if information is stale? | Correct. Points to NTES, the IRCTC app or the enquiry counter. |
+
+**Defect found by this live run.** For a journey more than 4 hours away, the
+engine's text said "We'll check every 15 min". In fact no check runs until
+4 hours before the connecting train leaves. This was not a safety risk,
+since nothing is missed before the window opens, but the promise was untrue.
+**Fixed:** the text now says live checks start 4 hours before the connecting
+train leaves, then every 15 min. The monitoring-started message says the
+same. This adds one regression test, for 170 in total.
+
+**Not a defect.** The pasted answers had joined words ("train,so",
+"yourspare"). The engine's own text is correct: the same sentence shows
+"train, so" in answer 5. The spaces were dropped where the terminal wrapped
+long lines when the output was copied. The script now wraps answers at 76
+columns itself.
+
+These two fixes change function code, so they go live only after another
+redeploy.
+
+### D.6 Live evidence still to collect
+
+1. ~~`npm run check:pipeline`~~. Done 19 Dec, 9/9 (D.5).
 2. One controlled RailRadar call: `npm run test:integration -w @fog-mode/backend -- --rail …`.
 3. The five Gemini questions against the deployed `POST /ai/chat`.
 4. The frontend against the live API.
@@ -360,9 +409,9 @@ data" · N reads the live API · N creates a journey through the live API · N
 shows the live engine state · N assistant against the deployed route · N
 browser tests · N hosted
 
-### Backend APIs: 1/8 live (13%), 7/8 tested (88%)
+### Backend APIs: 2/8 live (25%), 7/8 tested (88%)
 
-L `GET /journeys` from DynamoDB · T create with validation · T read,
+L `GET /journeys` from DynamoDB · L create (HTTP 201, 19 Dec) · T read,
 edit, cancel, delete · T alerts read and mark · T field-error envelope · T
 throttling configured · T CORS limited to listed origins · N per-user
 ownership
@@ -397,12 +446,12 @@ delivery sends once · T FAILED retried at most 3 times · T lost publish
 requested again · T no flapping · T one message for stale plus escalation · N
 SNS delivery confirmed to a controlled inbox · L fixes deployed
 
-### Gemini assistant: 2/7 live (29%), 5/7 tested (71%)
+### Gemini assistant: 4/7 live (57%), 7/7 tested (100%)
 
 L key read server-side from Parameter Store · L model answers through the
 fallback list · T grounded on engine facts with no contact details · T
 what-if and transfer figures computed by the engine · T 502 instead of a
-made-up answer · N deployed `POST /ai/chat` called · N the five audit
+made-up answer · L deployed `POST /ai/chat` called · L the five audit
 questions answered by the real model
 
 ### End-to-end reliability: 0/6 live, 0/6 tested (0%)
@@ -419,9 +468,8 @@ controlled inbox · N frontend to backend live
 
 1. ~~Run `bash scripts/aws-evidence.sh`~~. Done 19 Dec: healthy, but idle.
 2. ~~Redeploy the audit build~~. Done 19 Dec, 05:06 IST.
-3. **Run `npm run check:pipeline`** (see D.3, step 1). It proves the AWS
-   event chain and asks the deployed assistant the five questions. It uses
-   no RailRadar calls and about 5 free Gemini calls.
+3. ~~Run `npm run check:pipeline`~~. Done 19 Dec, 9/9. A small redeploy
+   then puts the two wording fixes from D.5 live.
 4. **Make one controlled RailRadar call** with `--rail`, for a real train you
    pick that runs today. It uses 1–2 of the roughly 500 monthly calls and
    shows whether platforms are reported.
