@@ -11,7 +11,7 @@ when the owner approves it.
 | Monitoring pipeline (dispatch → fetch → evaluate) | yes, end-to-end tests with in-memory doubles | no | no | no |
 | DynamoDB tables and indexes | yes, in CDK; synth passes | no | no | no |
 | RailRadar client | yes, tested against responses shaped from its docs | no | no | **no live call yet** |
-| Gemini assistant | yes, tested with a fake model | no | no | **no live call yet**; model id not chosen |
+| Gemini assistant | yes, tested with a fake model | no | no | **no live call yet**; model gemini-3.8-flash |
 | SNS email alerts | yes, off by default | no | no | no |
 | CDK stack | yes; `cdk synth` passes; 12 assertion tests | no | — | — |
 
