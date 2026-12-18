@@ -14,7 +14,7 @@ Status on 18 Dec 2026 (stack `FogMode` deployed to Mumbai, ap-south-1):
 | DynamoDB tables and indexes | yes, in CDK | yes | yes (read through the API) | partly: an empty journey list |
 | API keys in Parameter Store | yes | created by hand | yes | both readable as SecureString |
 | RailRadar client | yes, tested against responses shaped from its docs | yes | key readable | **no live call yet** |
-| Gemini assistant | yes, tested with a fake model | yes, with `gemini-3.1-flash-lite,gemini-3.5-flash-lite` | key readable | integration check passed from a laptop on `gemini-3.1-flash-lite` (1.9 s); the deployed `/assistant` route not called yet |
+| Gemini assistant | yes, tested with a fake model | yes, with `gemini-3.1-flash-lite,gemini-3.5-flash-lite` | key readable | integration check passed from a laptop on `gemini-3.1-flash-lite` (1.9 s); the deployed `POST /ai/chat` route not called yet |
 | SNS email alerts | yes, off by default | no | no | no |
 | CDK stack | yes; 14 assertion tests | yes | — | deploy finished |
 
