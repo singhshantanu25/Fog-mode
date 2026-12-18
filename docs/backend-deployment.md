@@ -5,15 +5,18 @@ when the owner approves it.
 
 ## Where each piece stands
 
-| Piece | Implemented | Deployed | Connected | Verified |
+Status on 18 Dec 2026 (stack `FogMode` deployed to Mumbai, ap-south-1):
+
+| Piece | Implemented | Deployed | Connected | Verified live |
 | --- | --- | --- | --- | --- |
-| Journey API (10 routes) | yes, unit-tested | no | no | no |
-| Monitoring pipeline (dispatch → fetch → evaluate) | yes, end-to-end tests with in-memory doubles | no | no | no |
-| DynamoDB tables and indexes | yes, in CDK; synth passes | no | no | no |
-| RailRadar client | yes, tested against responses shaped from its docs | no | no | **no live call yet** |
-| Gemini assistant | yes, tested with a fake model | no | no | **no live call yet**; model gemini-3.8-flash |
+| Journey API (10 routes) | yes, unit-tested | yes | yes (API Gateway → Lambda → DynamoDB) | `GET /journeys` answered HTTP 200 |
+| Monitoring pipeline (dispatch → fetch → evaluate) | yes, end-to-end tests with in-memory doubles | yes | not checked yet | no |
+| DynamoDB tables and indexes | yes, in CDK | yes | yes (read through the API) | partly: an empty journey list |
+| API keys in Parameter Store | yes | created by hand | yes | both readable as SecureString |
+| RailRadar client | yes, tested against responses shaped from its docs | yes | key readable | **no live call yet** |
+| Gemini assistant | yes, tested with a fake model | yes | key readable | live call got Google's 503 "high demand"; model fallback added |
 | SNS email alerts | yes, off by default | no | no | no |
-| CDK stack | yes; `cdk synth` passes; 14 assertion tests | no | — | — |
+| CDK stack | yes; 14 assertion tests | yes | — | deploy finished |
 
 "Connected" and "verified" only change after `npm run test:integration`
 passes against the real services (see step 7).
@@ -152,7 +155,7 @@ Run `aws login --profile fog-mode` again when the session ends. With
    export AWS_PROFILE=fog-mode-tools AWS_REGION=ap-south-1
    npm run test:integration -w @fog-mode/backend -- --secrets   # reads both Parameter Store keys
    npm run test:integration -w @fog-mode/backend -- --rail <train> --station <code> --at <time with +05:30>
-   GEMINI_MODEL=gemini-3.8-flash npm run test:integration -w @fog-mode/backend -- --gemini
+   GEMINI_MODEL=gemini-3.8-flash,gemini-3.6-flash npm run test:integration -w @fog-mode/backend -- --gemini
    npm run test:integration -w @fog-mode/backend -- --api <ApiUrl>
    ```
 8. **Turn on email, only after approval**, to the controlled inbox subscribed
@@ -174,7 +177,7 @@ Run `aws login --profile fog-mode` again when the session ends. With
 | `railApiBaseUrl` | `https://api.railradar.in` | must be https |
 | `railApiKeyParameterName` | `/fog-mode/railradar/api-key` | SecureString parameter name |
 | `geminiApiKeyParameterName` | `/fog-mode/gemini/api-key` | SecureString parameter name |
-| `geminiModel` | `gemini-3.8-flash` | Gemini model id; unset means the assistant answers 502 |
+| `geminiModel` | `gemini-3.8-flash,gemini-3.6-flash` | Gemini model ids, tried in order when Google says a model is busy (both on the free tier); unset means the assistant answers 502 |
 | `alertsTopicName` | `FogModeAlerts` | imported, never created |
 | `allowedOrigins` | `http://localhost:3000` | comma list; `*` is refused |
 | `monitorShards` | `4` | buckets in the `dueForCheck` index |

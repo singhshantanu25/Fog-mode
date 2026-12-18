@@ -4,7 +4,7 @@
  *
  *   npm run test:integration -w @fog-mode/backend -- --secrets
  *   npm run test:integration -w @fog-mode/backend -- --rail 12417 --station PRYJ --at 2026-12-20T11:00:00+05:30
- *   GEMINI_MODEL=<model id> npm run test:integration -w @fog-mode/backend -- --gemini
+ *   GEMINI_MODEL=<model id[,fallback id]> npm run test:integration -w @fog-mode/backend -- --gemini
  *   npm run test:integration -w @fog-mode/backend -- --api https://<id>.execute-api.ap-south-1.amazonaws.com
  *   ALERTS_TOPIC_ARN=<arn> npm run test:integration -w @fog-mode/backend -- --sns --confirm-send
  *
@@ -96,7 +96,7 @@ async function main() {
       });
       const parsed = JSON.parse(text) as { answer?: unknown };
       if (typeof parsed.answer !== "string") throw new Error(`Unexpected reply shape: ${text.slice(0, 200)}`);
-      return `model ${model.model} replied: "${parsed.answer.slice(0, 120)}"`;
+      return `model ${model.model} (of ${model.models.join(", ")}) replied: "${parsed.answer.slice(0, 120)}"`;
     });
   }
 
