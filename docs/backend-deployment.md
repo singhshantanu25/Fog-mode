@@ -188,7 +188,7 @@ Run `aws login --profile fog-mode` again when the session ends. With
 | `railApiBaseUrl` | `https://api.railradar.in` | must be https |
 | `railApiKeyParameterName` | `/fog-mode/railradar/api-key` | SecureString parameter name |
 | `geminiApiKeyParameterName` | `/fog-mode/gemini/api-key` | SecureString parameter name |
-| `geminiModel` | `gemini-3.1-flash-lite,gemini-3.5-flash-lite` | Gemini model ids, tried in order when Google says a model is busy (both on the free tier); unset means the assistant answers 502. Each call asks for thinking level `low` (env `GEMINI_THINKING_LEVEL`), because the default `medium` was too slow for our 20 s limit |
+| `geminiModel` | `gemini-3.1-flash-lite,gemini-3.5-flash-lite` | Gemini model ids, tried in order when Google says a model is busy or one is slow (called with a free-tier key; Google has no bill without billing turned on); unset means the assistant answers 502. Each call asks for thinking level `low` (env `GEMINI_THINKING_LEVEL`), because the default `medium` was too slow for our 20 s limit |
 | `alertsTopicName` | `FogModeAlerts` | imported, never created |
 | `allowedOrigins` | `http://localhost:3000` | comma list; `*` is refused |
 | `monitorShards` | `4` | buckets in the `dueForCheck` index |
