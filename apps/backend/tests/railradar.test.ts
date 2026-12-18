@@ -8,7 +8,7 @@ import { ProviderError } from "../src/providers/types";
  * (train 12919, read 18 Dec 2026), trimmed and moved to our test station.
  * It is not a captured live response: there's no API key here yet.
  */
-function liveBody(over: { startDate?: string; delay?: number; pryjPlatform?: string; actualArrival?: string; day?: number } = {}) {
+function liveBody(over: { startDate?: string; delay?: number; pryjPlatform?: string; actualArrival?: string; day?: number; pryjStatus?: string; pryjScheduled?: string } = {}) {
   const start = over.startDate ?? "2026-12-19";
   const day = over.day ?? 2;
   const date = new Date(`${start}T00:00:00Z`);
@@ -23,7 +23,7 @@ function liveBody(over: { startDate?: string; delay?: number; pryjPlatform?: str
       currentLocation: { stationCode: "FTP", stationName: "Fatehpur", sequence: 9, status: "departed", isHalt: true, delayMinutes: over.delay ?? 18 },
       route: [
         { sequence: 1, stationCode: "NDLS", stationName: "New Delhi", isHalt: true, status: "departed", scheduledDeparture: `${start}T22:10:00+05:30`, departureDay: 1, actualDeparture: `${start}T22:14:00+05:30`, delayDeparture: 4, platform: "9", provenance: "observed" },
-        { sequence: 12, stationCode: "PRYJ", stationName: "Prayagraj Jn", isHalt: true, status: "upcoming", scheduledArrival: `${d}T11:00:00+05:30`, arrivalDay: day, scheduledDeparture: `${d}T11:05:00+05:30`, departureDay: day, ...(over.pryjPlatform ? { platform: over.pryjPlatform } : {}), ...(over.actualArrival ? { actualArrival: over.actualArrival } : {}) },
+        { sequence: 12, stationCode: "PRYJ", stationName: "Prayagraj Jn", isHalt: true, status: over.pryjStatus ?? "upcoming", scheduledArrival: over.pryjScheduled ?? `${d}T11:00:00+05:30`, arrivalDay: day, scheduledDeparture: `${d}T11:05:00+05:30`, departureDay: day, ...(over.pryjPlatform ? { platform: over.pryjPlatform } : {}), ...(over.actualArrival ? { actualArrival: over.actualArrival } : {}) },
       ],
       exceptions: [],
     },
@@ -128,9 +128,22 @@ describe("snapshotToObservations (normalizeTrainUpdate)", () => {
   });
 
   it("uses the actual arrival once the train has reached the station", async () => {
-    const f = fakeFetch([{ status: 200, body: liveBody({ delay: 22, actualArrival: "2026-12-20T11:31:00+05:30" }) }]);
+    // Clock is 10:00 IST; the train reached PRYJ at 09:58 against a 09:27 timetable.
+    const f = fakeFetch([{ status: 200, body: liveBody({ delay: 22, actualArrival: "2026-12-20T09:58:00+05:30", pryjStatus: "arrived", pryjScheduled: "2026-12-20T09:27:00+05:30" }) }]);
     const snap = await provider(f.impl).getRun(req);
-    expect(snapshotToObservations(snap, [{ stationCode: "PRYJ", role: "FIRST_TRAIN_ARRIVAL" }])[0]!.delayMinutes).toBe(31);
+    const [o] = snapshotToObservations(snap, [{ stationCode: "PRYJ", role: "FIRST_TRAIN_ARRIVAL" }]);
+    expect(o!.delayMinutes).toBe(31);
+    expect(o!.arrivedAt).toBe("2026-12-20T04:28:00.000Z");
+  });
+
+  it("ignores an 'actual' arrival that is still in the future or on an upcoming stop (seen live, 19 Dec)", async () => {
+    // Live case: 12418 running 81 min late, RailRadar's PRYJ row said upcoming with
+    // actualArrival 40 min BEFORE the timetable and 60 min after the fetch.
+    const f = fakeFetch([{ status: 200, body: liveBody({ delay: 81, actualArrival: "2026-12-20T10:20:00+05:30" }) }]);
+    const snap = await provider(f.impl).getRun(req);
+    const [o] = snapshotToObservations(snap, [{ stationCode: "PRYJ", role: "FIRST_TRAIN_ARRIVAL" }]);
+    expect(o!.arrivedAt).toBeUndefined();
+    expect(o!.delayMinutes).toBe(81); // the running delay, not -40
   });
 
   it("gives the same update the same id", async () => {

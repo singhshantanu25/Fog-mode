@@ -1,6 +1,6 @@
 import type { TrainObservation } from "@fog-mode/shared";
 import { stableId } from "../lib/ids";
-import type { TrainRunSnapshot } from "./types";
+import type { StopStatus, TrainRunSnapshot } from "./types";
 
 export type Watch = { stationCode: string; role: "FIRST_TRAIN_ARRIVAL" | "SECOND_TRAIN_DEPARTURE" };
 
@@ -15,6 +15,26 @@ export type Watch = { stationCode: string; role: "FIRST_TRAIN_ARRIVAL" | "SECOND
  * carried forward. That is an estimate, and the engine widens its late-side
  * spread as the data ages.
  */
+/** Clock-skew allowance when deciding whether a reported time is in the past. */
+const SKEW_MS = 2 * 60_000;
+
+/**
+ * An "actual" arrival only counts as the train having arrived when it is not
+ * in the future and the stop isn't marked as still to come. Seen live on
+ * 19 Dec 2026: RailRadar filled actualArrival for an upcoming stop with a
+ * time 60 min in the future (and 40 min before the timetable, while the train
+ * ran 81 min late). Treating that as an arrival made every update look
+ * invalid, so the real delay was never used.
+ */
+export function confirmedActualArrival(stop: StopStatus, fetchedAt: string): string | undefined {
+  if (!stop.actualArrival) return undefined;
+  const at = Date.parse(stop.actualArrival);
+  if (!Number.isFinite(at) || at > Date.parse(fetchedAt) + SKEW_MS) return undefined;
+  const status = (stop.status ?? "").toLowerCase();
+  if (status && !/arriv|depart|at-station|reached/.test(status)) return undefined;
+  return stop.actualArrival;
+}
+
 export function snapshotToObservations(snapshot: TrainRunSnapshot, watches: Watch[]): TrainObservation[] {
   const out: TrainObservation[] = [];
   const dataSource = snapshot.provider === "MOCK" ? "DEMO_SIMULATOR" : "LIVE_PROVIDER";
@@ -26,12 +46,13 @@ export function snapshotToObservations(snapshot: TrainRunSnapshot, watches: Watc
     const stop = snapshot.stops.find((s) => s.stationCode === w.stationCode.toUpperCase());
     if (!stop) continue;
     if (w.role === "FIRST_TRAIN_ARRIVAL") {
+      const arrived = confirmedActualArrival(stop, snapshot.fetchedAt);
       const delay =
-        stop.actualArrival && stop.scheduledArrival
-          ? Math.round((Date.parse(stop.actualArrival) - Date.parse(stop.scheduledArrival)) / 60_000)
+        arrived && stop.scheduledArrival
+          ? Math.round((Date.parse(arrived) - Date.parse(stop.scheduledArrival)) / 60_000)
           : snapshot.delayMinutes;
       out.push({
-        observationId: stableId("obs", snapshot.provider, snapshot.trainNumber, snapshot.startDate, w.stationCode, "ARRIVAL_STATUS", snapshot.providerUpdatedAt, delay, stop.platform, stop.actualArrival),
+        observationId: stableId("obs", snapshot.provider, snapshot.trainNumber, snapshot.startDate, w.stationCode, "ARRIVAL_STATUS", snapshot.providerUpdatedAt, delay, stop.platform, arrived),
         journeyId: "",
         kind: "ARRIVAL_STATUS",
         trainNumber: snapshot.trainNumber,
@@ -39,7 +60,7 @@ export function snapshotToObservations(snapshot: TrainRunSnapshot, watches: Watc
         delayMinutes: delay,
         platform: stop.platform,
         // Only an actual arrival the provider reports counts as "arrived".
-        arrivedAt: stop.actualArrival && Number.isFinite(Date.parse(stop.actualArrival)) ? stop.actualArrival : undefined,
+        arrivedAt: arrived,
         observedAt: snapshot.providerUpdatedAt,
         receivedAt: snapshot.fetchedAt,
         dataSource,

@@ -79,7 +79,7 @@ async function main() {
       return [
         `train ${snap.trainNumber}${snap.trainName ? ` ${snap.trainName}` : ""}, run starting ${snap.startDate}`,
         `live=${snap.isLive}, delay ${snap.delayMinutes} min, provider updated ${snap.providerUpdatedAt}`,
-        stop ? `${stationCode}: sched arr ${stop.scheduledArrival ?? "-"}, actual arr ${stop.actualArrival ?? "-"}, platform ${stop.platform ?? "not given"}` : `${stationCode} not on route`,
+        stop ? `${stationCode}: status ${stop.status ?? "-"}, provenance ${stop.provenance ?? "-"}, sched arr ${stop.scheduledArrival ?? "-"}, "actual" arr ${stop.actualArrival ?? "-"}, departure delay ${stop.departureDelayMinutes ?? "-"} min, platform ${stop.platform ?? "not given"}` : `${stationCode} not on route`,
         provider.lastRateLimit ? `rate limit: ${JSON.stringify(provider.lastRateLimit)}` : "",
       ].filter(Boolean).join("; ");
     });

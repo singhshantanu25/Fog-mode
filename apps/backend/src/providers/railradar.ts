@@ -212,6 +212,7 @@ export class RailRadarProvider implements TrainDataProvider {
           departureDelayMinutes: s.delayDeparture,
           platform: s.platform === undefined || s.platform === "" ? undefined : String(s.platform).toUpperCase(),
           status: s.status,
+          provenance: s.provenance,
         }),
       ),
     };

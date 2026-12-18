@@ -273,10 +273,10 @@ All run in the audit sandbox on the final code:
 | --- | --- | --- |
 | Type check, all workspaces | `npm run typecheck` | clean |
 | Shared engine tests | `npm test -w packages/shared` | 77 passed |
-| Backend tests | `npm test -w apps/backend` | 72 passed |
+| Backend tests | `npm test -w apps/backend` | 73 passed |
 | Event contract tests | `npm test -w packages/event-contracts` | 5 passed |
 | Infrastructure assertions | `npm test -w infrastructure/cdk` | 16 passed |
-| **Total** | | **170 passed, 0 failed, 0 skipped** (95 before the audit) |
+| **Total** | | **171 passed, 0 failed, 0 skipped** (95 before the audit) |
 | Scenarios | `npm run scenarios -w apps/backend` | 10/10 pass |
 | CDK synth | `npm run synth` | succeeds |
 | Web build | `npm run build` | 8 static routes |
@@ -373,6 +373,44 @@ columns itself.
 
 These two fixes changed function code. The owner redeployed them at about
 05:17 IST on 19 Dec (21 s, outputs unchanged), so they are live.
+
+### D.7 First real connection (19 Dec 2026, from 05:21 IST)
+
+The journey watches **12418 Prayagraj Express into Prayagraj Jn** (timetable
+07:00 IST), then **15017 out of Prayagraj Jn** (timetable 08:10 IST). The
+timetables came from third-party sites. RailRadar confirmed both trains
+first, using 2 calls:
+
+| Train | RailRadar said at 05:20 IST |
+| --- | --- |
+| 12418 | running, 81 min late; PRYJ timetable 07:00 IST; "actualArrival" 06:20 IST; platform 1 |
+| 15017 | running, 115 min late; PRYJ timetable arrival 07:50 IST; "actualArrival" 09:15 IST; platform 9 (one timetable site said 8). RailRadar names it Kashi Express |
+
+The journey was created at 05:21 IST (status MONITORING).
+
+**Defect 16, found live and fixed.** For a stop the train had not reached,
+RailRadar filled `actualArrival` with a time in the future. For 12418 that
+time was 40 min *before* the timetable, while the train ran 81 min late.
+The normaliser treated any `actualArrival` as a real arrival, which caused
+two problems:
+- it computed a delay of −40 min
+- the observation validator then rejected the whole update, because its
+  arrival lay in the future
+
+So the deployed engine never received the 81-min delay. It kept showing
+"looks fine, updates missing". **Fix:** an "actual" arrival now counts only
+when it is not in the future and the stop is not marked as still to come.
+Otherwise the train's running delay is used. The regression test reproduces
+the live case and fails on the previous code. Deploying it needs another
+redeploy. `--rail` now also prints each stop's status and provenance.
+
+**Open design question, shown by this run.** The engine plans against the
+connecting train's *timetable* departure (limitation 2 in C.5). Once it
+sees 12418's 81-min delay, it will judge the connection CRITICAL: arrival
+about 08:21 against an 08:10 departure. But 15017 is itself about 115 min
+late, so in reality the change is likely fine. That is a false "connection
+lost" alert. Using the connecting train's live delay would remove it, but
+trains can make up time, so this is a judgement call for the owner.
 
 ### D.6 Live evidence still to collect
 

@@ -14,6 +14,8 @@ export interface StopStatus {
   platform?: string;
   /** Provider's own word, e.g. "departed", "arrived", "upcoming". */
   status?: string;
+  /** Provider's word for where a time came from, e.g. "observed". */
+  provenance?: string;
 }
 
 export interface TrainRunSnapshot {
