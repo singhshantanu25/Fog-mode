@@ -1,0 +1,29 @@
+import type { Metadata, Viewport } from "next";
+import "@fontsource-variable/atkinson-hyperlegible-next";
+import "@fontsource/atkinson-hyperlegible-mono/400.css";
+import "@fontsource/atkinson-hyperlegible-mono/700.css";
+import "./globals.css";
+import { Providers } from "@/components/layout/providers";
+
+export const metadata: Metadata = {
+  title: { default: "Fog Mode: never miss a connection because of uncertainty", template: "%s | Fog Mode" },
+  description:
+    "Fog Mode watches both trains of a connecting journey, estimates whether you'll make the change, and alerts you while there's still time to act.",
+  icons: { icon: "/favicon.svg" },
+};
+
+export const viewport: Viewport = {
+  themeColor: "#0b1424",
+  width: "device-width",
+  initialScale: 1,
+};
+
+export default function RootLayout({ children }: { children: React.ReactNode }) {
+  return (
+    <html lang="en-IN">
+      <body className="min-h-dvh">
+        <Providers>{children}</Providers>
+      </body>
+    </html>
+  );
+}

@@ -1,0 +1,437 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+
+/*
+ * Fog Mode tokens: primitive -> semantic -> component.
+ * Dark operations-centre theme: deep navy content, graphite chrome,
+ * electric blue for anything you can act on, and signal colours only for
+ * risk. Components reference semantic tokens only (see DESIGN.md).
+ */
+
+:root {
+  color-scheme: dark;
+
+  /* Primitive: navy (content planes, deepest to lightest) */
+  --navy-975: #050a12;
+  --navy-950: #08101d;
+  --navy-900: #0b1424;
+  --navy-850: #0f1b2f;
+  --navy-800: #13223a;
+  --navy-750: #182a46;
+  --navy-700: #20365a;
+  --navy-600: #2c4874;
+
+  /* Primitive: graphite (chrome: sidebar, top bar, signal housings) */
+  --graphite-950: #070a0f;
+  --graphite-900: #0b0f16;
+  --graphite-850: #10151e;
+  --graphite-800: #161d28;
+  --graphite-700: #1f2835;
+
+  /* Primitive: ink (text on dark) */
+  --ink-50: #eef3fa;
+  --ink-100: #e2eaf4;
+  --ink-300: #b4c3d6;
+  --ink-400: #93a6be;
+  --ink-500: #7489a4;
+
+  /* Primitive: electric blue */
+  --volt-200: #b8d5ff;
+  --volt-300: #8ebdff;
+  --volt-400: #5c9dff;
+  --volt-500: #3a86ff;
+  --volt-600: #2466e2;
+  --volt-700: #1c52b8;
+
+  /* Primitive: signal lamps (Indian Railways colour-light aspects) */
+  --lamp-green: #2fd58c;
+  --lamp-yellow: #f6cb45;
+  --lamp-amber: #ff9a3c;
+  --lamp-red: #ff5d52;
+  --lamp-off: #1c2430;
+  --lamp-red-text: #ff7a70;
+
+  /* Primitive: demo violet */
+  --violet-300: #c4b1ff;
+  --violet-500: #8f73f0;
+
+  /* Legacy primitive names, remapped for the dark theme */
+  --mist-0: var(--navy-800);
+  --mist-50: var(--navy-850);
+  --mist-100: var(--navy-900);
+  --mist-200: #1f3150;
+  --mist-300: #2b4268;
+  --mist-500: var(--ink-500);
+  --mist-600: var(--ink-400);
+  --mist-800: var(--ink-300);
+  --mist-950: var(--ink-50);
+  --night-950: var(--graphite-950);
+  --night-900: var(--graphite-900);
+  --night-800: var(--graphite-800);
+  --night-700: var(--volt-300);
+  --night-600: var(--volt-400);
+  --night-300: var(--ink-400);
+  --night-200: var(--volt-200);
+  --night-100: var(--ink-100);
+
+  /* Semantic */
+  --background: var(--navy-900);
+  --foreground: var(--ink-50);
+  --surface: var(--navy-850);
+  --surface-raised: var(--navy-800);
+  --surface-hover: var(--navy-750);
+  --muted: #16253d;
+  --muted-foreground: var(--ink-400);
+  --subtle-foreground: var(--ink-500);
+  --border: #1d2e4a;
+  --border-strong: #2a4066;
+  --input: #2a4066;
+  --ring: var(--volt-500);
+
+  --primary: var(--volt-600);
+  --primary-hover: var(--volt-500);
+  --primary-foreground: #ffffff;
+  --accent-blue: var(--volt-400);
+  --link: var(--volt-300);
+  --secondary: var(--navy-800);
+  --secondary-foreground: var(--ink-50);
+  --destructive: #d23c36;
+  --destructive-foreground: #ffffff;
+
+  --rail: var(--graphite-900);
+  --rail-raised: var(--graphite-800);
+  --rail-foreground: var(--ink-100);
+  --rail-muted: var(--ink-400);
+  --rail-border: #1a2331;
+
+  /* Passenger status colours: green safe, amber watch, red at risk,
+     deeper red critical. Signal lamps keep their physical colours. */
+  --status-clear: #2fd58c;
+  --status-watch: #ffb547;
+  --status-risk: #ff7466;
+  --status-critical: #ff4f5e;
+  --clear: var(--status-clear);
+  --clear-tint: color-mix(in oklab, var(--status-clear) 13%, var(--navy-850));
+  --watch: var(--status-watch);
+  --watch-tint: color-mix(in oklab, var(--status-watch) 13%, var(--navy-850));
+  --risk: var(--status-risk);
+  --risk-tint: color-mix(in oklab, var(--status-risk) 14%, var(--navy-850));
+  --critical: #ff6b76;
+  --critical-tint: color-mix(in oklab, var(--status-critical) 18%, var(--navy-850));
+
+  --fog: #6f86a6;
+  --demo: var(--violet-300);
+  --demo-tint: color-mix(in oklab, var(--violet-500) 14%, var(--navy-900));
+
+  /* Component */
+  --signal-housing: #0d1219;
+  --timeline-track: #22365a;
+  --panel-shadow: 0 1px 0 rgb(255 255 255 / 0.03) inset, 0 12px 32px -12px rgb(0 0 0 / 0.55);
+  --float-shadow: 0 24px 60px -16px rgb(0 0 0 / 0.7), 0 0 0 1px rgb(255 255 255 / 0.04);
+  --radius: 12px;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-surface: var(--surface);
+  --color-surface-raised: var(--surface-raised);
+  --color-surface-hover: var(--surface-hover);
+  --color-card: var(--surface);
+  --color-card-foreground: var(--foreground);
+  --color-popover: var(--surface-raised);
+  --color-popover-foreground: var(--foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-subtle-foreground: var(--subtle-foreground);
+  --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-volt: var(--accent-blue);
+  --color-link: var(--link);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-accent: var(--muted);
+  --color-accent-foreground: var(--foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+
+  --color-rail: var(--rail);
+  --color-rail-raised: var(--rail-raised);
+  --color-rail-foreground: var(--rail-foreground);
+  --color-rail-muted: var(--rail-muted);
+  --color-rail-border: var(--rail-border);
+
+  --color-clear: var(--clear);
+  --color-clear-tint: var(--clear-tint);
+  --color-watch: var(--watch);
+  --color-watch-tint: var(--watch-tint);
+  --color-risk: var(--risk);
+  --color-risk-tint: var(--risk-tint);
+  --color-critical: var(--critical);
+  --color-critical-tint: var(--critical-tint);
+
+  --color-lamp-green: var(--lamp-green);
+  --color-lamp-yellow: var(--lamp-yellow);
+  --color-lamp-amber: var(--lamp-amber);
+  --color-lamp-red: var(--lamp-red);
+  --color-lamp-off: var(--lamp-off);
+  --color-lamp-red-text: var(--lamp-red-text);
+  --color-fog: var(--fog);
+  --color-demo: var(--demo);
+  --color-demo-tint: var(--demo-tint);
+  --color-housing: var(--signal-housing);
+  --color-mist-50: var(--mist-50);
+  --color-mist-100: var(--mist-100);
+  --color-mist-200: var(--mist-200);
+  --color-mist-300: var(--mist-300);
+  --color-mist-500: var(--mist-500);
+  --color-mist-600: var(--mist-600);
+  --color-mist-800: var(--mist-800);
+  --color-night-950: var(--night-950);
+  --color-night-900: var(--night-900);
+  --color-night-800: var(--night-800);
+  --color-night-700: var(--night-700);
+  --color-night-300: var(--night-300);
+  --color-night-200: var(--night-200);
+  --color-navy-950: var(--navy-950);
+  --color-navy-900: var(--navy-900);
+  --color-navy-850: var(--navy-850);
+  --color-navy-800: var(--navy-800);
+  --color-navy-750: var(--navy-750);
+  --color-navy-700: var(--navy-700);
+  --color-graphite-950: var(--graphite-950);
+  --color-graphite-900: var(--graphite-900);
+  --color-graphite-800: var(--graphite-800);
+
+  --font-sans: "Atkinson Hyperlegible Next Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "Atkinson Hyperlegible Mono", ui-monospace, "SFMono-Regular", monospace;
+
+  /* Fixed product type scale, ratio ~1.18 */
+  --text-xs: 0.75rem;
+  --text-xs--line-height: 1rem;
+  --text-sm: 0.84375rem;
+  --text-sm--line-height: 1.25rem;
+  --text-base: 0.9375rem;
+  --text-base--line-height: 1.5rem;
+  --text-lg: 1.0625rem;
+  --text-lg--line-height: 1.625rem;
+  --text-xl: 1.25rem;
+  --text-xl--line-height: 1.75rem;
+  --text-2xl: 1.5rem;
+  --text-2xl--line-height: 2rem;
+  --text-3xl: 1.875rem;
+  --text-3xl--line-height: 2.25rem;
+  --text-4xl: 2.5rem;
+  --text-4xl--line-height: 2.875rem;
+  --text-5xl: 3.25rem;
+  --text-5xl--line-height: 3.5rem;
+  --text-6xl: 4.25rem;
+  --text-6xl--line-height: 4.25rem;
+
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 10px;
+  --radius-xl: var(--radius);
+  --radius-2xl: 16px;
+
+  --shadow-panel: var(--panel-shadow);
+  --shadow-float: var(--float-shadow);
+
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@layer base {
+  * {
+    border-color: var(--border);
+  }
+  html {
+    -webkit-text-size-adjust: 100%;
+    text-rendering: optimizeLegibility;
+    background: var(--background);
+  }
+  body {
+    background: var(--background);
+    color: var(--foreground);
+    font-family: var(--font-sans);
+    font-feature-settings: "kern";
+    -webkit-font-smoothing: antialiased;
+  }
+  ::selection {
+    background: color-mix(in oklab, var(--volt-500) 45%, transparent);
+    color: #fff;
+  }
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+  input,
+  textarea {
+    caret-color: var(--volt-400);
+  }
+  input::-webkit-calendar-picker-indicator {
+    filter: invert(0.8);
+  }
+  /* Train-number suggestions still work as you type; hide Chrome's arrow. */
+  input[list]::-webkit-calendar-picker-indicator {
+    display: none !important;
+  }
+  a {
+    text-underline-offset: 3px;
+  }
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+  p {
+    text-wrap: pretty;
+  }
+}
+
+@layer utilities {
+  .tabular {
+    font-variant-numeric: tabular-nums;
+  }
+  /* A panel: one surface step up from the page, hairline edge, soft depth. */
+  .panel {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    box-shadow: var(--panel-shadow);
+  }
+  /* The stage: the one place with depth and a faint track grid. */
+  .stage {
+    background:
+      radial-gradient(120% 90% at 0% 0%, color-mix(in oklab, var(--volt-500) 9%, transparent) 0%, transparent 55%),
+      linear-gradient(180deg, var(--navy-850), var(--navy-900));
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    box-shadow: var(--panel-shadow);
+  }
+  .track-grid {
+    background-image:
+      linear-gradient(to right, color-mix(in oklab, var(--ink-400) 7%, transparent) 1px, transparent 1px),
+      linear-gradient(to bottom, color-mix(in oklab, var(--ink-400) 7%, transparent) 1px, transparent 1px);
+    background-size: 32px 32px;
+    mask-image: radial-gradient(ellipse at 50% 40%, #000 30%, transparent 78%);
+  }
+  /* Hatched fill for the safety margin and uncertain spans */
+  .hatch {
+    background-image: repeating-linear-gradient(
+      135deg,
+      color-mix(in oklab, currentColor 40%, transparent) 0 2px,
+      transparent 2px 6px
+    );
+  }
+  /* The fog band: an uncertainty range with soft edges */
+  .fog-band {
+    background: linear-gradient(
+      90deg,
+      transparent 0%,
+      color-mix(in oklab, var(--fog-color, var(--fog)) 60%, transparent) 18%,
+      color-mix(in oklab, var(--fog-color, var(--fog)) 80%, transparent) 50%,
+      color-mix(in oklab, var(--fog-color, var(--fog)) 50%, transparent) 82%,
+      transparent 100%
+    );
+    filter: blur(1.5px);
+  }
+  .scrollbar-thin {
+    scrollbar-width: thin;
+    scrollbar-color: var(--border-strong) transparent;
+  }
+  .kbd {
+    display: inline-grid;
+    place-items: center;
+    min-width: 1.35rem;
+    height: 1.35rem;
+    padding: 0 0.3rem;
+    border-radius: 5px;
+    border: 1px solid var(--border-strong);
+    border-bottom-width: 2px;
+    background: var(--navy-850);
+    color: var(--ink-300);
+    font-family: var(--font-mono);
+    font-size: 0.6875rem;
+    line-height: 1;
+  }
+}
+
+/* Railway track: two rails with sleepers between them. */
+.rail-track {
+  background:
+    linear-gradient(var(--rail-line, #2d4468), var(--rail-line, #2d4468)) top / 100% 1.5px no-repeat,
+    linear-gradient(var(--rail-line, #2d4468), var(--rail-line, #2d4468)) bottom / 100% 1.5px no-repeat,
+    repeating-linear-gradient(90deg, color-mix(in oklab, var(--rail-line, #2d4468) 70%, transparent) 0 2px, transparent 2px 9px);
+}
+.rail-track-v {
+  background:
+    linear-gradient(var(--rail-line, #2d4468), var(--rail-line, #2d4468)) left / 1.5px 100% no-repeat,
+    linear-gradient(var(--rail-line, #2d4468), var(--rail-line, #2d4468)) right / 1.5px 100% no-repeat,
+    repeating-linear-gradient(180deg, color-mix(in oklab, var(--rail-line, #2d4468) 70%, transparent) 0 2px, transparent 2px 9px);
+}
+/* A soft highlight that travels along the active segment of the route. */
+@keyframes rail-shimmer {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(260%);
+  }
+}
+.rail-shimmer {
+  animation: rail-shimmer 3.6s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+}
+@keyframes rail-shimmer-v {
+  from {
+    transform: translateY(-100%);
+  }
+  to {
+    transform: translateY(260%);
+  }
+}
+.rail-shimmer-v {
+  animation: rail-shimmer-v 3.6s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+}
+/* Hero: slow drift of the fog layers behind the landing train. */
+@keyframes fog-drift {
+  from {
+    transform: translateX(-6%);
+  }
+  to {
+    transform: translateX(6%);
+  }
+}
+.fog-drift {
+  animation: fog-drift 18s ease-in-out infinite alternate;
+}
+
+/* Live pulse for the "receiving updates" dot */
+@keyframes live-ping {
+  0% {
+    transform: scale(1);
+    opacity: 0.7;
+  }
+  80%,
+  100% {
+    transform: scale(2.6);
+    opacity: 0;
+  }
+}
+.live-ping {
+  animation: live-ping 2.2s cubic-bezier(0, 0, 0.2, 1) infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

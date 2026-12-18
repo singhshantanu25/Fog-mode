@@ -1,0 +1,208 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { getApi, type FogModeApi } from "@/services/api";
+import type { JourneyInput } from "@/lib/journey-schema";
+import type { AlertQuery, SimulationAction, SimulationSource } from "@/types/api";
+
+export const queryKeys = {
+  journeys: ["journeys"] as const,
+  journey: (id: string) => ["journeys", id] as const,
+  alerts: (q: AlertQuery = {}) => ["alerts", q] as const,
+};
+
+/** Re-read data on this interval so freshness, ages and risk stay current. */
+const LIVE_REFRESH_MS = 30_000;
+
+export function useJourneys() {
+  return useQuery({
+    queryKey: queryKeys.journeys,
+    queryFn: async () => (await getApi()).listJourneys(),
+    refetchInterval: LIVE_REFRESH_MS,
+  });
+}
+
+export function useJourney(id: string | null) {
+  return useQuery({
+    queryKey: queryKeys.journey(id ?? "none"),
+    queryFn: async () => (await getApi()).getJourney(id!),
+    enabled: Boolean(id),
+    refetchInterval: LIVE_REFRESH_MS,
+    retry: (count, err) => (err as { status?: number }).status !== 404 && count < 2,
+  });
+}
+
+export function useAlerts(query: AlertQuery = {}) {
+  return useQuery({
+    queryKey: queryKeys.alerts(query),
+    queryFn: async () => (await getApi()).listAlerts(query),
+    refetchInterval: LIVE_REFRESH_MS,
+  });
+}
+
+function useInvalidateAll() {
+  const qc = useQueryClient();
+  return () =>
+    Promise.all([
+      qc.invalidateQueries({ queryKey: ["journeys"] }),
+      qc.invalidateQueries({ queryKey: ["alerts"] }),
+    ]);
+}
+
+export function useCreateJourney() {
+  const invalidate = useInvalidateAll();
+  return useMutation({
+    mutationFn: async (input: JourneyInput) => (await getApi()).createJourney(input),
+    onSuccess: invalidate,
+  });
+}
+
+export function useUpdateJourney(id: string) {
+  const invalidate = useInvalidateAll();
+  return useMutation({
+    mutationFn: async (input: JourneyInput) => (await getApi()).updateJourney(id, input),
+    onSuccess: invalidate,
+  });
+}
+
+export function useCancelJourney() {
+  const invalidate = useInvalidateAll();
+  return useMutation({
+    mutationFn: async (id: string) => (await getApi()).cancelJourney(id),
+    onSuccess: invalidate,
+  });
+}
+
+export function useDeleteJourney() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (id: string) => (await getApi()).deleteJourney(id),
+    onSuccess: (_d, id) => {
+      qc.removeQueries({ queryKey: queryKeys.journey(id) });
+      return Promise.all([
+        qc.invalidateQueries({ queryKey: ["journeys"] }),
+        qc.invalidateQueries({ queryKey: ["alerts"] }),
+      ]);
+    },
+  });
+}
+
+export function useSimulate(journeyId: string, source: SimulationSource = "DEMO_SIMULATOR") {
+  const invalidate = useInvalidateAll();
+  return useMutation({
+    mutationFn: async (action: SimulationAction) => (await getApi()).simulate(journeyId, action, source),
+    onSuccess: invalidate,
+  });
+}
+
+export function useMarkAlertsRead() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (ids?: string[]) => (await getApi()).markAlertsRead(ids),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["alerts"] }),
+  });
+}
+
+/**
+ * Demo feed: while switched on, a simulated railway update arrives for one
+ * monitored journey every `everyMs`. Delays drift around where they started
+ * so the demo stays watchable. Everything it sends is tagged DEMO_FEED.
+ */
+export function useDemoFeed(enabled: boolean, everyMs = 20_000) {
+  const qc = useQueryClient();
+  const anchors = useRef<Record<string, number>>({});
+  const turn = useRef(0);
+  useEffect(() => {
+    if (!enabled) return;
+    let cancelled = false;
+    const step = async () => {
+      if (document.visibilityState !== "visible") return;
+      const api = await getApi();
+      if (cancelled || !api.supportsSimulation) return;
+      const list = (await api.listJourneys()).filter(
+        (s) => s.journey.status === "MONITORING" && s.assessment.minutesToDeparture > 5,
+      );
+      if (!list.length) return;
+      const pick = list[turn.current % list.length]!;
+      turn.current += 1;
+      const current = pick.latestObservation?.delayMinutes ?? 0;
+      const anchor = (anchors.current[pick.journey.id] ??= current);
+      // Mean-reverting drift: pulled back toward where the journey started.
+      const pull = (anchor - current) * 0.35;
+      const noise = Math.round(Math.random() * 6 - 2.5);
+      const delta = Math.max(-4, Math.min(5, Math.round(pull + noise)));
+      await api.simulate(pick.journey.id, delta === 0 ? { type: "CONFIRM_UPDATE" } : { type: "DELAY_CHANGE", deltaMinutes: delta }, "DEMO_FEED");
+      if (cancelled) return;
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: ["journeys"] }),
+        qc.invalidateQueries({ queryKey: ["alerts"] }),
+      ]);
+    };
+    const first = window.setTimeout(step, 6_000);
+    const id = window.setInterval(step, everyMs);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(first);
+      window.clearInterval(id);
+    };
+  }, [enabled, everyMs, qc]);
+}
+
+export function useResetDemo() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async () => (await getApi()).resetDemo(),
+    onSuccess: () => qc.invalidateQueries(),
+  });
+}
+
+/** Resolves the API once, for components that need mode flags. */
+export function useApi(): FogModeApi | null {
+  const [api, setApi] = useState<FogModeApi | null>(null);
+  useEffect(() => {
+    let live = true;
+    getApi().then((a) => live && setApi(a));
+    return () => {
+      live = false;
+    };
+  }, []);
+  return api;
+}
+
+/**
+ * Stand-in for the EventBridge Scheduler dispatcher in demo mode: evaluates
+ * every monitored journey on an interval so stale-data warnings and
+ * completions happen on their own.
+ */
+export function useMonitoringTicker() {
+  const qc = useQueryClient();
+  useEffect(() => {
+    let cancelled = false;
+    const tick = async () => {
+      const api = await getApi();
+      if (cancelled || !api.supportsSimulation) return;
+      await api.monitoringTick();
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: ["journeys"] }),
+        qc.invalidateQueries({ queryKey: ["alerts"] }),
+      ]);
+    };
+    void tick();
+    const id = window.setInterval(tick, LIVE_REFRESH_MS);
+    return () => {
+      cancelled = true;
+      window.clearInterval(id);
+    };
+  }, [qc]);
+}
+
+/** A clock that re-renders every `ms`, for "x min ago" labels. */
+export function useNow(ms = 15_000): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const id = window.setInterval(() => setNow(Date.now()), ms);
+    return () => window.clearInterval(id);
+  }, [ms]);
+  return now;
+}

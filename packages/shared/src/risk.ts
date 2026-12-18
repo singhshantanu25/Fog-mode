@@ -1,0 +1,338 @@
+import { DEFAULT_ENGINE_CONFIG, type EngineConfig } from "./config";
+import { classifyFreshness, dataAgeMinutes, freshnessLimits, latestObservation } from "./freshness";
+import { addMinutes, exactMinutesBetween, toMs, MINUTE_MS } from "./time";
+import { estimateTransfer } from "./transfer";
+import type {
+  ArrivalEstimate,
+  Confidence,
+  FreshnessState,
+  Journey,
+  RiskAssessment,
+  RiskState,
+  StationLayout,
+  TrainObservation,
+} from "./types";
+
+export const RISK_ORDER: Record<RiskState, number> = {
+  CLEAR: 0,
+  WATCH: 1,
+  AT_RISK: 2,
+  CRITICAL: 3,
+};
+
+function rawState(buffer: number, config: EngineConfig): RiskState {
+  if (buffer >= config.risk.clearMinBuffer) return "CLEAR";
+  if (buffer >= config.risk.watchMinBuffer) return "WATCH";
+  if (buffer >= config.risk.atRiskMinBuffer) return "AT_RISK";
+  return "CRITICAL";
+}
+
+/** Lower bound of the buffer band for a state; CRITICAL has none. */
+function lowerBound(state: RiskState, config: EngineConfig): number {
+  switch (state) {
+    case "CLEAR":
+      return config.risk.clearMinBuffer;
+    case "WATCH":
+      return config.risk.watchMinBuffer;
+    case "AT_RISK":
+      return config.risk.atRiskMinBuffer;
+    case "CRITICAL":
+      return Number.NEGATIVE_INFINITY;
+  }
+}
+
+/**
+ * Classify with hysteresis. Escalation is immediate. De-escalation only
+ * happens once the buffer clears the target state's threshold by
+ * `hysteresisMinutes`, so a buffer hovering at a boundary doesn't flap.
+ */
+export function classifyRisk(
+  bufferMinutes: number,
+  previous: RiskState | null,
+  config: EngineConfig = DEFAULT_ENGINE_CONFIG,
+): RiskState {
+  const next = rawState(bufferMinutes, config);
+  if (!previous || RISK_ORDER[next] >= RISK_ORDER[previous]) return next;
+
+  // Proposed improvement: walk down from the previous state one step at a
+  // time and only accept steps the buffer clears with margin.
+  const order: RiskState[] = ["CRITICAL", "AT_RISK", "WATCH", "CLEAR"];
+  let accepted = previous;
+  for (let i = order.indexOf(previous) + 1; i < order.length; i++) {
+    const candidate = order[i]!;
+    if (RISK_ORDER[candidate] < RISK_ORDER[next]) break;
+    if (bufferMinutes >= lowerBound(candidate, config) + config.risk.hysteresisMinutes) {
+      accepted = candidate;
+    } else {
+      break;
+    }
+  }
+  return accepted;
+}
+
+export function checkIntervalMinutes(
+  minutesToDeparture: number,
+  config: EngineConfig = DEFAULT_ENGINE_CONFIG,
+): number {
+  for (const [above, every] of config.monitoring.schedule) {
+    if (minutesToDeparture > above) return every;
+  }
+  return 1;
+}
+
+export function estimateArrival(
+  journey: Journey,
+  observation: TrainObservation | undefined,
+  ageMinutes: number | null,
+  config: EngineConfig = DEFAULT_ENGINE_CONFIG,
+  freshLimitMinutes: number = config.freshness.freshMaxMinutes,
+): ArrivalEstimate {
+  const scheduled = journey.firstTrain.scheduledArrival;
+  if (!observation) {
+    const spread = config.arrival.scheduleOnlySpreadMinutes;
+    return {
+      scheduled,
+      earliest: addMinutes(scheduled, -spread / 2),
+      expected: scheduled,
+      latest: addMinutes(scheduled, spread),
+      delayMinutes: 0,
+      basis: "schedule-only",
+    };
+  }
+  const delay = observation.delayMinutes;
+  const expected = addMinutes(scheduled, delay);
+  const aged = Math.max(0, (ageMinutes ?? 0) - freshLimitMinutes);
+  // Trains in fog lose time far more often than they make it up, so the
+  // spread grows only on the late side as data ages.
+  const lateSpread = Math.min(
+    config.arrival.maxLateSpreadMinutes,
+    config.arrival.baseSpreadMinutes + Math.round(aged * config.arrival.lateSpreadPerAgedMinute),
+  );
+  return {
+    scheduled,
+    earliest: addMinutes(expected, -config.arrival.baseSpreadMinutes),
+    expected,
+    latest: addMinutes(expected, lateSpread),
+    delayMinutes: delay,
+    basis: "observed",
+  };
+}
+
+function deriveConfidence(
+  freshness: FreshnessState,
+  hasObservation: boolean,
+  transferUncertain: boolean,
+): Confidence {
+  if (!hasObservation || freshness === "STALE") return "LOW";
+  if (freshness === "FRESH") return transferUncertain ? "MEDIUM" : "HIGH";
+  return transferUncertain ? "LOW" : "MEDIUM";
+}
+
+function formatAge(minutes: number): string {
+  const m = Math.round(minutes);
+  if (m < 1) return "just now";
+  if (m < 60) return `${m} min ago`;
+  const h = Math.floor(m / 60);
+  return `${h} h ${m % 60} min ago`;
+}
+
+export interface AssessInput {
+  journey: Journey;
+  observations: TrainObservation[];
+  layout?: StationLayout;
+  now: string;
+  previousState: RiskState | null;
+  config?: EngineConfig;
+}
+
+/**
+ * The deterministic risk engine. Everything the UI and the AI assistant say
+ * about a connection comes from this function's output.
+ */
+export function assessRisk(input: AssessInput): RiskAssessment {
+  const config = input.config ?? DEFAULT_ENGINE_CONFIG;
+  const { journey, observations, now } = input;
+
+  const arrivalObs = latestObservation(observations, "ARRIVAL_STATUS");
+  const departureObs = latestObservation(observations, "DEPARTURE_PLATFORM");
+  const age = dataAgeMinutes(arrivalObs, now);
+  const minutesToDeparture = exactMinutesBetween(now, journey.secondTrain.scheduledDeparture);
+  const interval = checkIntervalMinutes(minutesToDeparture, config);
+  const freshness = classifyFreshness(age, config, interval);
+  const arrival = estimateArrival(journey, arrivalObs, age, config, freshnessLimits(interval, config).fresh);
+
+  // Platforms come from the latest update that actually reported one, so a
+  // later delay-only update doesn't silently revert a platform change.
+  const arrivalPlatformObs = latestObservation(
+    observations.filter((o) => o.platform),
+    "ARRIVAL_STATUS",
+  );
+  const currentArrivalPlatform = arrivalPlatformObs?.platform ?? journey.expectedArrivalPlatform;
+  const currentDeparturePlatform = departureObs?.platform ?? journey.expectedDeparturePlatform;
+
+  const transfer = estimateTransfer(
+    {
+      layout: input.layout,
+      arrivalPlatform: currentArrivalPlatform,
+      departurePlatform: currentDeparturePlatform,
+      stepFree: journey.preferences.stepFree,
+      walkingPace: journey.preferences.walkingPace,
+      stationDelayMinutes: journey.transferDelayMinutes,
+    },
+    config,
+  );
+
+  const safety = journey.preferences.safetyBufferMinutes;
+  const departure = journey.secondTrain.scheduledDeparture;
+  const planningArrival: RiskAssessment["planningArrival"] =
+    freshness === "FRESH" && arrival.basis === "observed" ? "expected" : "latest";
+  const planningTime = planningArrival === "expected" ? arrival.expected : arrival.latest;
+
+  const bufferMinutes = Math.floor(
+    exactMinutesBetween(planningTime, departure) - transfer.minutes - safety,
+  );
+  const bufferAtExpectedMinutes = Math.floor(
+    exactMinutesBetween(arrival.expected, departure) - transfer.minutes - safety,
+  );
+
+  let state = classifyRisk(bufferMinutes, input.previousState, config);
+  let uncertain = freshness === "STALE" || arrival.basis === "schedule-only";
+
+  // Stale data must never create false certainty that the connection is
+  // lost. CRITICAL needs evidence: if only the widened late edge is negative
+  // while the expected arrival still works, hold at AT_RISK and say why.
+  if (uncertain && state === "CRITICAL" && rawState(bufferAtExpectedMinutes, config) !== "CRITICAL") {
+    state = "AT_RISK";
+  }
+
+  let nextCheckAt: string;
+  if (arrivalObs) {
+    const since = Math.max(0, toMs(now) - toMs(arrivalObs.receivedAt));
+    const k = Math.max(1, Math.ceil(since / (interval * MINUTE_MS)));
+    nextCheckAt = new Date(toMs(arrivalObs.receivedAt) + k * interval * MINUTE_MS).toISOString();
+  } else {
+    nextCheckAt = addMinutes(now, interval);
+  }
+
+  const confidence = deriveConfidence(freshness, Boolean(arrivalObs), transfer.uncertain);
+  const station = journey.transferStation.name;
+  const t1 = journey.firstTrain.number;
+
+  const reasons: string[] = [];
+  if (arrivalObs) {
+    const lateness =
+      arrival.delayMinutes > 0
+        ? `running ${arrival.delayMinutes} min late`
+        : arrival.delayMinutes < 0
+          ? `running ${Math.abs(arrival.delayMinutes)} min early`
+          : "running on time";
+    reasons.push(`Train ${t1} is ${lateness}, last reported ${formatAge(age ?? 0)}.`);
+  } else {
+    reasons.push(`No status update for train ${t1} yet, so the estimate uses the timetable.`);
+  }
+  if (planningArrival === "latest") {
+    reasons.push(
+      "Updates are not current, so the buffer is worked out from the latest likely arrival, not the expected one.",
+    );
+  }
+  if (transfer.basis === "platforms") {
+    reasons.push(
+      `Changing from platform ${transfer.fromPlatform} to ${transfer.toPlatform} takes about ${transfer.minutes} min.`,
+    );
+  } else if (transfer.basis === "station-worst-case") {
+    reasons.push(
+      `Platforms aren't confirmed, so we allow the longest change at ${station}: about ${transfer.minutes} min.`,
+    );
+  } else {
+    reasons.push(`No layout for ${station}, so we allow a conservative ${transfer.minutes} min to change.`);
+  }
+  if (transfer.stationDelayMinutes > 0) {
+    reasons.push(`That includes ${transfer.stationDelayMinutes} min reported extra at ${station} (crowding or a closed route).`);
+  }
+  reasons.push(
+    bufferMinutes >= 0
+      ? `That leaves ${bufferMinutes} min spare after your ${safety} min safety margin.`
+      : `That is ${Math.abs(bufferMinutes)} min short once your ${safety} min safety margin is kept.`,
+  );
+
+  const { headline, recommendedAction } = describe(state, uncertain, {
+    station,
+    interval,
+    toPlatform: transfer.toPlatform,
+    destination: journey.secondTrain.destination.name,
+    departed: minutesToDeparture < 0,
+  });
+
+  return {
+    journeyId: journey.id,
+    computedAt: now,
+    state,
+    confidence,
+    freshness,
+    dataAgeMinutes: age === null ? null : Math.round(age),
+    arrival,
+    transfer,
+    safetyBufferMinutes: safety,
+    bufferMinutes,
+    bufferAtExpectedMinutes,
+    planningArrival,
+    minutesToDeparture: Math.round(minutesToDeparture),
+    checkIntervalMinutes: interval,
+    nextCheckAt,
+    uncertain,
+    currentArrivalPlatform,
+    currentDeparturePlatform,
+    headline,
+    recommendedAction,
+    reasons,
+  };
+}
+
+function describe(
+  state: RiskState,
+  uncertain: boolean,
+  ctx: { station: string; interval: number; toPlatform?: string; destination: string; departed: boolean },
+): { headline: string; recommendedAction: string } {
+  if (ctx.departed) {
+    return {
+      headline: "Your connecting train has left",
+      recommendedAction: "Monitoring has finished for this journey.",
+    };
+  }
+  const platform = ctx.toPlatform ? `platform ${ctx.toPlatform}` : "your departure platform";
+  if (uncertain && state === "CRITICAL") {
+    return {
+      headline: "Connection unlikely, and updates have gone quiet",
+      recommendedAction: `Even the expected arrival leaves too little time, so look at later services to ${ctx.destination} now. The last update is old, so check the coach display or NTES; we'll tell you straight away if a confirmed update changes this.`,
+    };
+  }
+  if (uncertain && state !== "CLEAR") {
+    return {
+      headline: "Connection uncertain: updates have gone quiet",
+      recommendedAction:
+        "Don't assume the train is on time. Check the coach display or NTES when you can. We'll keep retrying and tell you as soon as a confirmed update arrives.",
+    };
+  }
+  switch (state) {
+    case "CLEAR":
+      return {
+        headline: "Connection looks comfortable",
+        recommendedAction: `Nothing to do yet. We'll check again every ${ctx.interval} min and tell you if that changes.`,
+      };
+    case "WATCH":
+      return {
+        headline: "Connection is tighter than planned",
+        recommendedAction: `Be ready a few minutes before ${ctx.station} and know your way to ${platform}.`,
+      };
+    case "AT_RISK":
+      return {
+        headline: "Connection at risk",
+        recommendedAction: `Pack up before ${ctx.station}, move towards the exit nearest the footbridge, and look up later services to ${ctx.destination} now in case you need them.`,
+      };
+    case "CRITICAL":
+      return {
+        headline: "Connection unlikely on current estimate",
+        recommendedAction: `Look at later services to ${ctx.destination} now so you have a backup. We'll tell you straight away if the delay recovers.`,
+      };
+  }
+}

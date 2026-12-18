@@ -1,0 +1,66 @@
+import type { AlertRecord, Journey } from "@fog-mode/shared";
+import type { JourneyInput } from "@/lib/journey-schema";
+import type {
+  AlertQuery,
+  ChatMessage,
+  JourneyDetail,
+  JourneySummary,
+  SimulationAction,
+  SimulationResult,
+  SimulationSource,
+} from "@/types/api";
+
+/**
+ * The single seam between UI and data. Components only talk to this
+ * interface, so swapping the demo layer for API Gateway is a config change.
+ */
+export interface FogModeApi {
+  readonly mode: "demo" | "live";
+  readonly supportsSimulation: boolean;
+  listJourneys(): Promise<JourneySummary[]>;
+  getJourney(id: string): Promise<JourneyDetail>;
+  createJourney(input: JourneyInput): Promise<Journey>;
+  updateJourney(id: string, input: JourneyInput): Promise<Journey>;
+  cancelJourney(id: string): Promise<Journey>;
+  deleteJourney(id: string): Promise<void>;
+  listAlerts(query?: AlertQuery): Promise<AlertRecord[]>;
+  /** Mark alerts as read; with no ids, every unread alert. */
+  markAlertsRead(ids?: string[]): Promise<void>;
+  chat(journeyId: string, message: string): Promise<ChatMessage>;
+  /** Demo-only controls. */
+  simulate(journeyId: string, action: SimulationAction, source?: SimulationSource): Promise<SimulationResult>;
+  monitoringTick(): Promise<void>;
+  resetDemo(): Promise<void>;
+}
+
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+    readonly fieldErrors?: Record<string, string>,
+  ) {
+    super(message);
+    this.name = "ApiError";
+  }
+}
+
+let instance: FogModeApi | null = null;
+
+export async function getApi(): Promise<FogModeApi> {
+  if (instance) return instance;
+  const base = process.env.NEXT_PUBLIC_API_BASE_URL?.trim();
+  const forceMocks = process.env.NEXT_PUBLIC_USE_MOCKS !== "false";
+  if (base && !forceMocks) {
+    const { HttpApi } = await import("./http-api");
+    instance = new HttpApi(base);
+  } else {
+    const { MockApi } = await import("./mock/mock-api");
+    instance = new MockApi();
+  }
+  return instance;
+}
+
+export function apiModeFromEnv(): "demo" | "live" {
+  const base = process.env.NEXT_PUBLIC_API_BASE_URL?.trim();
+  return base && process.env.NEXT_PUBLIC_USE_MOCKS === "false" ? "live" : "demo";
+}

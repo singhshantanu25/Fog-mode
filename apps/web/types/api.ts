@@ -1,0 +1,101 @@
+import type {
+  AlertRecord,
+  Journey,
+  RiskAssessment,
+  RiskState,
+  StationLayout,
+  TrainObservation,
+} from "@fog-mode/shared";
+
+export interface JourneySummary {
+  journey: Journey;
+  assessment: RiskAssessment;
+  latestAlert?: AlertRecord;
+  /** Latest accepted arrival observation, for the "latest updates" feed. */
+  latestObservation?: TrainObservation;
+  /** Latest reported position of the first train (approaching, at or leaving a station). */
+  latestLocation?: TrainObservation;
+}
+
+export interface JourneyDetail extends JourneySummary {
+  observations: TrainObservation[];
+  alerts: AlertRecord[];
+  layout?: StationLayout;
+  /** What happened to this journey, newest first (simulator and system). */
+  activity: ActivityEntry[];
+}
+
+export type ActivityKind =
+  | "DELAY"
+  | "PLATFORM"
+  | "STALE"
+  | "OUT_OF_ORDER"
+  | "DUPLICATE"
+  | "TRANSFER"
+  | "SCENARIO"
+  | "CONFIRMED"
+  | "LOCATION";
+
+export interface ActivityEntry {
+  id: string;
+  journeyId: string;
+  kind: ActivityKind;
+  /** What was simulated or received, in plain words. */
+  label: string;
+  /** What the engine decided. */
+  outcome: string;
+  riskBefore?: RiskState;
+  riskAfter?: RiskState;
+  bufferBefore?: number;
+  bufferAfter?: number;
+  at: string;
+  source: "DEMO_SIMULATOR" | "DEMO_FEED";
+}
+
+export type SimulationAction =
+  | { type: "DELAY_CHANGE"; deltaMinutes: number }
+  | { type: "CONFIRM_UPDATE" }
+  | { type: "PLATFORM_CHANGE"; which: "arrival" | "departure"; platform: string }
+  | { type: "SKIP_AHEAD"; minutes: number }
+  | { type: "LATE_OLD_UPDATE" }
+  | { type: "DUPLICATE_EVENT" }
+  /** Extra minutes at the change station: crowding, a closed footbridge. */
+  | { type: "TRANSFER_DELAY"; deltaMinutes: number }
+  /** Send the delay that puts the connection into a given state. */
+  | { type: "SET_RISK"; target: RiskState }
+  /** The first train approaches, reaches or leaves its next (or current) stop. */
+  | { type: "TRAIN_LOCATION"; status: "APPROACHING" | "ARRIVED" | "DEPARTED" };
+
+export interface SimulationResult {
+  /** One-line summary of what the engine decided, shown as a toast. */
+  summary: string;
+  notified: boolean;
+  activity?: ActivityEntry;
+}
+
+/** A figure the assistant shows as a card beside its answer. */
+export interface AnswerCard {
+  label: string;
+  value: string;
+  tone?: "clear" | "watch" | "risk" | "critical" | "neutral";
+  note?: string;
+}
+
+export interface ChatMessage {
+  id: string;
+  role: "user" | "assistant";
+  content: string;
+  createdAt: string;
+  /** Facts from the risk engine the answer relied on. */
+  grounding?: string[];
+  cards?: AnswerCard[];
+  /** "mock" until the Gemini API is connected. */
+  source?: "mock" | "ai";
+}
+
+export interface AlertQuery {
+  journeyId?: string;
+  includeSuppressed?: boolean;
+}
+
+export type SimulationSource = ActivityEntry["source"];
