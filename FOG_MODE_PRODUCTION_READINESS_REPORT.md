@@ -371,8 +371,8 @@ same. This adds one regression test, for 170 in total.
 long lines when the output was copied. The script now wraps answers at 76
 columns itself.
 
-These two fixes change function code, so they go live only after another
-redeploy.
+These two fixes changed function code. The owner redeployed them at about
+05:17 IST on 19 Dec (21 s, outputs unchanged), so they are live.
 
 ### D.6 Live evidence still to collect
 
@@ -468,8 +468,8 @@ controlled inbox · N frontend to backend live
 
 1. ~~Run `bash scripts/aws-evidence.sh`~~. Done 19 Dec: healthy, but idle.
 2. ~~Redeploy the audit build~~. Done 19 Dec, 05:06 IST.
-3. ~~Run `npm run check:pipeline`~~. Done 19 Dec, 9/9. A small redeploy
-   then puts the two wording fixes from D.5 live.
+3. ~~Run `npm run check:pipeline`~~. Done 19 Dec, 9/9. The two wording
+   fixes from D.5 were redeployed at 05:17 IST.
 4. **Make one controlled RailRadar call** with `--rail`, for a real train you
    pick that runs today. It uses 1–2 of the roughly 500 monthly calls and
    shows whether platforms are reported.
