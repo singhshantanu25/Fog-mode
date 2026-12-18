@@ -87,6 +87,17 @@ describe("thinkingLevelFrom", () => {
     expect(thinkingLevelFrom(undefined)).toBe(ThinkingLevel.LOW);
     expect(thinkingLevelFrom(" Medium ")).toBe(ThinkingLevel.MEDIUM);
     expect(thinkingLevelFrom("high")).toBe(ThinkingLevel.HIGH);
-    expect(() => thinkingLevelFrom("minimal")).toThrow(/low, medium or high/);
+    expect(thinkingLevelFrom("minimal")).toBe(ThinkingLevel.MINIMAL);
+    expect(() => thinkingLevelFrom("none")).toThrow(/minimal, low, medium or high/);
+  });
+});
+
+describe("isThinkingRejected", () => {
+  it("spots a 400 about the thinking setting and nothing else", async () => {
+    const { isThinkingRejected } = await import("../src/ai/gemini");
+    expect(isThinkingRejected(Object.assign(new Error("Thinking level LOW is not supported for this model."), { status: 400 }))).toBe(true);
+    expect(isThinkingRejected(new Error('{"error":{"code":400,"message":"thinking_level is not supported","status":"INVALID_ARGUMENT"}}'))).toBe(true);
+    expect(isThinkingRejected(Object.assign(new Error("API key not valid"), { status: 400 }))).toBe(false);
+    expect(isThinkingRejected(Object.assign(new Error("thinking about it"), { status: 503 }))).toBe(false);
   });
 });

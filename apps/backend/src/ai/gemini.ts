@@ -46,23 +46,31 @@ export class GeminiModel implements LanguageModel {
 
   private async defaultGenerate(args: Parameters<Generate>[0]): Promise<string | undefined> {
     const client = await this.ensureClient();
-    const res = await client.models.generateContent({
-      model: args.model,
-      contents: args.user,
-      config: {
-        systemInstruction: args.system,
-        responseMimeType: "application/json",
-        responseJsonSchema: args.schema,
-        temperature: 0.2,
-        // Gemini 3 Flash models think at "medium" by default, which made short
-        // answers take longer than our time limit. "low" is Google's advice for
-        // latency-sensitive calls. Thinking tokens count toward this limit.
-        thinkingConfig: { thinkingLevel: this.thinkingLevel },
-        maxOutputTokens: 2048,
-        abortSignal: args.signal,
-      },
-    });
-    return res.text;
+    const call = (withThinking: boolean) =>
+      client.models.generateContent({
+        model: args.model,
+        contents: args.user,
+        config: {
+          systemInstruction: args.system,
+          responseMimeType: "application/json",
+          responseJsonSchema: args.schema,
+          temperature: 0.2,
+          // Gemini 3 Flash models think at "medium" by default, which made short
+          // answers take longer than our time limit. "low" is Google's advice for
+          // latency-sensitive calls. Thinking tokens count toward this limit.
+          ...(withThinking ? { thinkingConfig: { thinkingLevel: this.thinkingLevel } } : {}),
+          maxOutputTokens: 2048,
+          abortSignal: args.signal,
+        },
+      });
+    try {
+      return (await call(true)).text;
+    } catch (err) {
+      // Some models accept only some thinking levels. If Google rejects ours,
+      // ask once more with the model's own default.
+      if (!isThinkingRejected(err)) throw err;
+      return (await call(false)).text;
+    }
   }
 
   async generateJson(input: { system: string; user: string; schema: object; signal?: AbortSignal }): Promise<string> {
@@ -103,9 +111,18 @@ export function isBusy(err: unknown): boolean {
   return /"code":\s*(503|429|500)\b|UNAVAILABLE|RESOURCE_EXHAUSTED|high demand|overloaded/i.test(msg);
 }
 
-/** GEMINI_THINKING_LEVEL: low (default), medium or high. */
+/** True when Google answered 400 because of the thinking setting. */
+export function isThinkingRejected(err: unknown): boolean {
+  const status = (err as { status?: number } | null)?.status;
+  const msg = err instanceof Error ? err.message : String(err);
+  return (status === 400 || /"code":\s*400|INVALID_ARGUMENT/.test(msg)) && /thinking/i.test(msg);
+}
+
+/** GEMINI_THINKING_LEVEL: low (default), minimal, medium or high. */
 export function thinkingLevelFrom(value: string | undefined): ThinkingLevel {
   switch ((value ?? "low").trim().toLowerCase()) {
+    case "minimal":
+      return ThinkingLevel.MINIMAL;
     case "low":
       return ThinkingLevel.LOW;
     case "medium":
@@ -113,6 +130,6 @@ export function thinkingLevelFrom(value: string | undefined): ThinkingLevel {
     case "high":
       return ThinkingLevel.HIGH;
     default:
-      throw new Error(`GEMINI_THINKING_LEVEL must be low, medium or high, not "${value}"`);
+      throw new Error(`GEMINI_THINKING_LEVEL must be minimal, low, medium or high, not "${value}"`);
   }
 }
