@@ -3,7 +3,7 @@ import type { LanguageModel } from "./assistant";
 
 /**
  * Gemini through Google's official @google/genai SDK. Runs only inside the
- * aiTravelAssistant Lambda; the key comes from Secrets Manager and is never
+ * aiTravelAssistant Lambda; the key comes from Parameter Store and is never
  * sent to the browser.
  */
 export class GeminiModel implements LanguageModel {

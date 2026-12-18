@@ -18,7 +18,7 @@ TypeScript Lambda handlers for Fog Mode. Implemented and unit-tested;
 - `src/providers/mock.ts`, `src/repositories/memory.ts` and the fakes in
   `tests/helpers.ts` are **mocks for tests only**. The CDK stack refuses to
   deploy the mock provider.
-- Keys come from Secrets Manager at run time (`src/lib/secrets.ts`). Logs
+- Keys come from Parameter Store SecureString parameters at run time (`src/lib/secrets.ts`). Logs
   redact email, phone and anything that looks like a key or token.
 
 ```bash

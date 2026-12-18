@@ -1,7 +1,9 @@
 # DynamoDB schema
 
-Four on-demand (pay-per-request) tables in ap-south-1, created by the CDK
-stack in `infrastructure/cdk`. Every routine read is a key lookup or an index
+Four tables in ap-south-1, created by the CDK stack in `infrastructure/cdk`.
+They use small provisioned capacity (16 read and 16 write units in total,
+indexes included) so they stay inside DynamoDB's always-free 25 + 25 units and
+cost nothing. Every routine read is a key lookup or an index
 query. **Nothing in the monitoring path scans a table.**
 
 Times are ISO-8601 UTC strings (they sort as text). `expiresAt` is a Unix

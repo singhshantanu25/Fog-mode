@@ -19,8 +19,8 @@ import { NodejsFunction, OutputFormat } from "aws-cdk-lib/aws-lambda-nodejs";
 import { LogGroup, RetentionDays } from "aws-cdk-lib/aws-logs";
 import { Schedule, ScheduleExpression } from "aws-cdk-lib/aws-scheduler";
 import { LambdaInvoke } from "aws-cdk-lib/aws-scheduler-targets";
-import { Secret } from "aws-cdk-lib/aws-secretsmanager";
 import { Topic } from "aws-cdk-lib/aws-sns";
+import { StringParameter } from "aws-cdk-lib/aws-ssm";
 import { Queue, QueueEncryption } from "aws-cdk-lib/aws-sqs";
 import type { Construct } from "constructs";
 
@@ -34,9 +34,12 @@ export interface FogModeConfig {
   /** "railradar" for live data. "mock" exists only for local tests and is refused here. */
   railProvider: "railradar";
   railApiBaseUrl: string;
-  /** Secrets she creates by hand in Secrets Manager. The stack only references them. */
-  railApiKeySecretName: string;
-  geminiApiKeySecretName: string;
+  /**
+   * SecureString parameters she creates by hand in Parameter Store (free, unlike
+   * Secrets Manager). The stack only references them by name.
+   */
+  railApiKeyParameterName: string;
+  geminiApiKeyParameterName: string;
   /** Gemini model id. Left unset until she picks one; the assistant then answers 502 "not configured". */
   geminiModel?: string;
   /** SNS topic she creates by hand. The stack imports it and never creates or subscribes anything. */
@@ -50,6 +53,16 @@ export interface FogModeStackProps extends StackProps {
 }
 
 /** Event types each worker listens for. Producers set source "fog-mode.<service>". */
+/** Read and write units per table and index; the totals must stay at or under 25 each. */
+export const CAPACITY = {
+  journeys: 3,
+  journeysByOwner: 2,
+  journeysDueForCheck: 3,
+  observations: 4,
+  alerts: 3,
+  transfers: 1,
+} as const;
+
 const ROUTES = {
   "fetch-train-status": ["TrainStatusCheckRequested"],
   "evaluate-connection": ["JourneyCreated", "JourneyUpdated", "TrainStatusUpdated", "TrainStatusUnavailable"],
@@ -64,11 +77,16 @@ export class FogModeStack extends Stack {
     const cfg = props.config;
 
     // ---------------------------------------------------------------- data
-    // On-demand tables; every routine read is a key lookup or an index query.
+    // Provisioned capacity kept inside DynamoDB's always-free 25 read and 25
+    // write units per region (16 of each are used here, see CAPACITY), so the
+    // tables cost nothing. No auto scaling: it would add CloudWatch alarms.
+    // Every routine read is a key lookup or an index query.
     const journeys = new Table(this, "Journeys", {
       tableName: "FogMode-Journeys",
       partitionKey: { name: "journeyId", type: AttributeType.STRING },
-      billingMode: BillingMode.PAY_PER_REQUEST,
+      billingMode: BillingMode.PROVISIONED,
+      readCapacity: CAPACITY.journeys,
+      writeCapacity: CAPACITY.journeys,
       timeToLiveAttribute: "expiresAt",
       removalPolicy: RemovalPolicy.DESTROY,
     });
@@ -77,6 +95,8 @@ export class FogModeStack extends Stack {
       partitionKey: { name: "ownerId", type: AttributeType.STRING },
       sortKey: { name: "createdAt", type: AttributeType.STRING },
       projectionType: ProjectionType.ALL,
+      readCapacity: CAPACITY.journeysByOwner,
+      writeCapacity: CAPACITY.journeysByOwner,
     });
     // Sparse: only journeys being monitored carry monitorBucket, so the
     // dispatcher's query never touches finished or cancelled journeys.
@@ -85,13 +105,17 @@ export class FogModeStack extends Stack {
       partitionKey: { name: "monitorBucket", type: AttributeType.STRING },
       sortKey: { name: "nextCheckAt", type: AttributeType.STRING },
       projectionType: ProjectionType.KEYS_ONLY,
+      readCapacity: CAPACITY.journeysDueForCheck,
+      writeCapacity: CAPACITY.journeysDueForCheck,
     });
 
     const observations = new Table(this, "TrainObservations", {
       tableName: "FogMode-TrainObservations",
       partitionKey: { name: "runKey", type: AttributeType.STRING },
       sortKey: { name: "sk", type: AttributeType.STRING },
-      billingMode: BillingMode.PAY_PER_REQUEST,
+      billingMode: BillingMode.PROVISIONED,
+      readCapacity: CAPACITY.observations,
+      writeCapacity: CAPACITY.observations,
       timeToLiveAttribute: "expiresAt",
       removalPolicy: RemovalPolicy.DESTROY,
     });
@@ -100,7 +124,9 @@ export class FogModeStack extends Stack {
       tableName: "FogMode-AlertLedger",
       partitionKey: { name: "journeyId", type: AttributeType.STRING },
       sortKey: { name: "sk", type: AttributeType.STRING },
-      billingMode: BillingMode.PAY_PER_REQUEST,
+      billingMode: BillingMode.PROVISIONED,
+      readCapacity: CAPACITY.alerts,
+      writeCapacity: CAPACITY.alerts,
       timeToLiveAttribute: "expiresAt",
       removalPolicy: RemovalPolicy.DESTROY,
     });
@@ -109,7 +135,9 @@ export class FogModeStack extends Stack {
       tableName: "FogMode-StationTransfers",
       partitionKey: { name: "stationCode", type: AttributeType.STRING },
       sortKey: { name: "sk", type: AttributeType.STRING },
-      billingMode: BillingMode.PAY_PER_REQUEST,
+      billingMode: BillingMode.PROVISIONED,
+      readCapacity: CAPACITY.transfers,
+      writeCapacity: CAPACITY.transfers,
       removalPolicy: RemovalPolicy.DESTROY,
     });
 
@@ -123,8 +151,8 @@ export class FogModeStack extends Stack {
       enforceSSL: true,
     });
 
-    const railSecret = Secret.fromSecretNameV2(this, "RailKey", cfg.railApiKeySecretName);
-    const geminiSecret = Secret.fromSecretNameV2(this, "GeminiKey", cfg.geminiApiKeySecretName);
+    const railKey = StringParameter.fromSecureStringParameterAttributes(this, "RailKey", { parameterName: cfg.railApiKeyParameterName });
+    const geminiKey = StringParameter.fromSecureStringParameterAttributes(this, "GeminiKey", { parameterName: cfg.geminiApiKeyParameterName });
     const topic =
       cfg.notificationsMode === "sns"
         ? Topic.fromTopicArn(this, "Alerts", this.formatArn({ service: "sns", resource: cfg.alertsTopicName }))
@@ -186,7 +214,7 @@ export class FogModeStack extends Stack {
     const assistant = fn("AiAssistant", "ai-chat", {
       timeout: 30,
       env: {
-        GEMINI_API_KEY_SECRET_NAME: cfg.geminiApiKeySecretName,
+        GEMINI_API_KEY_PARAMETER: cfg.geminiApiKeyParameterName,
         ...(cfg.geminiModel ? { GEMINI_MODEL: cfg.geminiModel } : {}),
       },
     });
@@ -197,7 +225,7 @@ export class FogModeStack extends Stack {
       env: {
         RAIL_PROVIDER: cfg.railProvider,
         RAIL_API_BASE_URL: cfg.railApiBaseUrl,
-        RAIL_API_KEY_SECRET_NAME: cfg.railApiKeySecretName,
+        RAIL_API_KEY_PARAMETER: cfg.railApiKeyParameterName,
       },
     });
     const evaluate = fn("EvaluateConnection", "evaluate-connection", { timeout: 20, async: true });
@@ -221,13 +249,13 @@ export class FogModeStack extends Stack {
     journeys.grantReadData(assistant);
     observations.grantReadData(assistant);
     transfers.grantReadData(assistant);
-    geminiSecret.grantRead(assistant);
+    geminiKey.grantRead(assistant);
 
     journeys.grantReadWriteData(dispatcher);
     bus.grantPutEventsTo(dispatcher);
 
     observations.grantReadWriteData(fetchStatus);
-    railSecret.grantRead(fetchStatus);
+    railKey.grantRead(fetchStatus);
     bus.grantPutEventsTo(fetchStatus);
 
     journeys.grantReadWriteData(evaluate);

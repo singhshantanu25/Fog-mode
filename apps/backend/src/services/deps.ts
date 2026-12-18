@@ -4,7 +4,7 @@ import type { LanguageModel } from "../ai/assistant";
 import { systemClock, type Clock } from "../lib/clock";
 import { EventBridgePublisher, type EventPublisher } from "../lib/events";
 import { createLogger, type Logger } from "../lib/logger";
-import { SecretsManagerReader } from "../lib/secrets";
+import { ParameterStoreReader } from "../lib/secrets";
 import { SnsNotifier, type Notifier } from "../notifications/notifier";
 import { MockTrainProvider } from "../providers/mock";
 import { RailRadarProvider } from "../providers/railradar";
@@ -50,7 +50,7 @@ let cached: Deps | undefined;
 export function awsDeps(service: string): Deps {
   if (cached) return cached;
   const doc = docClient();
-  const secrets = new SecretsManagerReader();
+  const secrets = new ParameterStoreReader();
   const lazy = <T>(make: () => T) => {
     let v: T | undefined;
     return () => (v ??= make());
@@ -62,12 +62,12 @@ export function awsDeps(service: string): Deps {
   const events = lazy(() => new EventBridgePublisher(requireEnv("EVENT_BUS_NAME")));
   const provider = lazy((): TrainDataProvider => {
     if (railProviderName() === "mock") return new MockTrainProvider();
-    const secretName = requireEnv("RAIL_API_KEY_SECRET_NAME");
+    const secretName = requireEnv("RAIL_API_KEY_PARAMETER");
     return new RailRadarProvider({ baseUrl: requireEnv("RAIL_API_BASE_URL"), apiKey: () => secrets.apiKey(secretName) });
   });
   const notifier = lazy(() => (notificationsMode() === "sns" ? new SnsNotifier(requireEnv("ALERTS_TOPIC_ARN")) : null));
   const model = lazy(() => {
-    const secretName = requireEnv("GEMINI_API_KEY_SECRET_NAME");
+    const secretName = requireEnv("GEMINI_API_KEY_PARAMETER");
     return new GeminiModel(requireEnv("GEMINI_MODEL"), () => secrets.apiKey(secretName));
   });
   cached = {

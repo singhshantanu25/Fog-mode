@@ -2,7 +2,7 @@
  * Runtime configuration. Each handler asks only for the variables it needs,
  * so a missing value fails fast with a clear message instead of a confusing
  * error deep inside an AWS call. No secret values live in environment
- * variables: only the *names* of Secrets Manager secrets.
+ * variables: only the *names* of Parameter Store SecureString parameters.
  */
 export class ConfigError extends Error {
   constructor(message: string) {

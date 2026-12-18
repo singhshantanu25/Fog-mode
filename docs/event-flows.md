@@ -34,7 +34,7 @@ flowchart LR
   D -->|query dueForCheck, claim| J
   D -->|TrainStatusCheckRequested, one per train run| Bus
   Bus --> F[fog-mode-fetch-train-status]
-  F -->|key from| SM1[[Secrets Manager: railradar]]
+  F -->|key from| SM1[[Parameter Store: railradar key]]
   F -->|GET /v1/trains/n/live| RR[(RailRadar API)]
   F --> O[(TrainObservations)]
   F -->|TrainStatusUpdated or TrainStatusUnavailable| Bus
@@ -44,7 +44,7 @@ flowchart LR
   E -->|NotificationRequested per pending alert| Bus
   Bus --> N[fog-mode-send-notification]
   N -->|only if NOTIFICATIONS_MODE=sns| SNS[[SNS FogModeAlerts]] --> Mail[confirmed email subscribers]
-  AI -->|key from| SM2[[Secrets Manager: gemini]]
+  AI -->|key from| SM2[[Parameter Store: gemini key]]
   AI --> G[(Gemini API)]
 ```
 
@@ -67,8 +67,8 @@ flowchart LR
 3. It groups the claimed journeys by train run and publishes one
    **TrainStatusCheckRequested** per run (train 1 for its arrival at the
    change station; train 2 only in its last 90 minutes, for the platform).
-4. **fog-mode-fetch-train-status** reads the RailRadar key from Secrets
-   Manager (cached 5 minutes), calls RailRadar, stores any new facts in
+4. **fog-mode-fetch-train-status** reads the RailRadar key from Parameter Store
+   (cached 5 minutes), calls RailRadar, stores any new facts in
    TrainObservations and publishes **TrainStatusUpdated**. On a RailRadar
    error it publishes **TrainStatusUnavailable** with the reason (rate
    limited, not running, auth failed, timeout…) and any retry-after time.

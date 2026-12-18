@@ -13,8 +13,9 @@ npm test -w @fog-mode/infrastructure   # 12 assertion tests on the synthesised t
   least-privilege grants, HTTP API, dead-letter queue, alarms.
 - `lib/config.ts`: reads and checks the CDK context in `cdk.json`.
 - `tests/stack.test.ts`: checks keys and indexes, routes, IAM scope, that no
-  secret value or SNS topic is created, that email is off by default, and that
+  secret, parameter or SNS topic is created, that DynamoDB and alarms stay in
+  the always-free limits, that email is off by default, and that
   the mock provider can't be deployed.
 
-Secrets and the SNS topic are created by hand and only referenced here.
+The two API-key parameters and the SNS topic are created by hand and only referenced here.
 Runbook, settings and costs: [docs/backend-deployment.md](../../docs/backend-deployment.md).

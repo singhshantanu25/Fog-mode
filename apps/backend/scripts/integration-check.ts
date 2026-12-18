@@ -13,7 +13,7 @@
  * or credential is reported as FAILED, never skipped, and the exit code is 1.
  */
 import { PublishCommand, SNSClient } from "@aws-sdk/client-sns";
-import { SecretsManagerReader } from "../src/lib/secrets";
+import { ParameterStoreReader } from "../src/lib/secrets";
 import { RailRadarProvider } from "../src/providers/railradar";
 import { ProviderError } from "../src/providers/types";
 import { GeminiModel } from "../src/ai/gemini";
@@ -27,11 +27,11 @@ const value = (name: string) => {
   return i >= 0 ? args[i + 1] : undefined;
 };
 
-const RAIL_SECRET = process.env.RAIL_API_KEY_SECRET_NAME ?? "fog-mode/railradar/api-key";
-const GEMINI_SECRET = process.env.GEMINI_API_KEY_SECRET_NAME ?? "fog-mode/gemini/api-key";
+const RAIL_SECRET = process.env.RAIL_API_KEY_PARAMETER ?? "/fog-mode/railradar/api-key";
+const GEMINI_SECRET = process.env.GEMINI_API_KEY_PARAMETER ?? "/fog-mode/gemini/api-key";
 const RAIL_BASE = process.env.RAIL_API_BASE_URL ?? "https://api.railradar.in";
 
-const secrets = new SecretsManagerReader();
+const secrets = new ParameterStoreReader();
 const results: Result[] = [];
 
 async function run(check: string, body: () => Promise<string>) {
@@ -58,13 +58,13 @@ async function main() {
   }
 
   if (flag("secrets")) {
-    await run(`Secrets Manager: ${RAIL_SECRET}`, async () => {
+    await run(`Parameter Store: ${RAIL_SECRET}`, async () => {
       await secrets.apiKey(RAIL_SECRET);
-      return "readable, has an apiKey field";
+      return "readable SecureString with a usable key";
     });
-    await run(`Secrets Manager: ${GEMINI_SECRET}`, async () => {
+    await run(`Parameter Store: ${GEMINI_SECRET}`, async () => {
       await secrets.apiKey(GEMINI_SECRET);
-      return "readable, has an apiKey field";
+      return "readable SecureString with a usable key";
     });
   }
 

@@ -2,14 +2,14 @@ import { App } from "aws-cdk-lib";
 import { Match, Template } from "aws-cdk-lib/assertions";
 import { beforeAll, describe, expect, it } from "vitest";
 import { readConfig } from "../lib/config";
-import { FogModeStack, type FogModeConfig } from "../lib/fog-mode-stack";
+import { CAPACITY, FogModeStack, type FogModeConfig } from "../lib/fog-mode-stack";
 
 const base: Record<string, unknown> = {
   notificationsMode: "disabled",
   railProvider: "railradar",
   railApiBaseUrl: "https://api.railradar.in",
-  railApiKeySecretName: "fog-mode/railradar/api-key",
-  geminiApiKeySecretName: "fog-mode/gemini/api-key",
+  railApiKeyParameterName: "/fog-mode/railradar/api-key",
+  geminiApiKeyParameterName: "/fog-mode/gemini/api-key",
   alertsTopicName: "FogModeAlerts",
   allowedOrigins: "http://localhost:3000",
   monitorShards: "4",
@@ -36,11 +36,10 @@ describe("FogModeStack (notifications disabled, the default)", () => {
     t = synth();
   });
 
-  it("creates four on-demand tables with the expected keys and TTL", () => {
+  it("creates four tables with the expected keys and TTL", () => {
     t.resourceCountIs("AWS::DynamoDB::Table", 4);
     t.hasResourceProperties("AWS::DynamoDB::Table", {
       TableName: "FogMode-Journeys",
-      BillingMode: "PAY_PER_REQUEST",
       KeySchema: [{ AttributeName: "journeyId", KeyType: "HASH" }],
       TimeToLiveSpecification: { AttributeName: "expiresAt", Enabled: true },
       GlobalSecondaryIndexes: Match.arrayWith([
@@ -58,10 +57,40 @@ describe("FogModeStack (notifications disabled, the default)", () => {
     for (const [name, pk] of [["FogMode-TrainObservations", "runKey"], ["FogMode-AlertLedger", "journeyId"], ["FogMode-StationTransfers", "stationCode"]]) {
       t.hasResourceProperties("AWS::DynamoDB::Table", {
         TableName: name,
-        BillingMode: "PAY_PER_REQUEST",
         KeySchema: [{ AttributeName: pk, KeyType: "HASH" }, { AttributeName: "sk", KeyType: "RANGE" }],
       });
     }
+  });
+
+  it("keeps DynamoDB inside the always-free 25 read and 25 write units", () => {
+    const tables = Object.values(t.findResources("AWS::DynamoDB::Table")) as {
+      Properties: {
+        BillingMode?: string;
+        ProvisionedThroughput: { ReadCapacityUnits: number; WriteCapacityUnits: number };
+        GlobalSecondaryIndexes?: { ProvisionedThroughput: { ReadCapacityUnits: number; WriteCapacityUnits: number } }[];
+      };
+    }[];
+    let read = 0;
+    let write = 0;
+    for (const tb of tables) {
+      expect(tb.Properties.BillingMode ?? "PROVISIONED").toBe("PROVISIONED");
+      read += tb.Properties.ProvisionedThroughput.ReadCapacityUnits;
+      write += tb.Properties.ProvisionedThroughput.WriteCapacityUnits;
+      for (const g of tb.Properties.GlobalSecondaryIndexes ?? []) {
+        read += g.ProvisionedThroughput.ReadCapacityUnits;
+        write += g.ProvisionedThroughput.WriteCapacityUnits;
+      }
+    }
+    expect(read).toBe(Object.values(CAPACITY).reduce((a, b) => a + b, 0));
+    expect(read).toBeLessThanOrEqual(25);
+    expect(write).toBeLessThanOrEqual(25);
+    t.resourceCountIs("AWS::ApplicationAutoScaling::ScalableTarget", 0);
+  });
+
+  it("stays within the 10 free CloudWatch alarms and creates no paid secrets", () => {
+    expect(Object.keys(t.findResources("AWS::CloudWatch::Alarm")).length).toBeLessThanOrEqual(10);
+    t.resourceCountIs("AWS::SecretsManager::Secret", 0);
+    t.resourceCountIs("AWS::SSM::Parameter", 0);
   });
 
   it("runs six arm64 Node 22 functions", () => {
@@ -73,10 +102,9 @@ describe("FogModeStack (notifications disabled, the default)", () => {
     }
   });
 
-  it("does not create an SNS topic, a subscription or any secret value", () => {
+  it("does not create an SNS topic or a subscription", () => {
     t.resourceCountIs("AWS::SNS::Topic", 0);
     t.resourceCountIs("AWS::SNS::Subscription", 0);
-    t.resourceCountIs("AWS::SecretsManager::Secret", 0);
     t.hasResourceProperties("AWS::Lambda::Function", {
       FunctionName: "fog-mode-send-notification",
       Environment: { Variables: Match.objectLike({ NOTIFICATIONS_MODE: "disabled", ALERTS_TOPIC_ARN: Match.absent() }) },
@@ -127,22 +155,24 @@ describe("FogModeStack (notifications disabled, the default)", () => {
     });
     t.hasResourceProperties("AWS::ApiGatewayV2::Api", { CorsConfiguration: Match.objectLike({ AllowOrigins: ["http://localhost:3000"] }) });
     expect(() => synth({ allowedOrigins: "*" })).toThrow(/real origins/);
+    expect(() => synth({ railApiKeyParameterName: "fog-mode/x" })).toThrow(/start with/);
   });
 
   it("gives each function only the access its code uses", () => {
     const fetch = JSON.stringify(policiesFor(t, "fog-mode-fetch-train-status"));
-    expect(fetch).toContain("secret:fog-mode/railradar/api-key-??????");
+    expect(fetch).toContain("parameter/fog-mode/railradar/api-key");
+    expect(fetch).not.toContain("secretsmanager");
     expect(fetch).not.toContain("gemini");
     expect(fetch).not.toMatch(/Journeys|AlertLedger/);
 
     const ai = JSON.stringify(policiesFor(t, "fog-mode-ai-chat"));
-    expect(ai).toContain("secret:fog-mode/gemini/api-key-??????");
+    expect(ai).toContain("parameter/fog-mode/gemini/api-key");
     expect(ai).not.toContain("railradar");
     expect(ai).not.toContain("dynamodb:PutItem");
     expect(ai).not.toContain("events:PutEvents");
 
     const dispatch = JSON.stringify(policiesFor(t, "fog-mode-dispatch"));
-    expect(dispatch).not.toMatch(/secretsmanager|AlertLedger|TrainObservations/);
+    expect(dispatch).not.toMatch(/ssm:|AlertLedger|TrainObservations/);
 
     for (const f of ["fog-mode-api", "fog-mode-dispatch", "fog-mode-fetch-train-status", "fog-mode-evaluate-connection", "fog-mode-send-notification", "fog-mode-ai-chat"]) {
       const all = JSON.stringify(policiesFor(t, f));

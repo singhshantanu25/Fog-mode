@@ -1,41 +1,50 @@
-import { GetSecretValueCommand, SecretsManagerClient } from "@aws-sdk/client-secrets-manager";
+import { GetParameterCommand, SSMClient } from "@aws-sdk/client-ssm";
 
 /**
- * Reads API keys from AWS Secrets Manager. The secrets are created by the
- * account owner in the console as JSON with one key, "apiKey", e.g.
- *   fog-mode/railradar/api-key  ->  {"apiKey":"rg_..."}
+ * Reads API keys from AWS Systems Manager Parameter Store. The account owner
+ * creates each key in the console as a **SecureString** parameter (standard
+ * tier, default aws/ssm key), which costs nothing, e.g.
+ *   /fog-mode/railradar/api-key  ->  rg_...
+ * The value may be the bare key or JSON like {"apiKey":"..."}.
  * Values are cached per Lambda container for five minutes and are never logged.
  */
 export interface SecretReader {
-  apiKey(secretName: string): Promise<string>;
+  apiKey(parameterName: string): Promise<string>;
 }
 
 const TTL_MS = 5 * 60_000;
 
-export class SecretsManagerReader implements SecretReader {
+export class ParameterStoreReader implements SecretReader {
   private cache = new Map<string, { value: string; at: number }>();
-  constructor(private readonly client = new SecretsManagerClient({})) {}
+  constructor(private readonly client = new SSMClient({})) {}
 
-  async apiKey(secretName: string): Promise<string> {
-    const hit = this.cache.get(secretName);
+  async apiKey(parameterName: string): Promise<string> {
+    const hit = this.cache.get(parameterName);
     if (hit && Date.now() - hit.at < TTL_MS) return hit.value;
-    const res = await this.client.send(new GetSecretValueCommand({ SecretId: secretName }));
-    const value = parseApiKeySecret(secretName, res.SecretString);
-    this.cache.set(secretName, { value, at: Date.now() });
+    const res = await this.client.send(new GetParameterCommand({ Name: parameterName, WithDecryption: true }));
+    if (res.Parameter?.Type !== "SecureString") {
+      throw new Error(`Parameter ${parameterName} must be a SecureString so the key is stored encrypted`);
+    }
+    const value = parseApiKeySecret(parameterName, res.Parameter.Value);
+    this.cache.set(parameterName, { value, at: Date.now() });
     return value;
   }
 }
 
-export function parseApiKeySecret(secretName: string, secretString: string | undefined): string {
-  if (!secretString) throw new Error(`Secret ${secretName} has no string value`);
-  let key: unknown;
-  try {
-    key = (JSON.parse(secretString) as { apiKey?: unknown }).apiKey;
-  } catch {
-    throw new Error(`Secret ${secretName} must be JSON like {"apiKey":"..."}`);
+/** Accepts the bare key, or JSON with an "apiKey" field. */
+export function parseApiKeySecret(name: string, raw: string | undefined): string {
+  const text = raw?.trim();
+  if (!text) throw new Error(`${name} has no value`);
+  let key: unknown = text;
+  if (text.startsWith("{")) {
+    try {
+      key = (JSON.parse(text) as { apiKey?: unknown }).apiKey;
+    } catch {
+      throw new Error(`${name} looks like JSON but doesn't parse`);
+    }
   }
-  if (typeof key !== "string" || key.trim().length < 8) {
-    throw new Error(`Secret ${secretName} has no usable "apiKey" value`);
+  if (typeof key !== "string" || key.trim().length < 8 || /\s/.test(key.trim())) {
+    throw new Error(`${name} has no usable API key`);
   }
   return key.trim();
 }

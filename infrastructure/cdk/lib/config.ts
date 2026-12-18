@@ -2,6 +2,11 @@ import type { FogModeConfig } from "./fog-mode-stack";
 
 type Ctx = (key: string) => unknown;
 
+function parameterName(name: string): string {
+  if (!/^\/[A-Za-z0-9_.\-\/]+$/.test(name)) throw new Error(`Parameter names must start with "/", got "${name}"`);
+  return name;
+}
+
 /** Reads stack settings from CDK context (cdk.json or `-c key=value`), and refuses unsafe values. */
 export function readConfig(ctx: Ctx): FogModeConfig {
   const str = (key: string, fallback?: string): string => {
@@ -39,8 +44,8 @@ export function readConfig(ctx: Ctx): FogModeConfig {
     notificationsMode,
     railProvider,
     railApiBaseUrl,
-    railApiKeySecretName: str("railApiKeySecretName"),
-    geminiApiKeySecretName: str("geminiApiKeySecretName"),
+    railApiKeyParameterName: parameterName(str("railApiKeyParameterName")),
+    geminiApiKeyParameterName: parameterName(str("geminiApiKeyParameterName")),
     geminiModel: geminiModel ? String(geminiModel) : undefined,
     alertsTopicName: str("alertsTopicName"),
     allowedOrigins: origins,

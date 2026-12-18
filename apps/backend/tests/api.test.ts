@@ -93,10 +93,13 @@ describe("safety helpers", () => {
     expect(lines[0]).not.toMatch(/a@b\.c|9876543210|rg_secret/);
     expect(redact({ Authorization: "Bearer x" })).toEqual({ Authorization: "[redacted]" });
   });
-  it("reads the apiKey field from a JSON secret", () => {
-    expect(parseApiKeySecret("s", '{"apiKey":"rg_abcdefgh"}')).toBe("rg_abcdefgh");
-    expect(() => parseApiKeySecret("s", "rg_plain_string")).toThrow(/JSON/);
-    expect(() => parseApiKeySecret("s", '{"key":"x"}')).toThrow(/apiKey/);
+  it("reads a bare key or the apiKey field of JSON", () => {
+    expect(parseApiKeySecret("p", '{"apiKey":"rg_abcdefgh"}')).toBe("rg_abcdefgh");
+    expect(parseApiKeySecret("p", "  rg_plain_string \n")).toBe("rg_plain_string");
+    expect(() => parseApiKeySecret("p", "{nope")).toThrow(/parse/);
+    expect(() => parseApiKeySecret("p", '{"key":"x"}')).toThrow(/usable/);
+    expect(() => parseApiKeySecret("p", "short")).toThrow(/usable/);
+    expect(() => parseApiKeySecret("p", "")).toThrow(/no value/);
   });
   it("keeps email subjects ASCII and short", () => {
     const s = emailSubject({ title: "Connection unlikely — act now".repeat(5) } as never, { firstTrain: { number: "12417" }, secondTrain: { number: "15159" } } as never);
