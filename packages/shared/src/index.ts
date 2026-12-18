@@ -7,3 +7,4 @@ export * from "./risk";
 export * from "./alerts";
 export * from "./demo-stations";
 export * from "./demo-routes";
+export * from "./journey-input";

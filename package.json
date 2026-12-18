@@ -5,13 +5,16 @@
   "description": "Uncertainty-aware train connection monitoring on AWS",
   "workspaces": [
     "apps/web",
-    "packages/*"
+    "apps/backend",
+    "packages/*",
+    "infrastructure/cdk"
   ],
   "scripts": {
     "dev": "npm run dev -w @fog-mode/web",
     "build": "npm run build -w @fog-mode/web",
     "typecheck": "npm run typecheck --workspaces --if-present",
-    "test": "npm run test --workspaces --if-present"
+    "test": "npm run test --workspaces --if-present",
+    "synth": "npm run synth -w @fog-mode/infrastructure"
   },
   "engines": {
     "node": ">=20.9"

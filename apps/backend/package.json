@@ -1,0 +1,30 @@
+{
+  "name": "@fog-mode/backend",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Fog Mode Lambda handlers, domain services, repositories and providers.",
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run",
+    "test:integration": "tsx scripts/integration-check.ts"
+  },
+  "dependencies": {
+    "@aws-sdk/client-dynamodb": "^3.1193.0",
+    "@aws-sdk/client-eventbridge": "^3.1193.0",
+    "@aws-sdk/client-secrets-manager": "^3.1193.0",
+    "@aws-sdk/client-sns": "^3.1193.0",
+    "@aws-sdk/lib-dynamodb": "^3.1193.0",
+    "@fog-mode/event-contracts": "*",
+    "@fog-mode/shared": "*",
+    "@google/genai": "^3.11.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/aws-lambda": "^8.10.165",
+    "@types/node": "^22.20.8",
+    "tsx": "^4.23.16",
+    "typescript": "^5.9.3",
+    "vitest": "^5.1.2"
+  }
+}

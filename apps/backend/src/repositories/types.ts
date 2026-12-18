@@ -1,0 +1,61 @@
+import type { AlertMemory, Journey, RiskAssessment, StationLayout, TrainObservation } from "@fog-mode/shared";
+import type { DeliveryStatus, StoredAlert } from "../domain/evaluate";
+
+export interface JourneyRecord {
+  journey: Journey;
+  ownerId: string;
+  alertMemory?: AlertMemory;
+  lastAssessment?: RiskAssessment;
+  /** When the dispatcher should next fetch train data for this journey. */
+  nextCheckAt?: string;
+  /** Optimistic-locking counter; every save must name the version it read. */
+  itemVersion: number;
+}
+
+export class ConflictError extends Error {
+  constructor(message = "The item changed since it was read") {
+    super(message);
+    this.name = "ConflictError";
+  }
+}
+
+export interface JourneyRepository {
+  create(record: JourneyRecord): Promise<void>;
+  get(journeyId: string): Promise<JourneyRecord | undefined>;
+  listByOwner(ownerId: string): Promise<JourneyRecord[]>;
+  /** Writes the record with itemVersion + 1, only if the stored version is `record.itemVersion`. */
+  save(record: JourneyRecord): Promise<JourneyRecord>;
+  delete(journeyId: string): Promise<void>;
+  /** Journeys in one monitoring shard whose nextCheckAt is due. Uses the dueForCheck index, never a scan. */
+  listDue(shard: number, now: string, limit: number): Promise<JourneyRecord[]>;
+}
+
+export interface ObservationRepository {
+  /** Stores the observation unless one with the same id exists. Returns true if stored. */
+  put(observation: TrainObservation, serviceDate: string): Promise<boolean>;
+  /** Observations relevant to one journey, stamped with its journeyId. */
+  forJourney(journey: Journey): Promise<TrainObservation[]>;
+  /** Earlier observations of one train at one station, for ordering checks. */
+  forTrainAtStation(trainNumber: string, serviceDate: string, stationCode: string): Promise<TrainObservation[]>;
+}
+
+export interface AlertRepository {
+  /** Inserts unless an alert with this deduplicationKey exists. Returns the stored alert either way. */
+  putIfAbsent(alert: StoredAlert): Promise<{ inserted: boolean; alert: StoredAlert }>;
+  get(journeyId: string, deduplicationKey: string): Promise<StoredAlert | undefined>;
+  listByJourney(journeyId: string): Promise<StoredAlert[]>;
+  markRead(journeyId: string, deduplicationKeys: string[], readAt: string): Promise<void>;
+  /** Atomically move delivery from `from` to `to`. Returns false if the alert wasn't in `from`. */
+  transitionDelivery(
+    journeyId: string,
+    deduplicationKey: string,
+    from: DeliveryStatus,
+    to: DeliveryStatus,
+    fields?: Partial<Pick<StoredAlert, "providerMessageId" | "deliveredAt" | "deliveryError">>,
+  ): Promise<boolean>;
+  deleteForJourney(journeyId: string): Promise<void>;
+}
+
+export interface LayoutRepository {
+  get(stationCode: string): Promise<StationLayout | undefined>;
+}

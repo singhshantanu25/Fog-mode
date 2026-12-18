@@ -1,0 +1,88 @@
+import { monitorShards, notificationsMode, optionalEnv, railProviderName, requireEnv } from "../config/env";
+import { GeminiModel } from "../ai/gemini";
+import type { LanguageModel } from "../ai/assistant";
+import { systemClock, type Clock } from "../lib/clock";
+import { EventBridgePublisher, type EventPublisher } from "../lib/events";
+import { createLogger, type Logger } from "../lib/logger";
+import { SecretsManagerReader } from "../lib/secrets";
+import { SnsNotifier, type Notifier } from "../notifications/notifier";
+import { MockTrainProvider } from "../providers/mock";
+import { RailRadarProvider } from "../providers/railradar";
+import type { TrainDataProvider } from "../providers/types";
+import {
+  DynamoAlertRepository,
+  DynamoJourneyRepository,
+  DynamoLayoutRepository,
+  DynamoObservationRepository,
+  docClient,
+} from "../repositories/dynamo";
+import type { AlertRepository, JourneyRepository, LayoutRepository, ObservationRepository } from "../repositories/types";
+
+/**
+ * Everything a handler needs, injected so unit tests can pass in-memory
+ * doubles. Each getter builds its client on first use, so a handler only
+ * needs the environment variables for the services it actually touches.
+ */
+export interface Deps {
+  clock: Clock;
+  log: Logger;
+  ownerId: string;
+  shards: number;
+  journeys: JourneyRepository;
+  observations: ObservationRepository;
+  alerts: AlertRepository;
+  layouts: LayoutRepository;
+  events: EventPublisher;
+  provider: TrainDataProvider;
+  notifier: Notifier | null;
+  model: LanguageModel;
+}
+
+/**
+ * There is no sign-in yet, so every journey belongs to one owner. The table
+ * already has a byOwner index, so adding Cognito later only changes where
+ * this value comes from.
+ */
+export const DEFAULT_OWNER_ID = "public";
+
+let cached: Deps | undefined;
+
+export function awsDeps(service: string): Deps {
+  if (cached) return cached;
+  const doc = docClient();
+  const secrets = new SecretsManagerReader();
+  const lazy = <T>(make: () => T) => {
+    let v: T | undefined;
+    return () => (v ??= make());
+  };
+  const journeys = lazy(() => new DynamoJourneyRepository(doc, requireEnv("JOURNEYS_TABLE"), monitorShards()));
+  const observations = lazy(() => new DynamoObservationRepository(doc, requireEnv("OBSERVATIONS_TABLE")));
+  const alerts = lazy(() => new DynamoAlertRepository(doc, requireEnv("ALERTS_TABLE")));
+  const layouts = lazy(() => new DynamoLayoutRepository(doc, requireEnv("TRANSFERS_TABLE")));
+  const events = lazy(() => new EventBridgePublisher(requireEnv("EVENT_BUS_NAME")));
+  const provider = lazy((): TrainDataProvider => {
+    if (railProviderName() === "mock") return new MockTrainProvider();
+    const secretName = requireEnv("RAIL_API_KEY_SECRET_NAME");
+    return new RailRadarProvider({ baseUrl: requireEnv("RAIL_API_BASE_URL"), apiKey: () => secrets.apiKey(secretName) });
+  });
+  const notifier = lazy(() => (notificationsMode() === "sns" ? new SnsNotifier(requireEnv("ALERTS_TOPIC_ARN")) : null));
+  const model = lazy(() => {
+    const secretName = requireEnv("GEMINI_API_KEY_SECRET_NAME");
+    return new GeminiModel(requireEnv("GEMINI_MODEL"), () => secrets.apiKey(secretName));
+  });
+  cached = {
+    clock: systemClock,
+    log: createLogger({ service }),
+    ownerId: optionalEnv("OWNER_ID", DEFAULT_OWNER_ID),
+    get shards() { return monitorShards(); },
+    get journeys() { return journeys(); },
+    get observations() { return observations(); },
+    get alerts() { return alerts(); },
+    get layouts() { return layouts(); },
+    get events() { return events(); },
+    get provider() { return provider(); },
+    get notifier() { return notifier(); },
+    get model() { return model(); },
+  };
+  return cached;
+}
