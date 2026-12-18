@@ -158,6 +158,12 @@ Run `aws login --profile fog-mode` again when the session ends. With
    GEMINI_MODEL=gemini-3.8-flash,gemini-3.6-flash npm run test:integration -w @fog-mode/backend -- --gemini
    npm run test:integration -w @fog-mode/backend -- --api <ApiUrl>
    ```
+
+   If the Gemini check fails, this prints the time, Google's status and the thinking tokens for each model (2 or 3 requests, key never printed):
+
+   ```bash
+   GEMINI_MODEL=gemini-3.8-flash,gemini-3.6-flash npm run diagnose:gemini -w @fog-mode/backend
+   ```
 8. **Turn on email, only after approval**, to the controlled inbox subscribed
    to the topic:
    ```bash
@@ -177,7 +183,7 @@ Run `aws login --profile fog-mode` again when the session ends. With
 | `railApiBaseUrl` | `https://api.railradar.in` | must be https |
 | `railApiKeyParameterName` | `/fog-mode/railradar/api-key` | SecureString parameter name |
 | `geminiApiKeyParameterName` | `/fog-mode/gemini/api-key` | SecureString parameter name |
-| `geminiModel` | `gemini-3.8-flash,gemini-3.6-flash` | Gemini model ids, tried in order when Google says a model is busy (both on the free tier); unset means the assistant answers 502 |
+| `geminiModel` | `gemini-3.8-flash,gemini-3.6-flash` | Gemini model ids, tried in order when Google says a model is busy (both on the free tier); unset means the assistant answers 502. Each call asks for thinking level `low` (env `GEMINI_THINKING_LEVEL`), because the default `medium` was too slow for our 20 s limit |
 | `alertsTopicName` | `FogModeAlerts` | imported, never created |
 | `allowedOrigins` | `http://localhost:3000` | comma list; `*` is refused |
 | `monitorShards` | `4` | buckets in the `dueForCheck` index |

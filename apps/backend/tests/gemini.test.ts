@@ -79,3 +79,14 @@ describe("GeminiModel fallback", () => {
     await expect(m.generateJson({ ...input, signal: AbortSignal.timeout(50) })).rejects.toThrow(/no answer in time/);
   });
 });
+
+describe("thinkingLevelFrom", () => {
+  it("defaults to low and accepts low, medium and high", async () => {
+    const { thinkingLevelFrom } = await import("../src/ai/gemini");
+    const { ThinkingLevel } = await import("@google/genai");
+    expect(thinkingLevelFrom(undefined)).toBe(ThinkingLevel.LOW);
+    expect(thinkingLevelFrom(" Medium ")).toBe(ThinkingLevel.MEDIUM);
+    expect(thinkingLevelFrom("high")).toBe(ThinkingLevel.HIGH);
+    expect(() => thinkingLevelFrom("minimal")).toThrow(/low, medium or high/);
+  });
+});

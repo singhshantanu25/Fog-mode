@@ -1,4 +1,4 @@
-import { GoogleGenAI } from "@google/genai";
+import { GoogleGenAI, ThinkingLevel } from "@google/genai";
 import type { LanguageModel } from "./assistant";
 
 type Generate = (args: {
@@ -31,15 +31,22 @@ export class GeminiModel implements LanguageModel {
     private readonly apiKey: () => Promise<string>,
     private readonly generate?: Generate,
     private readonly perModelTimeoutMs = 9_000,
+    private readonly thinkingLevel: ThinkingLevel = thinkingLevelFrom(process.env.GEMINI_THINKING_LEVEL),
   ) {
     this.models = models.split(",").map((m) => m.trim()).filter(Boolean);
     if (this.models.length === 0) throw new Error("No Gemini model id given");
     this.model = this.models[0]!;
   }
 
-  private async defaultGenerate(args: Parameters<Generate>[0]): Promise<string | undefined> {
+  /** Reads the key and builds the client once, before any per-model timer starts. */
+  private async ensureClient(): Promise<GoogleGenAI> {
     this.client ??= new GoogleGenAI({ apiKey: await this.apiKey() });
-    const res = await this.client.models.generateContent({
+    return this.client;
+  }
+
+  private async defaultGenerate(args: Parameters<Generate>[0]): Promise<string | undefined> {
+    const client = await this.ensureClient();
+    const res = await client.models.generateContent({
       model: args.model,
       contents: args.user,
       config: {
@@ -47,7 +54,11 @@ export class GeminiModel implements LanguageModel {
         responseMimeType: "application/json",
         responseJsonSchema: args.schema,
         temperature: 0.2,
-        maxOutputTokens: 800,
+        // Gemini 3 Flash models think at "medium" by default, which made short
+        // answers take longer than our time limit. "low" is Google's advice for
+        // latency-sensitive calls. Thinking tokens count toward this limit.
+        thinkingConfig: { thinkingLevel: this.thinkingLevel },
+        maxOutputTokens: 2048,
         abortSignal: args.signal,
       },
     });
@@ -56,6 +67,7 @@ export class GeminiModel implements LanguageModel {
 
   async generateJson(input: { system: string; user: string; schema: object; signal?: AbortSignal }): Promise<string> {
     const errors: string[] = [];
+    if (!this.generate) await this.ensureClient();
     for (const [i, model] of this.models.entries()) {
       const isLast = i === this.models.length - 1;
       const own = isLast ? undefined : AbortSignal.timeout(this.perModelTimeoutMs);
@@ -89,4 +101,18 @@ export function isBusy(err: unknown): boolean {
   if (status === 503 || status === 429 || status === 500) return true;
   const msg = String(e?.message ?? err);
   return /"code":\s*(503|429|500)\b|UNAVAILABLE|RESOURCE_EXHAUSTED|high demand|overloaded/i.test(msg);
+}
+
+/** GEMINI_THINKING_LEVEL: low (default), medium or high. */
+export function thinkingLevelFrom(value: string | undefined): ThinkingLevel {
+  switch ((value ?? "low").trim().toLowerCase()) {
+    case "low":
+      return ThinkingLevel.LOW;
+    case "medium":
+      return ThinkingLevel.MEDIUM;
+    case "high":
+      return ThinkingLevel.HIGH;
+    default:
+      throw new Error(`GEMINI_THINKING_LEVEL must be low, medium or high, not "${value}"`);
+  }
 }
