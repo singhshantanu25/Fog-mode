@@ -53,4 +53,29 @@ describe("GeminiModel fallback", () => {
     expect(isBusy(new Error("RESOURCE_EXHAUSTED"))).toBe(true);
     expect(isBusy(new Error("permission denied"))).toBe(false);
   });
+
+  it("moves on when a model that is not the last gives no answer in its time slot", async () => {
+    const calls: string[] = [];
+    const m = new GeminiModel(
+      "slow,fast",
+      key,
+      ({ model, signal }) => {
+        calls.push(model);
+        if (model === "fast") return Promise.resolve('{"answer":"fast"}');
+        return new Promise((_, reject) => signal?.addEventListener("abort", () => reject(new Error("This operation was aborted"))));
+      },
+      50,
+    );
+    await expect(m.generateJson({ ...input, signal: AbortSignal.timeout(2_000) })).resolves.toBe('{"answer":"fast"}');
+    expect(calls).toEqual(["slow", "fast"]);
+  });
+
+  it("says plainly when the overall time limit runs out", async () => {
+    const m = new GeminiModel(
+      "a",
+      key,
+      ({ signal }) => new Promise((_, reject) => signal?.addEventListener("abort", () => reject(new Error("This operation was aborted")))),
+    );
+    await expect(m.generateJson({ ...input, signal: AbortSignal.timeout(50) })).rejects.toThrow(/no answer in time/);
+  });
 });

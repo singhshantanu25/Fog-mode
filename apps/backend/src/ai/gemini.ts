@@ -15,9 +15,10 @@ type Generate = (args: {
  * sent to the browser.
  *
  * `models` is a comma-separated list, tried in order. When Google answers
- * that a model is busy or rate-limited (503, 429, 500), the next model is
- * tried; any other error is returned as is. All tries share one deadline
- * (the caller's AbortSignal).
+ * that a model is busy or rate-limited (503, 429, 500), or a model that is
+ * not the last one gives no answer within `perModelTimeoutMs`, the next model
+ * is tried; any other error is returned as is. The last model runs until the
+ * caller's own deadline (its AbortSignal).
  */
 export class GeminiModel implements LanguageModel {
   private client: GoogleGenAI | undefined;
@@ -29,6 +30,7 @@ export class GeminiModel implements LanguageModel {
     models: string,
     private readonly apiKey: () => Promise<string>,
     private readonly generate?: Generate,
+    private readonly perModelTimeoutMs = 9_000,
   ) {
     this.models = models.split(",").map((m) => m.trim()).filter(Boolean);
     if (this.models.length === 0) throw new Error("No Gemini model id given");
@@ -54,14 +56,25 @@ export class GeminiModel implements LanguageModel {
 
   async generateJson(input: { system: string; user: string; schema: object; signal?: AbortSignal }): Promise<string> {
     const errors: string[] = [];
-    for (const model of this.models) {
+    for (const [i, model] of this.models.entries()) {
+      const isLast = i === this.models.length - 1;
+      const own = isLast ? undefined : AbortSignal.timeout(this.perModelTimeoutMs);
+      const signal = own && input.signal ? AbortSignal.any([input.signal, own]) : (own ?? input.signal);
       try {
-        const text = await (this.generate ?? ((a) => this.defaultGenerate(a)))({ model, ...input });
+        const text = await (this.generate ?? ((a) => this.defaultGenerate(a)))({ ...input, model, signal });
         if (!text) throw new Error(`Gemini model ${model} returned no text`);
         this.model = model;
         return text;
       } catch (err) {
-        if (input.signal?.aborted || !isBusy(err)) throw err;
+        if (input.signal?.aborted) {
+          errors.push(`${model}: no answer before the time limit`);
+          throw new Error(`Gemini gave no answer in time. ${errors.join(" | ")}`);
+        }
+        if (own?.aborted) {
+          errors.push(`${model}: no answer within ${this.perModelTimeoutMs} ms`);
+          continue;
+        }
+        if (!isBusy(err)) throw err;
         errors.push(`${model}: ${err instanceof Error ? err.message : String(err)}`);
       }
     }
