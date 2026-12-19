@@ -84,13 +84,13 @@ export function HeroDemo() {
   const verdict = connectionVerdict(assessment);
 
   return (
-    <div className="overflow-hidden rounded-2xl border border-white/10 bg-navy-850/80 text-rail-foreground shadow-float backdrop-blur-xl">
+    <div className="overflow-hidden rounded-2xl border border-border bg-white text-foreground shadow-float">
       <div className="flex items-center justify-between border-b border-rail-border px-5 py-3 text-sm">
         <span className="font-semibold">
           <span className="font-mono tabular">{JOURNEY.firstTrain.number}</span> into {JOURNEY.transferStation.name}, then{" "}
           <span className="font-mono tabular">{JOURNEY.secondTrain.number}</span>
         </span>
-        <span className="rounded-full bg-[#2b2550] px-2.5 py-0.5 text-xs font-semibold text-[#cfc4ff]">DEMO: invented trains</span>
+        <span className="rounded-full bg-demo-tint px-2.5 py-0.5 text-xs font-semibold text-demo">DEMO: invented trains</span>
       </div>
 
       <div className="px-5 pb-2 pt-5" aria-live="polite">

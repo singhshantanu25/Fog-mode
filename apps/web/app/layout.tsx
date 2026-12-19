@@ -1,7 +1,10 @@
 import type { Metadata, Viewport } from "next";
-import "@fontsource-variable/atkinson-hyperlegible-next";
-import "@fontsource/atkinson-hyperlegible-mono/400.css";
-import "@fontsource/atkinson-hyperlegible-mono/700.css";
+import "@fontsource-variable/inter";
+import "@fontsource/ibm-plex-mono/400.css";
+import "@fontsource/ibm-plex-mono/500.css";
+import "@fontsource/ibm-plex-mono/600.css";
+import "@fontsource/ibm-plex-serif/600.css";
+import "@fontsource/ibm-plex-serif/700.css";
 import "./globals.css";
 import { Providers } from "@/components/layout/providers";
 
@@ -13,7 +16,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#0b1424",
+  themeColor: "#f5f3ee",
   width: "device-width",
   initialScale: 1,
 };

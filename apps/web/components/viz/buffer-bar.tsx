@@ -40,7 +40,7 @@ export function BufferBar({ assessment: a, departure, className }: { assessment:
       <div className="relative mt-2 h-9 overflow-hidden rounded-lg bg-navy-950/70 ring-1 ring-border">
         <div className="absolute inset-0 flex">
           <motion.div
-            className="flex h-full items-center justify-center gap-1 overflow-hidden bg-[#2c5fae] text-xs font-semibold text-white"
+            className="flex h-full items-center justify-center gap-1 overflow-hidden bg-charcoal-700 text-xs font-semibold text-white"
             animate={{ width: w(walk) }}
             initial={false}
             transition={spring}

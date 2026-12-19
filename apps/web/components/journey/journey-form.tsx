@@ -438,7 +438,7 @@ export function JourneyForm({
                                       </span>
                                       <span className="mt-0.5 block text-xs text-muted-foreground">{formatDuration(o.clockGapMinutes)} apart by the clock</span>
                                       {on ? (
-                                        <motion.span layoutId="station-check" className="absolute -right-1.5 -top-1.5 grid size-5 place-items-center rounded-full bg-volt text-navy-950">
+                                        <motion.span layoutId="station-check" className="absolute -right-1.5 -top-1.5 grid size-5 place-items-center rounded-full bg-volt text-white">
                                           <Check className="size-3" strokeWidth={3} />
                                         </motion.span>
                                       ) : null}

@@ -1,0 +1,261 @@
+"use client";
+
+import Link from "next/link";
+import { motion, useReducedMotion } from "motion/react";
+import { ArrowRight, Info, RotateCw, TrainFront } from "lucide-react";
+import type { Journey, RiskAssessment, TrainObservation } from "@fog-mode/shared";
+import { ConnectionSummary } from "@/components/journey/connection-summary";
+import { AlertItem } from "@/components/journey/journey-parts";
+import { JourneyRoute, RouteLine, trainStatusText, useTrainLocation, type LineStop } from "@/components/rail/journey-route";
+import { RISK_COLOR } from "@/components/signal/signal";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/misc";
+import { useAlerts, useJourney } from "@/hooks/use-fog-mode";
+import { formatTime } from "@/lib/format";
+import { EASE_OUT } from "@/lib/motion";
+import { explainConnection } from "@/lib/passenger";
+import { cn } from "@/lib/utils";
+import { clockDuration, firstTrainStatus, secondTrainStatus, type StatusTone } from "@/lib/home-status";
+
+type Tone = StatusTone;
+const TONE: Record<Tone, string> = {
+  clear: "bg-clear-tint text-clear ring-clear/20",
+  watch: "bg-watch-tint text-watch ring-watch/25",
+  risk: "bg-risk-tint text-risk ring-risk/20",
+  neutral: "bg-muted text-muted-foreground ring-border",
+};
+
+export { firstTrainStatus, secondTrainStatus };
+
+function Pill({ s }: { s: { label: string; tone: Tone } }) {
+  return <span className={cn("inline-flex h-6 shrink-0 items-center rounded-md px-2 text-xs font-semibold ring-1", TONE[s.tone])}>{s.label}</span>;
+}
+
+function TrainHead({ number, name, status, align = "left" }: { number: string; name: string; status: { label: string; tone: Tone }; align?: "left" | "right" }) {
+  return (
+    <div className={cn("flex min-w-0 items-start gap-3", align === "right" && "sm:justify-end")}>
+      {align === "left" ? <TrainFront className="mt-1 size-7 shrink-0 text-charcoal-700" strokeWidth={1.6} /> : null}
+      <div className="min-w-0">
+        <p className="font-mono text-xl font-semibold leading-tight tabular">{number}</p>
+        <p className="truncate text-sm text-muted-foreground">{name}</p>
+      </div>
+      <Pill s={status} />
+    </div>
+  );
+}
+
+/**
+ * The selected journey at a glance: both trains, the change station, the
+ * predicted and timetabled times, and the route with the first train moving.
+ * Every value comes from the journey and the risk engine's assessment.
+ */
+export function JourneyOverview({
+  journey: j,
+  assessment: a,
+  now,
+  location,
+  className,
+}: {
+  journey: Journey;
+  assessment: RiskAssessment;
+  now: number;
+  location?: TrainObservation;
+  className?: string;
+}) {
+  const reduce = useReducedMotion();
+  const detail = useJourney(j.id);
+  const { route, loc } = useTrainLocation(j, a, now, location);
+  const progress = loc ? loc.progress : j.status === "COMPLETED" ? 1 : 0;
+  const code = j.transferStation.code;
+  const departure = a.departure?.planned ?? j.secondTrain.scheduledDeparture;
+  const stops: LineStop[] = route.stops
+    .filter((s) => s.role !== "intermediate")
+    .map((s) => ({ key: s.code + s.leg, name: s.name, kind: s.role === "intermediate" ? "stop" : s.role, position: s.position, passed: s.leg === 1 && s.position <= progress && progress > 0 }));
+
+  return (
+    <motion.section
+      aria-labelledby="overview-title"
+      initial={reduce ? false : { opacity: 0, y: 12 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.45, ease: EASE_OUT, delay: 0.08 }}
+      className={cn("stage p-5 sm:p-6", className)}
+    >
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 id="overview-title" className="text-[1.3rem] font-bold tracking-[-0.01em]">
+          Journey Overview
+        </h2>
+        <div className="flex items-center gap-2 text-xs text-muted-foreground">
+          <span>
+            Last updated: <span className="font-mono tabular text-foreground">{formatTime(a.computedAt)}</span> IST
+          </span>
+          <button
+            type="button"
+            onClick={() => void detail.refetch()}
+            aria-label="Refresh this journey"
+            className="grid size-8 cursor-pointer place-items-center rounded-lg text-muted-foreground transition hover:bg-surface-hover hover:text-foreground active:scale-95"
+          >
+            <RotateCw className={cn("size-4", detail.isFetching && "animate-spin")} />
+          </button>
+        </div>
+      </div>
+
+      <div className="mt-4 grid gap-4 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] sm:items-start">
+        <TrainHead number={j.firstTrain.number} name={j.firstTrain.name} status={firstTrainStatus(j, a)} />
+        <div className="hidden pt-3 text-center sm:block">
+          <p className="font-mono text-lg font-semibold leading-tight">{code}</p>
+          <p className="max-w-[12rem] truncate text-sm text-muted-foreground">{j.transferStation.name}</p>
+        </div>
+        <TrainHead number={j.secondTrain.number} name={j.secondTrain.name} status={secondTrainStatus(j, a)} align="right" />
+      </div>
+
+      <div className="mt-3 grid items-center gap-4 sm:grid-cols-[9.5rem_minmax(0,1fr)_9.5rem]">
+        <div>
+          <p className="text-sm text-muted-foreground">Arrives {code}</p>
+          <p className="font-mono text-[1.7rem] font-medium leading-tight tabular">{formatTime(a.arrival.expected)}</p>
+          <p className="font-mono text-xs text-muted-foreground tabular">(Sch. {formatTime(j.firstTrain.scheduledArrival)})</p>
+        </div>
+        <div className="min-w-0">
+          <RouteLine
+            stops={stops}
+            progress={progress}
+            split={route.transferAt}
+            size="sm"
+            statusColor={j.status === "MONITORING" ? RISK_COLOR[a.state] : undefined}
+            train={{
+              number: j.firstTrain.number,
+              name: j.firstTrain.name,
+              status: trainStatusText(loc, j, a),
+              moving: loc?.phase === "running" || loc?.phase === "approaching",
+              visible: Boolean(loc) && loc?.phase !== "not-started",
+            }}
+            className="h-8"
+          />
+          <div className="mx-auto mt-2 w-fit rounded-lg border border-border bg-paper-50 px-4 py-1.5 text-center">
+            <p className="text-xs text-muted-foreground">Transfer Time</p>
+            <p className="font-mono text-base font-semibold tabular">{clockDuration(a.transfer.minutes)} h</p>
+          </div>
+          <p className="mt-2 text-center text-xs text-muted-foreground">
+            {loc ? (loc.source === "reported" ? "Train position from the latest running update." : "Train position estimated from the timetable, not GPS.") : trainStatusText(loc, j, a)}
+          </p>
+        </div>
+        <div className="sm:text-right">
+          <p className="text-sm text-muted-foreground">Departs {code}</p>
+          <p className="font-mono text-[1.7rem] font-medium leading-tight tabular">{formatTime(departure)}</p>
+          <p className="font-mono text-xs text-muted-foreground tabular">(Sch. {formatTime(j.secondTrain.scheduledDeparture)})</p>
+        </div>
+      </div>
+
+      <OverviewTabs journey={j} assessment={a} now={now} location={location} />
+    </motion.section>
+  );
+}
+
+function OverviewTabs({ journey: j, assessment: a, now, location }: { journey: Journey; assessment: RiskAssessment; now: number; location?: TrainObservation }) {
+  const alerts = useAlerts({ journeyId: j.id });
+  const list = alerts.data ?? [];
+  const active = j.status === "MONITORING";
+  const reasons = explainConnection(j, a);
+  return (
+    <Tabs defaultValue="details" className="mt-5">
+      <TabsList className="w-full justify-start gap-0 overflow-x-auto rounded-none border-0 border-b border-border bg-transparent p-0 scrollbar-thin">
+        {[
+          ["details", "Journey Details"],
+          ["tracking", "Live Tracking"],
+          ["risk", "Risk Analysis"],
+          ["alerts", `Alerts History${list.length ? ` (${list.length})` : ""}`],
+        ].map(([v, label]) => (
+          <TabsTrigger
+            key={v}
+            value={v!}
+            className="relative h-10 rounded-none px-4 text-[0.9rem] data-[state=active]:bg-transparent data-[state=active]:font-semibold data-[state=active]:shadow-[inset_0_-2px_0_var(--signal-500)]"
+          >
+            {label}
+          </TabsTrigger>
+        ))}
+      </TabsList>
+
+      <TabsContent value="details" className="pt-2">
+        <div className="overflow-x-auto scrollbar-thin">
+          <table className="w-full min-w-[34rem] text-sm">
+            <thead>
+              <tr className="text-left text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">
+                <th className="py-2 pr-3 font-semibold">Train</th>
+                <th className="py-2 pr-3 font-semibold">Route (selected segment)</th>
+                <th className="py-2 pr-3 font-semibold">Arrival / Departure</th>
+                <th className="py-2 font-semibold">Status</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border border-t border-border">
+              <tr>
+                <td className="py-2.5 pr-3">
+                  <span className="inline-flex items-center gap-2 font-mono font-medium tabular">
+                    <TrainFront className="size-4 text-muted-foreground" /> {j.firstTrain.number}
+                  </span>
+                </td>
+                <td className="py-2.5 pr-3 font-mono text-[0.82rem]">
+                  {j.firstTrain.boardingStation.code} <ArrowRight className="inline size-3" /> … <ArrowRight className="inline size-3" /> {j.transferStation.code}
+                </td>
+                <td className="py-2.5 pr-3 font-mono tabular">Arr. {formatTime(a.arrival.expected)}</td>
+                <td className="py-2.5">
+                  <Pill s={firstTrainStatus(j, a)} />
+                </td>
+              </tr>
+              <tr>
+                <td className="py-2.5 pr-3">
+                  <span className="inline-flex items-center gap-2 font-mono font-medium tabular">
+                    <TrainFront className="size-4 text-muted-foreground" /> {j.secondTrain.number}
+                  </span>
+                </td>
+                <td className="py-2.5 pr-3 font-mono text-[0.82rem]">
+                  {j.transferStation.code} <ArrowRight className="inline size-3" /> … <ArrowRight className="inline size-3" /> {j.secondTrain.destination.code}
+                </td>
+                <td className="py-2.5 pr-3 font-mono tabular">Dep. {formatTime(a.departure?.planned ?? j.secondTrain.scheduledDeparture)}</td>
+                <td className="py-2.5">
+                  <Pill s={secondTrainStatus(j, a)} />
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p className="mt-2 flex items-start gap-1.5 text-xs text-muted-foreground">
+          <Info className="mt-0.5 size-3.5 shrink-0" />
+          {j.isDemo ? "Demo journey: trains and updates are invented." : "Times from RailRadar, an independent service, not Indian Railways. Check NTES or the station before you act."}
+        </p>
+      </TabsContent>
+
+      <TabsContent value="tracking" className="pt-4">
+        <div className="rounded-xl border border-border bg-paper-50 px-3 pb-3 pt-4 sm:px-5">
+          <JourneyRoute journey={j} assessment={a} now={now} location={location} />
+        </div>
+      </TabsContent>
+
+      <TabsContent value="risk" className="pt-4">
+        {active ? (
+          <ConnectionSummary journey={j} assessment={a} now={now} context="overview" />
+        ) : (
+          <ul className="flex flex-col gap-2 text-sm">
+            {reasons.map((r) => (
+              <li key={r.key} className="rounded-lg border border-border bg-paper-50 px-3 py-2 text-muted-foreground">
+                {r.text}
+              </li>
+            ))}
+          </ul>
+        )}
+      </TabsContent>
+
+      <TabsContent value="alerts" className="pt-4">
+        {list.length ? (
+          <ul className="flex flex-col gap-4">
+            {list.slice(0, 8).map((al) => (
+              <AlertItem key={al.alertId} alert={al} now={now} />
+            ))}
+          </ul>
+        ) : (
+          <p className="text-sm text-muted-foreground">No alerts for this journey yet. They appear here as soon as the risk engine raises one.</p>
+        )}
+        <Link href={`/journeys/detail/?id=${j.id}`} className="mt-4 inline-flex items-center gap-1 text-sm font-semibold text-link hover:underline">
+          Open the full journey <ArrowRight className="size-3.5" />
+        </Link>
+      </TabsContent>
+    </Tabs>
+  );
+}

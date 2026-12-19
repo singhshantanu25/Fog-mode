@@ -8,26 +8,29 @@ import { AnimatePresence, motion } from "motion/react";
 import {
   Bell,
   BotMessageSquare,
-  ChevronsLeft,
+  CalendarDays,
   Command,
   FlaskConical,
   Keyboard,
-  LayoutDashboard,
   Menu,
+  MessageSquareText,
   MessageCircleQuestion,
-  Plus,
+  Radio,
   RotateCcw,
   Search,
+  Settings,
+  TrainFront,
   UserRound,
   LogOut,
 } from "lucide-react";
+import { RailwayLandscape } from "@/components/home/hero";
 import { toast } from "sonner";
 import { RISK_ORDER, type AlertRecord } from "@fog-mode/shared";
 import { AssistantPanel } from "@/components/assistant/assistant-panel";
 import { AlertDrawer } from "@/components/alerts/alert-drawer";
 import { CommandPalette } from "@/components/layout/command-palette";
 import { ShortcutsDialog, useKeyboardShortcuts } from "@/components/layout/shortcuts";
-import { RISK_META, SignalDots, SignalHead } from "@/components/signal/signal";
+import { RISK_META, SignalDots } from "@/components/signal/signal";
 import { Sheet } from "@/components/ui/sheet";
 import { ConfirmDialog, Skeleton, Tooltip } from "@/components/ui/misc";
 import { apiModeFromEnv } from "@/services/api";
@@ -37,18 +40,41 @@ import { useUI } from "@/lib/ui-store";
 import { cn } from "@/lib/utils";
 
 export const NAV = [
-  { href: "/dashboard/", label: "Overview", icon: LayoutDashboard, match: (p: string) => p.startsWith("/dashboard") || p.startsWith("/journeys/detail") },
-  { href: "/journeys/new/", label: "Plan a journey", short: "Plan", icon: Plus, match: (p: string) => p.startsWith("/journeys/new") },
-  { href: "/alerts/", label: "Alert centre", short: "Alerts", icon: Bell, match: (p: string) => p.startsWith("/alerts") },
-  { href: "/assistant/", label: "Assistant", short: "Ask", icon: MessageCircleQuestion, match: (p: string) => p.startsWith("/assistant") },
+  { href: "/dashboard/", label: "Plan Journey", short: "Plan", icon: TrainFront, match: (p: string) => p.startsWith("/dashboard") || p.startsWith("/journeys/new") },
+  {
+    href: "/journeys/",
+    label: "My Journeys",
+    short: "Journeys",
+    icon: CalendarDays,
+    match: (p: string) => p === "/journeys" || p === "/journeys/" || p.startsWith("/journeys/detail") || p.startsWith("/journeys/edit"),
+  },
+  { href: "/live/", label: "Live Tracking", short: "Live", icon: Radio, match: (p: string) => p.startsWith("/live") },
+  { href: "/alerts/", label: "Alerts", short: "Alerts", icon: Bell, match: (p: string) => p.startsWith("/alerts") },
+  { href: "/assistant/", label: "AI Assistant", short: "Ask", icon: MessageSquareText, match: (p: string) => p.startsWith("/assistant") },
 ];
 
-export function Wordmark({ tone = "rail", compact }: { tone?: "rail" | "ink"; compact?: boolean }) {
+/** The red railway mark: a slanted plate with crossed rails, as on the reference. */
+export function LogoMark({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 44 26" className={cn("h-[26px] w-[44px] shrink-0", className)} aria-hidden>
+      <path d="M8 1 H43 L36 25 H1 Z" fill="var(--signal-500)" />
+      <g stroke="#fff" strokeWidth="2.2" strokeLinecap="round" fill="none">
+        <path d="M12 13 H32" />
+        <path d="M16.5 8.5 L27.5 17.5 M27.5 8.5 L16.5 17.5" strokeWidth="1.8" />
+      </g>
+    </svg>
+  );
+}
+
+export function Wordmark({ tone = "rail", compact, tagline }: { tone?: "rail" | "ink"; compact?: boolean; tagline?: boolean }) {
   return (
     <span className="inline-flex items-center gap-2.5">
-      <SignalHead state="AT_RISK" size="sm" />
+      <LogoMark />
       {compact ? null : (
-        <span className={cn("text-lg font-extrabold tracking-[-0.01em]", tone === "rail" ? "text-rail-foreground" : "text-foreground")}>Fog Mode</span>
+        <span className="flex flex-col">
+          <span className={cn("text-[1.3rem] font-bold leading-none tracking-[-0.015em]", tone === "rail" ? "text-rail-foreground" : "text-foreground")}>Fog Mode</span>
+          {tagline ? <span className="mt-1 text-[11px] leading-none text-muted-foreground">Rail Connection Intelligence</span> : null}
+        </span>
       )}
     </span>
   );
@@ -133,107 +159,77 @@ export function ResetDemoButton({ className, label = "Reset demo" }: { className
   );
 }
 
-function Sidebar() {
-  const pathname = usePathname();
-  const ui = useUI();
-  const collapsed = ui.sidebarCollapsed;
-  const unread = useUnreadCount();
-
+function SideLink({ href, label, icon: Icon, active, badge }: { href: string; label: string; icon: typeof Bell; active: boolean; badge?: number }) {
   return (
-    <aside
+    <Link
+      href={href}
+      aria-current={active ? "page" : undefined}
       className={cn(
-        "fixed inset-y-0 left-0 z-30 hidden flex-col border-r border-rail-border bg-rail pb-3 pt-4 transition-[width] duration-300 ease-[var(--ease-out-expo)] lg:flex",
-        collapsed ? "w-[72px] px-2.5" : "w-[248px] px-3",
+        "relative flex h-11 items-center gap-3.5 rounded-lg px-4 text-[0.95rem] font-medium transition-colors",
+        active ? "text-signal-600" : "text-rail-foreground/85 hover:bg-rail-raised hover:text-rail-foreground",
       )}
     >
-      <Link href="/" className={cn("flex h-10 items-center rounded-lg px-2.5", collapsed && "justify-center px-0")} aria-label="Fog Mode home">
-        <Wordmark compact={collapsed} />
+      {active ? (
+        <motion.span
+          layoutId="nav-active"
+          className="absolute inset-0 rounded-lg bg-signal-tint shadow-[inset_3px_0_0_var(--signal-500)]"
+          transition={{ type: "spring", stiffness: 500, damping: 40 }}
+        />
+      ) : null}
+      <Icon className={cn("relative size-[19px] shrink-0", active ? "text-signal" : "text-charcoal-700")} strokeWidth={1.8} />
+      <span className="relative">{label}</span>
+      {badge ? (
+        <span className="relative ml-auto grid h-5 min-w-5 place-items-center rounded-full bg-signal px-1.5 font-mono text-[11px] font-semibold text-white">{badge > 99 ? "99+" : badge}</span>
+      ) : null}
+    </Link>
+  );
+}
+
+function Sidebar() {
+  const pathname = usePathname();
+  const unread = useUnreadCount();
+  const live = apiModeFromEnv() === "live";
+  return (
+    <aside className="fixed inset-y-0 left-0 z-30 hidden w-[248px] flex-col overflow-hidden border-r border-rail-border bg-rail pt-6 lg:flex">
+      <Link href="/" className="mx-5 flex items-center rounded-lg" aria-label="Fog Mode home">
+        <Wordmark tagline />
       </Link>
-      <nav aria-label="Main" className="mt-6">
-        <ul className="flex flex-col gap-0.5">
-          {NAV.map((item) => {
-            const active = item.match(pathname);
-            const link = (
-              <Link
-                href={item.href}
-                aria-current={active ? "page" : undefined}
-                aria-label={collapsed ? item.label : undefined}
-                className={cn(
-                  "relative flex h-10 items-center gap-3 rounded-lg px-3 text-[0.9375rem] font-medium text-rail-foreground/80 transition-colors hover:text-rail-foreground",
-                  !active && "hover:bg-rail-raised/60",
-                  active && "text-rail-foreground",
-                  collapsed && "justify-center px-0",
-                )}
-              >
-                {active ? (
-                  <motion.span
-                    layoutId="nav-active"
-                    className="absolute inset-0 rounded-lg border border-volt/25 bg-[linear-gradient(90deg,rgb(58_134_255/0.18),rgb(58_134_255/0.04))]"
-                    transition={{ type: "spring", stiffness: 500, damping: 38 }}
-                  />
-                ) : null}
-                <item.icon className={cn("relative size-[18px] shrink-0", active ? "text-volt" : "text-rail-muted")} />
-                {collapsed ? null : <span className="relative">{item.label}</span>}
-                {item.href === "/alerts/" && unread > 0 ? (
-                  <span
-                    className={cn(
-                      "relative ml-auto grid h-5 min-w-5 place-items-center rounded-full bg-lamp-amber px-1 font-mono text-[11px] font-bold text-navy-950",
-                      collapsed && "absolute right-1 top-1 ml-0 h-4 min-w-4 text-[10px]",
-                    )}
-                  >
-                    {unread}
-                  </span>
-                ) : null}
-              </Link>
-            );
-            return <li key={item.href}>{collapsed ? <Tooltip content={item.label} side="right">{link}</Tooltip> : link}</li>;
-          })}
+      <nav aria-label="Main" className="mt-9 px-3">
+        <ul className="flex flex-col gap-1">
+          {NAV.map((item) => (
+            <li key={item.href}>
+              <SideLink href={item.href} label={item.label} icon={item.icon} active={item.match(pathname)} badge={item.href === "/alerts/" ? unread : undefined} />
+            </li>
+          ))}
         </ul>
       </nav>
-      <Suspense fallback={<div className="flex-1" />}>
-        <MonitoringList collapsed={collapsed} />
-      </Suspense>
-      {apiModeFromEnv() === "live" ? (
-        collapsed ? null : (
-          <div className="mb-2 mt-3 rounded-xl border border-border p-3">
-            <p className="text-sm font-semibold">Live data</p>
-            <p className="mt-1 text-xs leading-relaxed text-rail-muted">
-              Train updates come from RailRadar, an independent service, not Indian Railways. Check NTES or the station before you act.
-            </p>
-          </div>
-        )
-      ) : collapsed ? (
-        <Tooltip content="Demo data: train delays, platforms and alerts are simulated" side="right">
-          <span className="mx-auto mb-2 grid size-10 place-items-center rounded-lg bg-demo-tint text-demo">
-            <FlaskConical className="size-4" />
-          </span>
-        </Tooltip>
-      ) : (
-        <div className="mb-2 mt-3 rounded-xl border border-demo/20 bg-demo-tint p-3">
+      {live ? null : (
+        <div className="mx-3 mt-6 rounded-xl border border-demo/20 bg-demo-tint p-3">
           <p className="flex items-center gap-2 text-sm font-semibold text-demo">
             <FlaskConical className="size-4" />
             Demo data
           </p>
-          <p className="mt-1 text-xs leading-relaxed text-rail-muted">Train delays, platforms and alerts are simulated. Nothing here is live railway information.</p>
-          <ResetDemoButton className="mt-2 h-8 px-2 text-rail-foreground" />
+          <p className="mt-1 text-xs leading-relaxed text-muted-foreground">Train delays, platforms and alerts are simulated. Nothing here is live railway information.</p>
+          <ResetDemoButton className="mt-2 h-8 px-2 text-foreground hover:bg-white" />
         </div>
       )}
-      <button
-        type="button"
-        onClick={ui.toggleSidebar}
-        aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-        className={cn(
-          "flex h-9 cursor-pointer items-center gap-2 rounded-lg px-3 text-sm text-rail-muted transition hover:bg-rail-raised hover:text-rail-foreground active:scale-[0.97]",
-          collapsed && "justify-center px-0",
-        )}
-      >
-        <ChevronsLeft className={cn("size-4 transition-transform duration-300", collapsed && "rotate-180")} />
-        {collapsed ? null : (
-          <>
-            Collapse <span className="kbd ml-auto">[</span>
-          </>
-        )}
-      </button>
+      <div className="relative mt-auto">
+        <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 h-40 opacity-70">
+          <RailwayLandscape className="[mask-image:linear-gradient(180deg,transparent_0%,#000_45%)]" />
+        </div>
+        <ul className="relative flex flex-col gap-0.5 px-3 pb-36">
+          {live ? (
+            <>
+              <li>
+                <SideLink href="/account/" label="Profile" icon={UserRound} active={pathname.startsWith("/account")} />
+              </li>
+              <li>
+                <SideLink href="/account/#notifications" label="Settings" icon={Settings} active={false} />
+              </li>
+            </>
+          ) : null}
+        </ul>
+      </div>
     </aside>
   );
 }
@@ -278,7 +274,7 @@ function BellButton() {
               animate={{ scale: 1, opacity: 1 }}
               exit={{ scale: 0.4, opacity: 0 }}
               transition={{ type: "spring", stiffness: 500, damping: 20 }}
-              className="absolute -right-0.5 -top-0.5 grid h-[18px] min-w-[18px] place-items-center rounded-full bg-lamp-amber px-1 font-mono text-[10px] font-bold text-navy-950 ring-2 ring-navy-900"
+              className="absolute -right-0.5 -top-0.5 grid h-[18px] min-w-[18px] place-items-center rounded-full bg-signal px-1 font-mono text-[10px] font-bold text-white ring-2 ring-background"
             >
               {unread > 9 ? "9+" : unread}
             </motion.span>
@@ -311,7 +307,8 @@ function FeedPill() {
 }
 
 const TITLES: Array<[string, string]> = [
-  ["/dashboard", "Overview"],
+  ["/dashboard", ""],
+  ["/live", "Live Tracking"],
   ["/journeys/new", "Plan a journey"],
   ["/journeys/edit", "Edit journey"],
   ["/journeys/detail", "Journey"],
@@ -323,9 +320,9 @@ const TITLES: Array<[string, string]> = [
 function TopBar() {
   const ui = useUI();
   const pathname = usePathname();
-  const title = TITLES.find(([p]) => pathname.startsWith(p))?.[1] ?? "Fog Mode";
+  const title = TITLES.find(([p]) => pathname.startsWith(p))?.[1] ?? (pathname.startsWith("/journeys") ? "My Journeys" : "Fog Mode");
   return (
-    <header data-float-guard="top" className="sticky top-0 z-20 border-b border-border bg-navy-900/80 backdrop-blur-md">
+    <header data-float-guard="top" className="sticky top-0 z-20 bg-background/85 backdrop-blur-md">
       <div className="mx-auto flex h-14 w-full max-w-[1480px] items-center gap-2 px-4 sm:px-6 lg:px-8">
         <Link href="/" aria-label="Fog Mode home" className="lg:hidden">
           <Wordmark compact />
@@ -336,7 +333,7 @@ function TopBar() {
         <button
           type="button"
           onClick={() => ui.setPaletteOpen(true)}
-          className="ml-auto hidden h-9 w-72 cursor-pointer items-center gap-2 rounded-lg border border-border bg-navy-950/50 px-3 text-sm text-muted-foreground transition hover:border-border-strong hover:text-foreground active:scale-[0.99] md:flex"
+          className="ml-auto hidden h-9 w-72 cursor-pointer items-center gap-2 rounded-lg border border-border bg-white/70 px-3 text-sm text-muted-foreground transition hover:border-border-strong hover:text-foreground active:scale-[0.99] md:flex"
         >
           <Search className="size-4" />
           Search journeys and actions
@@ -384,9 +381,9 @@ function MobileTabs() {
   const ui = useUI();
   const unread = useUnreadCount();
   const tabs = [
-    { key: "overview", href: "/dashboard/", label: "Overview", icon: LayoutDashboard, active: NAV[0]!.match(pathname) },
-    { key: "plan", href: "/journeys/new/", label: "Plan", icon: Plus, active: NAV[1]!.match(pathname) },
-    { key: "alerts", href: "/alerts/", label: "Alerts", icon: Bell, active: NAV[2]!.match(pathname), badge: unread },
+    { key: "plan", href: "/dashboard/", label: "Plan", icon: TrainFront, active: NAV[0]!.match(pathname) },
+    { key: "journeys", href: "/journeys/", label: "Journeys", icon: CalendarDays, active: NAV[1]!.match(pathname) || NAV[2]!.match(pathname) },
+    { key: "alerts", href: "/alerts/", label: "Alerts", icon: Bell, active: NAV[3]!.match(pathname), badge: unread },
   ];
   const itemClass = "relative flex h-16 flex-col items-center justify-center gap-1 text-[11px] font-medium";
   return (
@@ -395,11 +392,11 @@ function MobileTabs() {
         {tabs.map((t) => (
           <li key={t.key}>
             <Link href={t.href} aria-current={t.active ? "page" : undefined} className={cn(itemClass, t.active ? "text-rail-foreground" : "text-rail-muted")}>
-              {t.active ? <motion.span layoutId="tab-active" className="absolute inset-x-4 top-0 h-[3px] rounded-b-full bg-volt" /> : null}
+              {t.active ? <motion.span layoutId="tab-active" className="absolute inset-x-4 top-0 h-[3px] rounded-b-full bg-signal" /> : null}
               <span className="relative">
-                <t.icon className={cn("size-5", t.active && "text-volt")} />
+                <t.icon className={cn("size-5", t.active && "text-signal")} />
                 {t.badge ? (
-                  <span className="absolute -right-2 -top-1.5 grid h-4 min-w-4 place-items-center rounded-full bg-lamp-amber px-1 font-mono text-[10px] font-bold text-navy-950">
+                  <span className="absolute -right-2 -top-1.5 grid h-4 min-w-4 place-items-center rounded-full bg-signal px-1 font-mono text-[10px] font-bold text-white">
                     {t.badge > 9 ? "9+" : t.badge}
                   </span>
                 ) : null}
@@ -430,7 +427,7 @@ function MobileAccountLinks() {
   return (
     <>
       <Link href="/account/" className="flex h-11 items-center gap-3 rounded-lg px-3 text-sm hover:bg-surface-hover">
-        <UserRound className="size-4 text-volt" /> Account and alerts
+        <UserRound className="size-4 text-volt" /> Profile and alert settings
       </Link>
       <button type="button" onClick={() => void doSignOut()} className="flex h-11 cursor-pointer items-center gap-3 rounded-lg px-3 text-left text-sm hover:bg-surface-hover">
         <LogOut className="size-4 text-volt" /> Sign out
@@ -448,8 +445,11 @@ function MobileMore() {
           <MonitoringList collapsed={false} />
         </Suspense>
         <div className="mt-4 flex flex-col gap-1 border-t border-border pt-3">
+          <Link href="/live/" className="flex h-11 items-center gap-3 rounded-lg px-3 text-sm hover:bg-surface-hover">
+            <Radio className="size-4 text-volt" /> Live Tracking
+          </Link>
           <Link href="/assistant/" className="flex h-11 items-center gap-3 rounded-lg px-3 text-sm hover:bg-surface-hover">
-            <MessageCircleQuestion className="size-4 text-volt" /> Assistant, full screen
+            <MessageCircleQuestion className="size-4 text-volt" /> AI Assistant, full screen
           </Link>
           <button type="button" onClick={() => { ui.setMobileNavOpen(false); ui.setPaletteOpen(true); }} className="flex h-11 cursor-pointer items-center gap-3 rounded-lg px-3 text-left text-sm hover:bg-surface-hover">
             <Search className="size-4 text-volt" /> Search journeys and actions
@@ -515,7 +515,8 @@ function Background() {
 function FloatingAssistantButton() {
   const ui = useUI();
   const pathname = usePathname();
-  if (pathname.startsWith("/assistant")) return null;
+  // The Plan Journey page has the assistant on the page itself.
+  if (pathname.startsWith("/assistant") || pathname.startsWith("/dashboard")) return null;
   return (
     <AnimatePresence>
       {!ui.assistantOpen ? (
@@ -527,7 +528,7 @@ function FloatingAssistantButton() {
           whileHover={{ scale: 1.05 }}
           whileTap={{ scale: 0.94 }}
           onClick={() => ui.setAssistantOpen(true)}
-          className="fixed bottom-6 right-6 z-40 hidden h-12 cursor-pointer items-center gap-2 rounded-full bg-primary pl-4 pr-5 text-sm font-semibold text-white shadow-[0_0_0_1px_rgb(92_157_255/0.4)_inset,0_14px_36px_-8px_rgb(36_102_226/0.8)] lg:flex"
+          className="fixed bottom-6 right-6 z-40 hidden h-12 cursor-pointer items-center gap-2 rounded-full bg-primary pl-4 pr-5 text-sm font-semibold text-white shadow-[0_14px_30px_-10px_rgb(28_29_31/0.55)] lg:flex"
         >
           <BotMessageSquare className="size-5" />
           Ask
@@ -548,7 +549,7 @@ function ShellSkeleton() {
     <div className="min-h-dvh" aria-busy="true">
       <div className="fixed inset-y-0 left-0 hidden w-[248px] border-r border-rail-border bg-rail lg:block" />
       <div className="lg:pl-[248px]">
-        <div className="h-14 border-b border-border bg-navy-900/80" />
+        <div className="h-14" />
         <div className="mx-auto w-full max-w-[1480px] px-4 pt-7 sm:px-6 lg:px-8">
           <Skeleton className="h-9 w-56" />
           <Skeleton className="mt-3 h-5 w-80 max-w-full" />
@@ -567,14 +568,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 }
 
 function Shell({ children }: { children: React.ReactNode }) {
-  const ui = useUI();
   return (
     <div className="min-h-dvh">
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[80] focus:rounded-lg focus:bg-primary focus:px-3 focus:py-2 focus:text-white">
         Skip to content
       </a>
       <Sidebar />
-      <div className={cn("transition-[padding] duration-300 ease-[var(--ease-out-expo)]", ui.sidebarCollapsed ? "lg:pl-[72px]" : "lg:pl-[248px]")}>
+      <div className="lg:pl-[248px]">
         <TopBar />
         <main id="main" className="mx-auto w-full max-w-[1480px] px-4 pb-28 pt-6 sm:px-6 lg:px-8 lg:pb-16 lg:pt-7">
           {children}

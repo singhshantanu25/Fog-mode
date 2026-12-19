@@ -38,7 +38,7 @@ export function Sheet({
           <DialogPrimitive.Portal forceMount>
             <DialogPrimitive.Overlay asChild forceMount>
               <motion.div
-                className="fixed inset-0 z-50 bg-navy-975/60 backdrop-blur-[2px]"
+                className="fixed inset-0 z-50 bg-charcoal-900/30 backdrop-blur-[2px]"
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
                 exit={{ opacity: 0 }}

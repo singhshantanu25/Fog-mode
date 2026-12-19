@@ -202,8 +202,8 @@ export const Combobox = forwardRef<
           }
         }}
         className={cn(
-          "flex h-11 w-full min-w-0 rounded-lg border border-input bg-navy-950/60 px-3 text-base text-foreground transition-[border-color,box-shadow] duration-150 placeholder:text-muted-foreground",
-          "hover:border-[#3a5684] focus-visible:border-ring focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/25 aria-invalid:border-critical",
+          "flex h-11 w-full min-w-0 rounded-lg border border-input bg-white px-3 text-base text-foreground transition-[border-color,box-shadow] duration-150 placeholder:text-muted-foreground",
+          "hover:border-[#c9c3b6] focus-visible:border-ring focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/25 aria-invalid:border-critical",
           icon && "pl-9",
           mono && "font-mono tabular",
           className,

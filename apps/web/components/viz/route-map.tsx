@@ -78,13 +78,13 @@ export function RouteMap({ journey: j, assessment: a, now, className }: Props) {
             "mx-auto block rounded-full border-2 transition-[transform,background-color,border-color] duration-200 group-hover:scale-125 group-focus-visible:ring-2 group-focus-visible:ring-ring",
             main ? "size-[18px]" : "size-3",
             s.role === "transfer"
-              ? "border-white bg-navy-900"
+              ? "border-charcoal-900 bg-white"
               : status === "passed"
                 ? "border-volt bg-volt"
                 : s.leg === 1
-                  ? "border-[#5c7aa6] bg-navy-900"
-                  : "border-[#3a4f6f] bg-navy-900",
-            isSel && "scale-125 border-white",
+                  ? "border-[#a8a295] bg-navy-900"
+                  : "border-[#cfc9bd] bg-navy-900",
+            isSel && "scale-125 border-signal",
           )}
           style={s.role === "transfer" ? { boxShadow: `0 0 0 4px ${color}, 0 0 18px 4px color-mix(in oklab, ${color} 55%, transparent)` } : undefined}
         />
@@ -142,13 +142,13 @@ export function RouteMap({ journey: j, assessment: a, now, className }: Props) {
         </p>
 
         {/* Track: leg 1 remaining, leg 2, completed overlay */}
-        <div className="absolute top-[94px] h-[3px] -translate-y-1/2 rounded-full bg-[#2b4268]" style={{ left: pct(0), width: `${route.transferAt * 94}%` }} />
+        <div className="absolute top-[94px] h-[3px] -translate-y-1/2 rounded-full bg-[#d8d3c8]" style={{ left: pct(0), width: `${route.transferAt * 94}%` }} />
         <div
-          className="absolute top-[94px] h-0 -translate-y-1/2 border-t-[3px] border-dashed border-[#2b4268]"
+          className="absolute top-[94px] h-0 -translate-y-1/2 border-t-[3px] border-dashed border-[#cfc9bd]"
           style={{ left: pct(route.transferAt), width: `${(1 - route.transferAt) * 94}%` }}
         />
         <motion.div
-          className="absolute top-[94px] h-[3px] -translate-y-1/2 rounded-full bg-volt shadow-[0_0_12px_rgb(92_157_255/0.6)]"
+          className="absolute top-[94px] h-[3px] -translate-y-1/2 rounded-full bg-volt shadow-[0_0_8px_rgb(211_38_30/0.35)]"
           style={{ left: pct(0) }}
           initial={{ width: "0%" }}
           animate={{ width: `${progress * 94}%` }}
@@ -167,7 +167,7 @@ export function RouteMap({ journey: j, assessment: a, now, className }: Props) {
           >
             <div className="flex flex-col items-center">
               <span className="flex items-center gap-1.5 whitespace-nowrap rounded-full border border-volt/50 bg-navy-800 py-1 pl-1.5 pr-2.5 text-xs shadow-float">
-                <span className="grid size-5 place-items-center rounded-full bg-volt text-navy-950">
+                <span className="grid size-5 place-items-center rounded-full bg-volt text-white">
                   <TrainFront className="size-3" />
                 </span>
                 <span className="font-mono tabular">{j.firstTrain.number}</span>
@@ -192,7 +192,7 @@ export function RouteMap({ journey: j, assessment: a, now, className }: Props) {
 
       {/* Vertical line map (phones) */}
       <ol className="relative md:hidden" aria-label="Route map">
-        <span aria-hidden className="absolute bottom-4 left-[11px] top-4 w-[3px] rounded-full bg-[#2b4268]" />
+        <span aria-hidden className="absolute bottom-4 left-[11px] top-4 w-[3px] rounded-full bg-[#d8d3c8]" />
         <motion.span
           aria-hidden
           className="absolute left-[11px] top-4 w-[3px] rounded-full bg-volt"
@@ -218,7 +218,7 @@ export function RouteMap({ journey: j, assessment: a, now, className }: Props) {
                     className={cn(
                       "block rounded-full border-2",
                       main ? "size-4" : "size-2.5",
-                      s.role === "transfer" ? "border-white bg-navy-900" : status === "passed" ? "border-volt bg-volt" : "border-[#5c7aa6] bg-navy-900",
+                      s.role === "transfer" ? "border-charcoal-900 bg-white" : status === "passed" ? "border-volt bg-volt" : "border-[#a8a295] bg-navy-900",
                     )}
                     style={s.role === "transfer" ? { boxShadow: `0 0 0 3px ${color}` } : undefined}
                   />
@@ -240,7 +240,7 @@ export function RouteMap({ journey: j, assessment: a, now, className }: Props) {
                   initial={{ opacity: 0, x: -6 }}
                   animate={{ opacity: 1, x: 0 }}
                 >
-                  <span className="grid size-5 place-items-center rounded-full bg-volt text-navy-950 shadow-[0_0_12px_rgb(92_157_255/0.7)]">
+                  <span className="grid size-5 place-items-center rounded-full bg-volt text-white shadow-[0_0_8px_rgb(211_38_30/0.45)]">
                     <TrainFront className="size-3" />
                   </span>
                   <span className="font-mono tabular">{j.firstTrain.number}</span>

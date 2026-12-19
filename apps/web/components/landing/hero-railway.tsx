@@ -80,18 +80,18 @@ export function HeroRailway() {
   return (
     <div ref={wrap} aria-hidden className="pointer-events-none relative h-[150px] w-full overflow-hidden sm:h-[190px]">
       {/* Drifting fog layers */}
-      <div className="fog-drift absolute -inset-x-20 top-6 h-24 bg-[radial-gradient(closest-side,rgb(125_148_182/0.16),transparent)] blur-2xl" />
-      <div className="fog-drift absolute -inset-x-40 top-16 h-20 bg-[radial-gradient(closest-side,rgb(58_134_255/0.12),transparent)] blur-2xl [animation-delay:-7s]" />
+      <div className="fog-drift absolute -inset-x-20 top-6 h-24 bg-[radial-gradient(closest-side,rgb(141_147_155/0.18),transparent)] blur-2xl" />
+      <div className="fog-drift absolute -inset-x-40 top-16 h-20 bg-[radial-gradient(closest-side,rgb(211_38_30/0.06),transparent)] blur-2xl [animation-delay:-7s]" />
       <svg viewBox="0 0 1440 200" preserveAspectRatio="xMidYMid slice" className="absolute inset-0 h-full w-full">
         <defs>
           <linearGradient id="hero-trail" x1="0" x2="1">
-            <stop offset="0" stopColor="#3a86ff" stopOpacity="0" />
-            <stop offset="0.6" stopColor="#3a86ff" stopOpacity="0.6" />
-            <stop offset="1" stopColor="#8ebdff" />
+            <stop offset="0" stopColor="#d3261e" stopOpacity="0" />
+            <stop offset="0.6" stopColor="#d3261e" stopOpacity="0.6" />
+            <stop offset="1" stopColor="#d3261e" />
           </linearGradient>
           <linearGradient id="hero-body" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0" stopColor="#f4f8ff" />
-            <stop offset="1" stopColor="#a9c1e6" />
+            <stop offset="0" stopColor="#e3463d" />
+            <stop offset="1" stopColor="#b81f18" />
           </linearGradient>
           <radialGradient id="hero-lamp">
             <stop offset="0" stopColor="#fff7d6" stopOpacity="0.9" />
@@ -99,20 +99,20 @@ export function HeroRailway() {
           </radialGradient>
         </defs>
         {/* Sleepers and rails */}
-        <path d={d} fill="none" stroke="#2d4468" strokeWidth={14} strokeDasharray="2 9" opacity={0.6} />
-        <path ref={path} d={d} fill="none" stroke="#2d4468" strokeWidth={1.5} transform="translate(0 -4)" />
-        <path d={d} fill="none" stroke="#2d4468" strokeWidth={1.5} transform="translate(0 4)" />
+        <path d={d} fill="none" stroke="#a8a295" strokeWidth={14} strokeDasharray="2 9" opacity={0.6} />
+        <path ref={path} d={d} fill="none" stroke="#a8a295" strokeWidth={1.5} transform="translate(0 -4)" />
+        <path d={d} fill="none" stroke="#a8a295" strokeWidth={1.5} transform="translate(0 4)" />
         {/* Travelled trail */}
         <path ref={trail} d={d} fill="none" stroke="url(#hero-trail)" strokeWidth={3} strokeLinecap="round" transform="translate(0 0)" />
         {/* Stations */}
         {STATIONS.map((s, i) => (
           <g key={s.name} ref={(el) => void (nodes.current[i] = el)} data-lit="0" className="group/station">
             <circle r={18} className="fill-volt/0 transition-[fill] duration-700 group-data-[lit=1]/station:fill-volt/20" />
-            <circle r={7} fill="#0b1424" strokeWidth={2.5} className="stroke-[#4b6a96] transition-[stroke] duration-500 group-data-[lit=1]/station:stroke-white" />
-            <text y={-34} textAnchor="middle" className="fill-[#b4c3d6] text-[15px] font-semibold transition-[fill] duration-500 group-data-[lit=1]/station:fill-white">
+            <circle r={7} fill="#ffffff" strokeWidth={2.5} className="stroke-[#a8a295] transition-[stroke] duration-500 group-data-[lit=1]/station:stroke-[#1c1d1f]" />
+            <text y={-34} textAnchor="middle" className="fill-[#4b4f55] text-[15px] font-semibold transition-[fill] duration-500 group-data-[lit=1]/station:fill-[#1c1d1f]">
               {s.name}
             </text>
-            <text y={-18} textAnchor="middle" className="fill-[#7489a4] text-[12px]">
+            <text y={-18} textAnchor="middle" className="fill-[#868a90] text-[12px]">
               {s.sub}
             </text>
           </g>
@@ -122,15 +122,15 @@ export function HeroRailway() {
           <circle cx={130} cy={14} r={22} fill="url(#hero-lamp)" />
           {[0, 1].map((i) => (
             <g key={i} transform={`translate(${i * 37} 4)`}>
-              <rect width={35} height={20} rx={5} fill="#2c4f86" />
-              <rect x={4} y={5} width={27} height={4.5} rx={2} fill="#9cc2ff" opacity={0.9} />
-              <rect y={15.5} width={35} height={2} fill="#5c9dff" />
+              <rect width={35} height={20} rx={5} fill="#d3261e" />
+              <rect x={4} y={5} width={27} height={4.5} rx={2} fill="#1c1d1f" opacity={0.9} />
+              <rect y={15.5} width={35} height={2} fill="#f5f3ee" />
             </g>
           ))}
           <path d="M74 5 H100 Q114 5 120 14 Q114 23 100 23 H74 Z" fill="url(#hero-body)" />
-          <path d="M98 7.5 H104 Q111 8.5 114 13 H98 Z" fill="#13223a" />
-          <rect x={78} y={8} width={16} height={4.5} rx={2} fill="#13223a" opacity={0.85} />
-          <rect x={74} y={18} width={42} height={2} fill="#3a86ff" />
+          <path d="M98 7.5 H104 Q111 8.5 114 13 H98 Z" fill="#1c1d1f" />
+          <rect x={78} y={8} width={16} height={4.5} rx={2} fill="#1c1d1f" opacity={0.85} />
+          <rect x={74} y={18} width={42} height={2} fill="#f5f3ee" />
           <circle cx={117} cy={16} r={1.8} fill="#fff7d6" />
         </g>
       </svg>

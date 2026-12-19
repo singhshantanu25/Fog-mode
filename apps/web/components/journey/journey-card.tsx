@@ -45,8 +45,8 @@ export function JourneyCard({
       className={cn(
         "group relative overflow-hidden rounded-xl border bg-surface transition-[border-color,box-shadow,background-color,transform] duration-200",
         selected
-          ? "border-volt/60 bg-navy-800 shadow-[0_0_0_1px_rgb(92_157_255/0.25),0_16px_40px_-18px_rgb(36_102_226/0.6)]"
-          : "border-border hover:-translate-y-0.5 hover:border-border-strong hover:bg-surface-raised hover:shadow-[0_14px_30px_-18px_rgb(0_0_0/0.8)]",
+          ? "border-volt/60 bg-navy-800 shadow-[0_0_0_1px_rgb(211_38_30/0.18),0_14px_30px_-18px_rgb(28_29_31/0.3)]"
+          : "border-border hover:-translate-y-0.5 hover:border-border-strong hover:bg-surface-raised hover:shadow-[0_14px_30px_-20px_rgb(28_29_31/0.28)]",
       )}
     >
       {/* Risk colour edge */}

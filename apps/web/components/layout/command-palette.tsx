@@ -102,7 +102,7 @@ export function CommandPalette() {
     <>
       <DialogPrimitive.Root open={ui.paletteOpen} onOpenChange={ui.setPaletteOpen}>
         <DialogPrimitive.Portal>
-          <DialogPrimitive.Overlay className="fixed inset-0 z-[60] bg-navy-975/70 backdrop-blur-[2px] data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=closed]:animate-out data-[state=closed]:fade-out-0" />
+          <DialogPrimitive.Overlay className="fixed inset-0 z-[60] bg-charcoal-900/35 backdrop-blur-[2px] data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=closed]:animate-out data-[state=closed]:fade-out-0" />
           <DialogPrimitive.Content className="fixed left-1/2 top-[12vh] z-[60] w-[calc(100%-1.5rem)] max-w-xl -translate-x-1/2 overflow-hidden rounded-2xl border border-border-strong bg-navy-850 shadow-float data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 data-[state=open]:slide-in-from-top-2 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95">
             <DialogPrimitive.Title className="sr-only">Search journeys and actions</DialogPrimitive.Title>
             <DialogPrimitive.Description className="sr-only">Type to filter, use the arrow keys to move and Enter to run.</DialogPrimitive.Description>

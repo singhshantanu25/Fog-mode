@@ -346,7 +346,7 @@ export function JourneyRoute({
         <>
           <p className={cn("flex items-center gap-1.5 text-sm font-bold", vertical ? "flex-wrap" : "flex-wrap justify-center")}>
             {s.name}
-            <span className="rounded-full bg-white/10 px-1.5 py-0.5 text-[10px] font-semibold text-foreground">Change</span>
+            <span className="rounded-full bg-charcoal-900 px-1.5 py-0.5 text-[10px] font-semibold text-white">Change</span>
           </p>
           <p className="text-xs text-muted-foreground">
             Arrives{" "}
@@ -526,7 +526,7 @@ function AllStops({ stops, basis, loc, journey: j }: { stops: RouteStop[]; basis
                       aria-hidden
                       className={cn(
                         "size-2 shrink-0 rounded-full",
-                        here ? "bg-volt shadow-[0_0_8px_var(--volt-400)]" : passed ? "bg-volt/70" : s.role === "transfer" ? "bg-white" : "border border-[#4b6a96]",
+                        here ? "bg-volt shadow-[0_0_6px_rgb(211_38_30/0.45)]" : passed ? "bg-volt/70" : s.role === "transfer" ? "bg-white ring-2 ring-charcoal-900" : "border border-[#a8a295]",
                       )}
                     />
                     <span className={cn("min-w-0 flex-1 truncate", s.role !== "intermediate" && "font-semibold", passed && !here && "text-muted-foreground")}>{s.name}</span>

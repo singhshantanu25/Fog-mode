@@ -19,16 +19,16 @@ import type { AccountView } from "@/services/http-api";
 
 function Status({ ok, children }: { ok: boolean; children: React.ReactNode }) {
   return (
-    <span className={cn("inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold", ok ? "bg-clear-tint text-clear" : "bg-navy-700 text-muted-foreground")}>
+    <span className={cn("inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold", ok ? "bg-clear-tint text-clear" : "bg-muted text-muted-foreground")}>
       {ok ? <BadgeCheck className="size-3.5" aria-hidden /> : <CircleDashed className="size-3.5" aria-hidden />}
       {children}
     </span>
   );
 }
 
-function Panel({ title, children, id }: { title: string; children: React.ReactNode; id?: string }) {
+function Panel({ title, children, id, anchor }: { title: string; children: React.ReactNode; id?: string; anchor?: string }) {
   return (
-    <section aria-labelledby={id} className="panel p-5 sm:p-6">
+    <section id={anchor} aria-labelledby={id} className="panel scroll-mt-20 p-5 sm:p-6">
       <h2 id={id} className="text-base font-bold">
         {title}
       </h2>
@@ -165,7 +165,7 @@ function ProfilePanel({ me }: { me: AccountView }) {
           </p>
           {editing === "phone" ? (
             <div className="mt-1 flex gap-2">
-              <select aria-label="Country code" value={dial} onChange={(e) => setDial(e.target.value)} className="h-11 w-24 shrink-0 cursor-pointer rounded-lg border border-input bg-navy-950/60 px-2 text-sm">
+              <select aria-label="Country code" value={dial} onChange={(e) => setDial(e.target.value)} className="h-11 w-24 shrink-0 cursor-pointer rounded-lg border border-input bg-white px-2 text-sm">
                 {DIAL_CODES.map((d) => <option key={d.code} value={d.code}>{d.code} {d.country}</option>)}
               </select>
               <Input className="h-11" type="tel" inputMode="tel" value={phone} onChange={(e) => setPhone(e.target.value)} aria-label="Mobile number" autoComplete="tel-national" />
@@ -298,7 +298,7 @@ function PreferencesPanel({ me }: { me: AccountView }) {
     save.mutate(next, { onError: () => setPrefs(prefs) });
   };
   return (
-    <Panel title="What to email you about" id="prefs-title">
+    <Panel title="What to email you about" id="prefs-title" anchor="notifications">
       <p className="mb-4 text-sm text-muted-foreground">These apply to email. Every alert still appears in the Alert centre.</p>
       <ul className="flex flex-col divide-y divide-border">
         {NOTIFICATION_CATEGORIES.map((c) => (

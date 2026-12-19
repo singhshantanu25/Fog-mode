@@ -62,7 +62,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
           <TooltipProvider>
             {children}
             <Toaster
-              theme="dark"
+              theme="light"
               position="bottom-center"
               offset={{ bottom: 24 }}
               mobileOffset={{ bottom: 84 }}
@@ -72,7 +72,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
                 closeButtonAriaLabel: "Dismiss notification",
                 classNames: {
                   toast:
-                    "!rounded-xl !border !border-border-strong !bg-navy-800 !text-foreground !shadow-float !font-sans",
+                    "!rounded-xl !border !border-border-strong !bg-white !text-foreground !shadow-float !font-sans",
                   description: "!text-muted-foreground",
                   actionButton: "!bg-primary !text-white !rounded-md",
                   closeButton: "fm-toast-close",

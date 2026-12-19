@@ -3,131 +3,169 @@
 
 /*
  * Fog Mode tokens: primitive -> semantic -> component.
- * Dark operations-centre theme: deep navy content, graphite chrome,
- * electric blue for anything you can act on, and signal colours only for
- * risk. Components reference semantic tokens only (see DESIGN.md).
+ * Warm Swiss railway theme (v16): warm off-white page, white cards,
+ * charcoal type, signal red for identity and active states, forest green
+ * for the connection-status focal panel, and signal colours only for risk.
+ * Components reference semantic tokens only (see DESIGN.md). The old
+ * primitive names (navy, graphite, ink, volt) are kept and remapped so
+ * every screen moves to the new palette together.
  */
 
 :root {
-  color-scheme: dark;
+  color-scheme: light;
 
-  /* Primitive: navy (content planes, deepest to lightest) */
-  --navy-975: #050a12;
-  --navy-950: #08101d;
-  --navy-900: #0b1424;
-  --navy-850: #0f1b2f;
-  --navy-800: #13223a;
-  --navy-750: #182a46;
-  --navy-700: #20365a;
-  --navy-600: #2c4874;
+  /* Primitive: warm paper (page and card planes, lightest to darkest) */
+  --paper-0: #ffffff;
+  --paper-50: #faf9f6;
+  --paper-100: #f5f3ee;
+  --paper-150: #f0ede7;
+  --paper-200: #e9e6df;
+  --paper-300: #e2ded5;
+  --paper-400: #d3cec3;
+  --paper-500: #bdb7aa;
 
-  /* Primitive: graphite (chrome: sidebar, top bar, signal housings) */
-  --graphite-950: #070a0f;
-  --graphite-900: #0b0f16;
-  --graphite-850: #10151e;
-  --graphite-800: #161d28;
-  --graphite-700: #1f2835;
+  /* Primitive: charcoal (type and the darkest controls) */
+  --charcoal-950: #141517;
+  --charcoal-900: #1c1d1f;
+  --charcoal-800: #2a2c2f;
+  --charcoal-700: #3b3e42;
+  --charcoal-600: #4b4f55;
+  --charcoal-500: #63676d;
+  --charcoal-400: #868a90;
 
-  /* Primitive: ink (text on dark) */
-  --ink-50: #eef3fa;
-  --ink-100: #e2eaf4;
-  --ink-300: #b4c3d6;
-  --ink-400: #93a6be;
-  --ink-500: #7489a4;
+  /* Primitive: signal red (railway identity) */
+  --signal-100: #fbe7e5;
+  --signal-200: #f6c9c5;
+  --signal-300: #ea7d76;
+  --signal-400: #de3f37;
+  --signal-500: #d3261e;
+  --signal-600: #b81f18;
+  --signal-700: #941913;
 
-  /* Primitive: electric blue */
-  --volt-200: #b8d5ff;
-  --volt-300: #8ebdff;
-  --volt-400: #5c9dff;
-  --volt-500: #3a86ff;
-  --volt-600: #2466e2;
-  --volt-700: #1c52b8;
+  /* Primitive: forest (connection status panel) */
+  --forest-950: #0f2a1f;
+  --forest-900: #153829;
+  --forest-850: #1a4331;
+  --forest-800: #1f4d39;
+  --forest-700: #2b6249;
+  --forest-300: #9cc8ad;
+  --forest-100: #e3f0e7;
+
+  /* Remapped legacy primitives */
+  --navy-975: #1c1d1f; /* scrims behind dialogs */
+  --navy-950: #f3f1ec; /* inset wells and inputs */
+  --navy-900: #f4f2ed;
+  --navy-850: #ffffff;
+  --navy-800: #efece5;
+  --navy-750: #e8e4dc;
+  --navy-700: #dcd7cc;
+  --navy-600: #c9c3b6;
+
+  /* Graphite stays dark: it is the housing of the signal heads. */
+  --graphite-950: #1b1d20;
+  --graphite-900: #202327;
+  --graphite-850: #25292e;
+  --graphite-800: #2b3036;
+  --graphite-700: #363c43;
+
+  --ink-50: var(--charcoal-900);
+  --ink-100: var(--charcoal-800);
+  --ink-300: var(--charcoal-600);
+  --ink-400: var(--charcoal-500);
+  --ink-500: var(--charcoal-400);
+
+  --volt-200: var(--signal-200);
+  --volt-300: var(--signal-300);
+  --volt-400: var(--signal-400);
+  --volt-500: var(--signal-500);
+  --volt-600: var(--signal-600);
+  --volt-700: var(--signal-700);
 
   /* Primitive: signal lamps (Indian Railways colour-light aspects) */
-  --lamp-green: #2fd58c;
-  --lamp-yellow: #f6cb45;
-  --lamp-amber: #ff9a3c;
-  --lamp-red: #ff5d52;
-  --lamp-off: #1c2430;
-  --lamp-red-text: #ff7a70;
+  --lamp-green: #1f9d5c;
+  --lamp-yellow: #e2a400;
+  --lamp-amber: #e07a12;
+  --lamp-red: #d3261e;
+  --lamp-off: #3a3f45;
+  --lamp-red-text: #b81f18;
 
   /* Primitive: demo violet */
-  --violet-300: #c4b1ff;
-  --violet-500: #8f73f0;
+  --violet-300: #5b45c4;
+  --violet-500: #6d55d8;
 
-  /* Legacy primitive names, remapped for the dark theme */
-  --mist-0: var(--navy-800);
-  --mist-50: var(--navy-850);
-  --mist-100: var(--navy-900);
-  --mist-200: #1f3150;
-  --mist-300: #2b4268;
-  --mist-500: var(--ink-500);
-  --mist-600: var(--ink-400);
-  --mist-800: var(--ink-300);
-  --mist-950: var(--ink-50);
-  --night-950: var(--graphite-950);
-  --night-900: var(--graphite-900);
-  --night-800: var(--graphite-800);
-  --night-700: var(--volt-300);
-  --night-600: var(--volt-400);
-  --night-300: var(--ink-400);
-  --night-200: var(--volt-200);
-  --night-100: var(--ink-100);
+  --mist-0: var(--paper-0);
+  --mist-50: var(--paper-50);
+  --mist-100: var(--paper-100);
+  --mist-200: var(--paper-200);
+  --mist-300: var(--paper-400);
+  --mist-500: var(--charcoal-400);
+  --mist-600: var(--charcoal-500);
+  --mist-800: var(--charcoal-600);
+  --mist-950: var(--charcoal-900);
+  --night-950: var(--charcoal-950);
+  --night-900: var(--charcoal-900);
+  --night-800: var(--charcoal-800);
+  --night-700: var(--signal-600);
+  --night-600: var(--signal-500);
+  --night-300: var(--charcoal-500);
+  --night-200: var(--signal-200);
+  --night-100: var(--charcoal-800);
 
   /* Semantic */
-  --background: var(--navy-900);
-  --foreground: var(--ink-50);
-  --surface: var(--navy-850);
-  --surface-raised: var(--navy-800);
-  --surface-hover: var(--navy-750);
-  --muted: #16253d;
-  --muted-foreground: var(--ink-400);
-  --subtle-foreground: var(--ink-500);
-  --border: #1d2e4a;
-  --border-strong: #2a4066;
-  --input: #2a4066;
-  --ring: var(--volt-500);
+  --background: var(--paper-100);
+  --foreground: var(--charcoal-900);
+  --surface: var(--paper-0);
+  --surface-raised: var(--paper-0);
+  --surface-hover: var(--paper-150);
+  --muted: var(--paper-150);
+  --muted-foreground: var(--charcoal-500);
+  --subtle-foreground: var(--charcoal-400);
+  --border: var(--paper-300);
+  --border-strong: var(--paper-400);
+  --input: var(--paper-400);
+  --ring: var(--signal-500);
 
-  --primary: var(--volt-600);
-  --primary-hover: var(--volt-500);
+  /* Buttons are charcoal, as in the reference; red marks identity and state. */
+  --primary: var(--charcoal-900);
+  --primary-hover: var(--charcoal-700);
   --primary-foreground: #ffffff;
-  --accent-blue: var(--volt-400);
-  --link: var(--volt-300);
-  --secondary: var(--navy-800);
-  --secondary-foreground: var(--ink-50);
-  --destructive: #d23c36;
+  --accent-blue: var(--signal-500);
+  --link: var(--signal-600);
+  --secondary: var(--paper-0);
+  --secondary-foreground: var(--charcoal-900);
+  --destructive: var(--signal-600);
   --destructive-foreground: #ffffff;
 
-  --rail: var(--graphite-900);
-  --rail-raised: var(--graphite-800);
-  --rail-foreground: var(--ink-100);
-  --rail-muted: var(--ink-400);
-  --rail-border: #1a2331;
+  --rail: var(--paper-50);
+  --rail-raised: var(--paper-150);
+  --rail-foreground: var(--charcoal-900);
+  --rail-muted: var(--charcoal-500);
+  --rail-border: var(--paper-300);
 
-  /* Passenger status colours: green safe, amber watch, red at risk,
-     deeper red critical. Signal lamps keep their physical colours. */
-  --status-clear: #2fd58c;
-  --status-watch: #ffb547;
-  --status-risk: #ff7466;
-  --status-critical: #ff4f5e;
+  /* Passenger status colours: forest green safe, amber watch, orange-red at
+     risk, deep red critical. Darker than the lamps so text stays readable. */
+  --status-clear: #1d7a4b;
+  --status-watch: #a8650a;
+  --status-risk: #c2410c;
+  --status-critical: #b3141b;
   --clear: var(--status-clear);
-  --clear-tint: color-mix(in oklab, var(--status-clear) 13%, var(--navy-850));
+  --clear-tint: color-mix(in oklab, var(--status-clear) 9%, #fff);
   --watch: var(--status-watch);
-  --watch-tint: color-mix(in oklab, var(--status-watch) 13%, var(--navy-850));
+  --watch-tint: color-mix(in oklab, #e2a400 12%, #fff);
   --risk: var(--status-risk);
-  --risk-tint: color-mix(in oklab, var(--status-risk) 14%, var(--navy-850));
-  --critical: #ff6b76;
-  --critical-tint: color-mix(in oklab, var(--status-critical) 18%, var(--navy-850));
+  --risk-tint: color-mix(in oklab, var(--status-risk) 9%, #fff);
+  --critical: var(--status-critical);
+  --critical-tint: color-mix(in oklab, var(--status-critical) 8%, #fff);
 
-  --fog: #6f86a6;
+  --fog: #8d939b;
   --demo: var(--violet-300);
-  --demo-tint: color-mix(in oklab, var(--violet-500) 14%, var(--navy-900));
+  --demo-tint: color-mix(in oklab, var(--violet-500) 8%, #fff);
 
   /* Component */
-  --signal-housing: #0d1219;
-  --timeline-track: #22365a;
-  --panel-shadow: 0 1px 0 rgb(255 255 255 / 0.03) inset, 0 12px 32px -12px rgb(0 0 0 / 0.55);
-  --float-shadow: 0 24px 60px -16px rgb(0 0 0 / 0.7), 0 0 0 1px rgb(255 255 255 / 0.04);
+  --signal-housing: #1b1d20;
+  --timeline-track: var(--paper-400);
+  --panel-shadow: 0 1px 2px rgb(28 29 31 / 0.04), 0 2px 10px -6px rgb(28 29 31 / 0.08);
+  --float-shadow: 0 22px 48px -18px rgb(28 29 31 / 0.28), 0 0 0 1px rgb(28 29 31 / 0.06);
   --radius: 12px;
 }
 
@@ -207,9 +245,29 @@
   --color-graphite-950: var(--graphite-950);
   --color-graphite-900: var(--graphite-900);
   --color-graphite-800: var(--graphite-800);
+  --color-paper-0: var(--paper-0);
+  --color-paper-50: var(--paper-50);
+  --color-paper-100: var(--paper-100);
+  --color-paper-150: var(--paper-150);
+  --color-paper-200: var(--paper-200);
+  --color-paper-300: var(--paper-300);
+  --color-charcoal-900: var(--charcoal-900);
+  --color-charcoal-700: var(--charcoal-700);
+  --color-charcoal-500: var(--charcoal-500);
+  --color-signal: var(--signal-500);
+  --color-signal-600: var(--signal-600);
+  --color-signal-tint: var(--signal-100);
+  --color-forest-950: var(--forest-950);
+  --color-forest-900: var(--forest-900);
+  --color-forest-850: var(--forest-850);
+  --color-forest-800: var(--forest-800);
+  --color-forest-700: var(--forest-700);
+  --color-forest-300: var(--forest-300);
+  --color-forest-100: var(--forest-100);
 
-  --font-sans: "Atkinson Hyperlegible Next Variable", ui-sans-serif, system-ui, sans-serif;
-  --font-mono: "Atkinson Hyperlegible Mono", ui-monospace, "SFMono-Regular", monospace;
+  --font-sans: "Inter Variable", "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", monospace;
+  --font-display: "IBM Plex Serif", ui-serif, Georgia, serif;
 
   /* Fixed product type scale, ratio ~1.18 */
   --text-xs: 0.75rem;
@@ -258,12 +316,12 @@
     background: var(--background);
     color: var(--foreground);
     font-family: var(--font-sans);
-    font-feature-settings: "kern";
+    font-feature-settings: "kern", "cv11", "ss01";
     -webkit-font-smoothing: antialiased;
   }
   ::selection {
-    background: color-mix(in oklab, var(--volt-500) 45%, transparent);
-    color: #fff;
+    background: color-mix(in oklab, var(--signal-500) 22%, transparent);
+    color: var(--charcoal-950);
   }
   :focus-visible {
     outline: 2px solid var(--ring);
@@ -271,10 +329,10 @@
   }
   input,
   textarea {
-    caret-color: var(--volt-400);
+    caret-color: var(--signal-500);
   }
   input::-webkit-calendar-picker-indicator {
-    filter: invert(0.8);
+    opacity: 0.65;
   }
   /* Train-number suggestions still work as you type; hide Chrome's arrow. */
   input[list]::-webkit-calendar-picker-indicator {
@@ -306,17 +364,28 @@
   }
   /* The stage: the one place with depth and a faint track grid. */
   .stage {
-    background:
-      radial-gradient(120% 90% at 0% 0%, color-mix(in oklab, var(--volt-500) 9%, transparent) 0%, transparent 55%),
-      linear-gradient(180deg, var(--navy-850), var(--navy-900));
+    background: var(--paper-0);
     border: 1px solid var(--border);
-    border-radius: 16px;
+    border-radius: 14px;
     box-shadow: var(--panel-shadow);
+  }
+  /* The connection-status focal panel: deep forest with a fine rail grid. */
+  .forest-panel {
+    color: #f4f7f3;
+    background:
+      radial-gradient(120% 120% at 100% 0%, color-mix(in oklab, var(--forest-700) 55%, transparent) 0%, transparent 60%),
+      linear-gradient(160deg, var(--forest-850), var(--forest-950));
+    border: 1px solid color-mix(in oklab, var(--forest-950) 70%, #000);
+    border-radius: 14px;
+    box-shadow: 0 1px 2px rgb(15 42 31 / 0.25), 0 18px 40px -22px rgb(15 42 31 / 0.55);
+  }
+  .font-display {
+    font-family: var(--font-display);
   }
   .track-grid {
     background-image:
-      linear-gradient(to right, color-mix(in oklab, var(--ink-400) 7%, transparent) 1px, transparent 1px),
-      linear-gradient(to bottom, color-mix(in oklab, var(--ink-400) 7%, transparent) 1px, transparent 1px);
+      linear-gradient(to right, color-mix(in oklab, var(--charcoal-500) 6%, transparent) 1px, transparent 1px),
+      linear-gradient(to bottom, color-mix(in oklab, var(--charcoal-500) 6%, transparent) 1px, transparent 1px);
     background-size: 32px 32px;
     mask-image: radial-gradient(ellipse at 50% 40%, #000 30%, transparent 78%);
   }
@@ -353,8 +422,8 @@
     border-radius: 5px;
     border: 1px solid var(--border-strong);
     border-bottom-width: 2px;
-    background: var(--navy-850);
-    color: var(--ink-300);
+    background: var(--paper-0);
+    color: var(--charcoal-600);
     font-family: var(--font-mono);
     font-size: 0.6875rem;
     line-height: 1;
@@ -364,15 +433,15 @@
 /* Railway track: two rails with sleepers between them. */
 .rail-track {
   background:
-    linear-gradient(var(--rail-line, #2d4468), var(--rail-line, #2d4468)) top / 100% 1.5px no-repeat,
-    linear-gradient(var(--rail-line, #2d4468), var(--rail-line, #2d4468)) bottom / 100% 1.5px no-repeat,
-    repeating-linear-gradient(90deg, color-mix(in oklab, var(--rail-line, #2d4468) 70%, transparent) 0 2px, transparent 2px 9px);
+    linear-gradient(var(--rail-line, #a8a295), var(--rail-line, #a8a295)) top / 100% 1.5px no-repeat,
+    linear-gradient(var(--rail-line, #a8a295), var(--rail-line, #a8a295)) bottom / 100% 1.5px no-repeat,
+    repeating-linear-gradient(90deg, color-mix(in oklab, var(--rail-line, #a8a295) 70%, transparent) 0 2px, transparent 2px 9px);
 }
 .rail-track-v {
   background:
-    linear-gradient(var(--rail-line, #2d4468), var(--rail-line, #2d4468)) left / 1.5px 100% no-repeat,
-    linear-gradient(var(--rail-line, #2d4468), var(--rail-line, #2d4468)) right / 1.5px 100% no-repeat,
-    repeating-linear-gradient(180deg, color-mix(in oklab, var(--rail-line, #2d4468) 70%, transparent) 0 2px, transparent 2px 9px);
+    linear-gradient(var(--rail-line, #a8a295), var(--rail-line, #a8a295)) left / 1.5px 100% no-repeat,
+    linear-gradient(var(--rail-line, #a8a295), var(--rail-line, #a8a295)) right / 1.5px 100% no-repeat,
+    repeating-linear-gradient(180deg, color-mix(in oklab, var(--rail-line, #a8a295) 70%, transparent) 0 2px, transparent 2px 9px);
 }
 /* A soft highlight that travels along the active segment of the route. */
 @keyframes rail-shimmer {
@@ -447,18 +516,18 @@
   width: 28px;
   height: 28px;
   border-radius: 9999px;
-  border: 1px solid var(--border-strong, rgb(255 255 255 / 0.18));
-  background: var(--navy-800, #13223a);
-  color: var(--muted-foreground, #9fb0c8);
+  border: 1px solid var(--border-strong, #d3cec3);
+  background: var(--paper-0, #fff);
+  color: var(--muted-foreground, #63676d);
   transition: color 150ms, background-color 150ms, box-shadow 150ms;
 }
 [data-sonner-toaster] [data-sonner-toast] [data-close-button].fm-toast-close:hover {
   color: var(--foreground, #fff);
-  background: var(--surface-hover, #1c3152);
+  background: var(--surface-hover, #f0ede7);
 }
 [data-sonner-toaster] [data-sonner-toast] [data-close-button].fm-toast-close:focus-visible {
   outline: none;
-  box-shadow: 0 0 0 2px var(--ring, #5c9dff);
+  box-shadow: 0 0 0 2px var(--ring, #d3261e);
 }
 [data-sonner-toaster] [data-sonner-toast] [data-close-button].fm-toast-close svg {
   width: 14px;

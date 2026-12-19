@@ -81,7 +81,7 @@ export function RiskGauge({
           </filter>
         </defs>
         {/* Base track */}
-        <path d={arc(MIN, MAX)} stroke="#17263f" strokeWidth={16} fill="none" strokeLinecap="round" />
+        <path d={arc(MIN, MAX)} stroke="#ebe7df" strokeWidth={16} fill="none" strokeLinecap="round" />
         {/* Zones */}
         {ZONES.map((z) => (
           <path
@@ -98,7 +98,7 @@ export function RiskGauge({
         {fogTo !== null && fogTo !== value ? (
           <motion.path
             d={arc(Math.min(value, fogTo), Math.max(value, fogTo), R - 16)}
-            stroke="#7d94b6"
+            stroke="#a8a295"
             strokeOpacity={0.55}
             strokeWidth={6}
             strokeDasharray="2 4"
@@ -115,8 +115,8 @@ export function RiskGauge({
           const [lx, ly] = point(toAngle(v), R + 26);
           return (
             <g key={v}>
-              <line x1={x0} y1={y0} x2={x1} y2={y1} stroke="#7489a4" strokeWidth={1.5} />
-              <text x={lx} y={ly + 3} textAnchor="middle" fontSize="9" fill="#93a6be" fontFamily="var(--font-mono)">
+              <line x1={x0} y1={y0} x2={x1} y2={y1} stroke="#8a8d92" strokeWidth={1.5} />
+              <text x={lx} y={ly + 3} textAnchor="middle" fontSize="9" fill="#63676d" fontFamily="var(--font-mono)">
                 {v}
               </text>
             </g>
@@ -124,8 +124,8 @@ export function RiskGauge({
         })}
         {/* Needle */}
         <motion.line x1={CX} y1={CY} x2={tipX} y2={tipY} stroke={color} strokeWidth={6} strokeLinecap="round" filter="url(#gauge-glow)" opacity={0.6} />
-        <motion.line x1={CX} y1={CY} x2={tipX} y2={tipY} stroke="#eef3fa" strokeWidth={3} strokeLinecap="round" />
-        <circle cx={CX} cy={CY} r={9} fill="#0d1219" stroke={color} strokeWidth={3} style={{ transition: "stroke 500ms" }} />
+        <motion.line x1={CX} y1={CY} x2={tipX} y2={tipY} stroke="#1c1d1f" strokeWidth={3} strokeLinecap="round" />
+        <circle cx={CX} cy={CY} r={9} fill="#ffffff" stroke={color} strokeWidth={3} style={{ transition: "stroke 500ms" }} />
       </svg>
       <figcaption className={cn("-mt-1 text-center", size === "sm" && "-mt-2")}>
         <p className={cn("font-mono font-bold tabular leading-none", size === "sm" ? "text-2xl" : "text-4xl")} style={{ color }}>

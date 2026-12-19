@@ -33,8 +33,8 @@ export function TrainGlyph({ className, lit = true, cars = 3 }: { className?: st
     <svg viewBox={`0 0 ${width} 16`} width={width} height={16} className={cn("overflow-visible", className)} aria-hidden>
       <defs>
         <linearGradient id={`body-${id}`} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor="#f4f8ff" />
-          <stop offset="1" stopColor="#b9cdea" />
+          <stop offset="0" stopColor="#e3463d" />
+          <stop offset="1" stopColor="#b81f18" />
         </linearGradient>
         <radialGradient id={`lamp-${id}`}>
           <stop offset="0" stopColor="#fff7d6" stopOpacity="0.95" />
@@ -43,18 +43,18 @@ export function TrainGlyph({ className, lit = true, cars = 3 }: { className?: st
       </defs>
       {Array.from({ length: cars - 1 }, (_, i) => (
         <g key={i} transform={`translate(${i * (coachW + gap)} 2)`}>
-          <rect width={coachW} height={11} rx={3} fill="#2c4f86" />
-          <rect x={2.5} y={2.5} width={coachW - 5} height={2.6} rx={1.2} fill="#9cc2ff" opacity={0.85} />
-          <rect y={8.6} width={coachW} height={1.2} fill="#5c9dff" opacity={0.8} />
+          <rect width={coachW} height={11} rx={3} fill="#d3261e" />
+          <rect x={2.5} y={2.5} width={coachW - 5} height={2.6} rx={1.2} fill="#1c1d1f" opacity={0.85} />
+          <rect y={8.6} width={coachW} height={1.2} fill="#f5f3ee" opacity={0.9} />
         </g>
       ))}
       <g transform={`translate(${lx} 1)`}>
         <path d={`M0 3 Q0 1 2 1 H${locoW - 10} Q${locoW - 3} 1 ${locoW} 8 Q${locoW - 3} 13 ${locoW - 10} 13 H2 Q0 13 0 11 Z`} fill={`url(#body-${id})`} />
-        <path d={`M${locoW - 12} 3.2 H${locoW - 8.5} Q${locoW - 4.5} 3.6 ${locoW - 2.6} 7 H${locoW - 12} Z`} fill="#13223a" />
-        <rect x={2.5} y={3.5} width={locoW - 17} height={2.6} rx={1.2} fill="#13223a" opacity={0.85} />
-        <rect y={9.6} width={locoW - 4} height={1.2} fill="#3a86ff" />
+        <path d={`M${locoW - 12} 3.2 H${locoW - 8.5} Q${locoW - 4.5} 3.6 ${locoW - 2.6} 7 H${locoW - 12} Z`} fill="#1c1d1f" />
+        <rect x={2.5} y={3.5} width={locoW - 17} height={2.6} rx={1.2} fill="#1c1d1f" opacity={0.85} />
+        <rect y={9.6} width={locoW - 4} height={1.2} fill="#f5f3ee" />
         {lit ? <circle cx={locoW + 2} cy={9} r={7} fill={`url(#lamp-${id})`} /> : null}
-        <circle cx={locoW - 1.2} cy={9.2} r={1.1} fill={lit ? "#fff7d6" : "#7489a4"} />
+        <circle cx={locoW - 1.2} cy={9.2} r={1.1} fill={lit ? "#fff3c4" : "#8a8d92"} />
       </g>
     </svg>
   );
@@ -202,7 +202,7 @@ export function RailwayTrack({
   const fill = (
     <motion.span
       aria-hidden
-      className={cn("absolute rounded-full bg-gradient-to-r from-volt/70 to-volt shadow-[0_0_14px_rgb(92_157_255/0.55)]", vertical && "bg-gradient-to-b")}
+      className={cn("absolute rounded-full bg-gradient-to-r from-volt/70 to-volt shadow-[0_0_10px_rgb(211_38_30/0.35)]", vertical && "bg-gradient-to-b")}
       style={vertical ? { left: "50%", width: 3, marginLeft: -1.5, top: 0 } : { top: "50%", height: 3, marginTop: -1.5, left: 0 }}
       initial={false}
       animate={vertical ? { height: at(progress) } : { width: at(progress) }}
@@ -220,7 +220,7 @@ export function RailwayTrack({
       {/* Leg 2: planned, dashed */}
       <span
         aria-hidden
-        className={cn("absolute", vertical ? "inset-x-[3px] border-l-2 border-dashed border-[#2b4268]" : "inset-y-[3px] border-t-2 border-dashed border-[#2b4268]")}
+        className={cn("absolute", vertical ? "inset-x-[3px] border-l-2 border-dashed border-[#cfc9bd]" : "inset-y-[3px] border-t-2 border-dashed border-[#cfc9bd]")}
         style={vertical ? { top: at(split), height: size(split, 1) } : { left: at(split), width: size(split, 1) }}
       />
       {fill}
@@ -234,7 +234,7 @@ export function RailwayTrack({
           <span
             className={cn(
               "absolute",
-              vertical ? "rail-shimmer-v inset-x-0 h-1/3 bg-gradient-to-b from-transparent via-white/90 to-transparent" : "rail-shimmer inset-y-0 w-1/3 bg-gradient-to-r from-transparent via-white/90 to-transparent",
+              vertical ? "rail-shimmer-v inset-x-0 h-1/3 bg-gradient-to-b from-transparent via-white to-transparent" : "rail-shimmer inset-y-0 w-1/3 bg-gradient-to-r from-transparent via-white to-transparent",
             )}
           />
         </span>
@@ -289,14 +289,14 @@ export function StationNode({
         "relative grid place-items-center rounded-full outline-none transition-[background-color,border-color,box-shadow,transform] duration-500",
         onClick && "cursor-pointer hover:scale-110 focus-visible:ring-2 focus-visible:ring-ring",
         kind === "transfer"
-          ? "border-2 border-white bg-navy-900"
+          ? "border-2 border-charcoal-900 bg-white"
           : kind === "destination"
-            ? "border-2 border-[#8ebdff] bg-navy-900"
+            ? "border-2 border-signal bg-navy-900"
             : passed
-              ? "border-2 border-volt bg-volt shadow-[0_0_12px_rgb(92_157_255/0.7)]"
-              : "border-2 border-[#4b6a96] bg-navy-900",
+              ? "border-2 border-volt bg-volt shadow-[0_0_8px_rgb(211_38_30/0.45)]"
+              : "border-2 border-[#a8a295] bg-navy-900",
         current && "scale-125",
-        selected && "ring-2 ring-white/70 ring-offset-2 ring-offset-navy-900",
+        selected && "ring-2 ring-signal/60 ring-offset-2 ring-offset-white",
       )}
       style={{
         width: dim,
@@ -307,7 +307,7 @@ export function StationNode({
       }}
     >
       {kind === "transfer" && size === "md" ? <ArrowLeftRight className="size-3 text-white" /> : null}
-      {kind === "destination" && size === "md" ? <Flag className="size-2.5 text-[#8ebdff]" /> : null}
+      {kind === "destination" && size === "md" ? <Flag className="size-2.5 text-signal" /> : null}
       <AnimatePresence>
         {pulse && !reduce ? (
           <motion.span

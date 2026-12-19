@@ -67,11 +67,11 @@ export function ConnectionTimeline({ journey, assessment: a, now, variant = "lig
   const tone = {
     text: "text-foreground",
     muted: board ? "text-rail-muted" : "text-muted-foreground",
-    track: "bg-[#22365a]",
+    track: "bg-paper-300",
     axis: "border-border",
     depLine: "bg-foreground",
-    walk: "bg-[#2c5fae] text-white",
-    fog: stale ? "#566b8a" : "#7d94b6",
+    walk: "bg-charcoal-700 text-white",
+    fog: stale ? "#b4b0a7" : "#8d939b",
   };
 
   const summary = `Train ${journey.firstTrain.number} likely arrives between ${formatTime(a.arrival.earliest)} and ${formatTime(
@@ -268,7 +268,7 @@ export function TimelineLegend({ board, uncertain }: { board?: boolean; uncertai
         Timetable
       </li>
       <li className="flex items-center gap-1.5">
-        <span className={cn("inline-block h-2.5 w-3 rounded-sm", "bg-[#2c5fae]")} />
+        <span className={cn("inline-block h-2.5 w-3 rounded-sm", "bg-charcoal-700")} />
         Platform change
       </li>
       <li className="flex items-center gap-1.5">

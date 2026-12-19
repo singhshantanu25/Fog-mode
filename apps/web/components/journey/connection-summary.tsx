@@ -81,7 +81,7 @@ function Platform({ value }: { value?: string }) {
           transition={springs.snappy}
           className={cn(
             "inline-grid min-w-6 place-items-center rounded-md px-1.5 font-mono text-sm font-bold tabular transition-[background-color,box-shadow] duration-700",
-            changedFrom ? "bg-volt text-navy-950 shadow-[0_0_14px_var(--volt-400)]" : "bg-white/10 text-foreground",
+            changedFrom ? "bg-volt text-white shadow-[0_0_10px_rgb(211_38_30/0.4)]" : "bg-muted text-foreground",
           )}
         >
           {value}
@@ -124,7 +124,7 @@ export function ConnectionGap({ journey: j, assessment: a }: { journey: Journey;
         <span className="rail-track absolute inset-x-0 top-[34px] h-[8px] -translate-y-1/2" />
         {/* walk + margin */}
         <motion.span
-          className="absolute top-[34px] h-[10px] -translate-y-1/2 rounded-l-full bg-[#2c5fae]"
+          className="absolute top-[34px] h-[10px] -translate-y-1/2 rounded-l-full bg-charcoal-700"
           initial={false}
           animate={{ left: `${pct(arrive)}%`, width: `${pct(walkEnd) - pct(arrive)}%` }}
           transition={spring}
@@ -334,7 +334,7 @@ export function ConnectionSummary({
           const Icon = EXPLAIN_ICON[r.key];
           return (
             <motion.li key={r.key} variants={{ hidden: { opacity: 0, x: -8 }, show: { opacity: 1, x: 0 } }} className="flex gap-3 text-[0.9375rem] leading-relaxed">
-              <span className="mt-0.5 grid size-7 shrink-0 place-items-center rounded-full bg-white/5 text-volt">
+              <span className="mt-0.5 grid size-7 shrink-0 place-items-center rounded-full bg-signal-tint text-volt">
                 <Icon className="size-3.5" />
               </span>
               <span className="min-w-0">
@@ -352,7 +352,7 @@ export function ConnectionSummary({
 
       <div className="mt-6 flex flex-wrap gap-2">
         {alt ? (
-          <Button size="lg" onClick={() => setFindOpen(true)} className="bg-[color:var(--status-risk)] text-navy-950 shadow-none hover:bg-[#ff8a7e]">
+          <Button size="lg" onClick={() => setFindOpen(true)} className="bg-[color:var(--status-risk)] text-white shadow-none hover:bg-[#9a3412]">
             <Route /> Find another connection
           </Button>
         ) : context === "overview" ? (

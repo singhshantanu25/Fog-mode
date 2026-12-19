@@ -113,7 +113,7 @@ export function AlertRow({
           <span className="mt-0.5 line-clamp-2 block text-sm text-muted-foreground">{alert.message}</span>
           {journeyLabel ? <span className="mt-1 block truncate pr-20 text-xs text-link">{journeyLabel}</span> : null}
         </span>
-        {unread ? <span aria-label="Unread" className="absolute right-2 top-2 size-2 rounded-full bg-volt shadow-[0_0_8px_var(--volt-400)]" /> : null}
+        {unread ? <span aria-label="Unread" className="absolute right-2 top-2 size-2 rounded-full bg-volt shadow-[0_0_6px_rgb(211_38_30/0.45)]" /> : null}
       </button>
       {onHistory ? (
         <button
@@ -218,7 +218,7 @@ export function AlertDetail({
                 aria-hidden
                 className={cn(
                   "absolute -left-5 top-1 size-[11px] rounded-full border-2",
-                  isThis ? "border-volt bg-volt" : hHeld ? "border-border-strong bg-navy-900" : "border-[#5c7aa6] bg-navy-900",
+                  isThis ? "border-volt bg-volt" : hHeld ? "border-border-strong bg-navy-900" : "border-[#a8a295] bg-navy-900",
                 )}
               />
               <p className={cn("text-sm", isThis ? "font-bold" : hHeld ? "text-muted-foreground" : "font-medium")}>

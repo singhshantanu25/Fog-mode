@@ -66,18 +66,36 @@ async function backupDefaults(id: string): Promise<JourneyFormValues | null> {
   }
 }
 
+/**
+ * Trains, boarding, change station and date carried over from the planner
+ * on the Plan Journey page. Only digit train numbers, station codes and an
+ * ISO date are taken; the form still looks every value up again.
+ */
+function plannerDefaults(q: URLSearchParams): JourneyFormValues | null {
+  const first = q.get("first") ?? "";
+  const second = q.get("second") ?? "";
+  const board = (q.get("board") ?? "").toUpperCase();
+  const via = (q.get("via") ?? "").toUpperCase();
+  const date = q.get("date") ?? "";
+  if (!/^\d{5}$/.test(first) || !/^\d{5}$/.test(second) || !/^[A-Z]{1,6}$/.test(board) || !/^[A-Z]{1,6}$/.test(via) || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return null;
+  return { ...defaults(), firstTrainNumber: first, secondTrainNumber: second, boardingStationCode: board, transferStationCode: via, journeyDate: date };
+}
+
 function NewJourney() {
   const router = useRouter();
-  const like = useSearchParams().get("like");
+  const params = useSearchParams();
+  const like = params.get("like");
+  const planned = like ? null : plannerDefaults(params);
   const create = useCreateJourney();
   const [initial, setInitial] = useState<JourneyFormValues | null>(null);
   useEffect(() => {
     let live = true;
     if (like) void backupDefaults(like).then((v) => live && setInitial(v ?? defaults()));
-    else setInitial(defaults());
+    else setInitial(planned ?? defaults());
     return () => {
       live = false;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [like]);
   return (
     <>
@@ -92,10 +110,10 @@ function NewJourney() {
       {initial ? (
         <JourneyForm
           defaultValues={initial}
-          initialStep={like ? 1 : 0}
+          initialStep={like || planned ? 1 : 0}
           submitLabel="Start monitoring"
           pendingLabel="Starting monitoring"
-          onCancel={() => router.push("/dashboard/")}
+          onCancel={() => router.push(planned ? "/dashboard/" : "/journeys/")}
           onSubmit={async (values) => {
             const journey = await create.mutateAsync(values);
             toast.success("Monitoring started", {

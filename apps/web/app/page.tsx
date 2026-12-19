@@ -74,12 +74,14 @@ export default function LandingPage() {
       <main>
         <section className="mx-auto grid max-w-[1240px] items-center gap-10 px-5 pb-4 pt-8 sm:px-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,36rem)] lg:gap-14 lg:pb-6 lg:pt-14">
           <Reveal className="max-w-xl">
-            <h1 className="text-4xl font-extrabold leading-[1.05] tracking-[-0.03em] sm:text-5xl lg:text-[3.5rem]">
-              Know if you&apos;ll make your connection, even when updates go quiet.
+            <h1 className="font-display text-[2.6rem] font-bold leading-[1.03] tracking-[-0.015em] sm:text-[3.3rem] lg:text-[3.7rem]">
+              Never Miss
+              <br />
+              Your Next Train<span className="text-signal">.</span>
             </h1>
             <p className="mt-5 max-w-[34rem] text-lg leading-relaxed text-muted-foreground">
-              Fog Mode watches your first train, works out how long the platform change really takes, and tells you when your connecting train
-              is at risk, while there&apos;s still time to do something about it.
+              Real-time tracking, smart risk analysis, and timely alerts for your train connections. Fog Mode watches your first train, works out
+              how long the platform change really takes, and tells you when your connecting train is at risk, while there&apos;s still time to act.
             </p>
             <div className="mt-8 flex flex-col gap-3 sm:flex-row">
               <Button asChild size="lg">

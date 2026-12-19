@@ -21,7 +21,7 @@ export function Switch({ className, ...props }: React.ComponentProps<typeof Swit
   return (
     <SwitchPrimitive.Root
       className={cn(
-        "peer inline-flex h-6 w-10 shrink-0 cursor-pointer items-center rounded-full border border-transparent bg-[#2b4268] transition-colors duration-150",
+        "peer inline-flex h-6 w-10 shrink-0 cursor-pointer items-center rounded-full border border-transparent bg-[#d8d3c8] transition-colors duration-150",
         "data-[state=checked]:bg-primary disabled:cursor-not-allowed disabled:opacity-50",
         className,
       )}
@@ -36,7 +36,7 @@ export function Checkbox({ className, ...props }: React.ComponentProps<typeof Ch
   return (
     <CheckboxPrimitive.Root
       className={cn(
-        "peer mt-0.5 grid size-5 shrink-0 cursor-pointer place-items-center rounded-[5px] border border-input bg-navy-950/60 transition-colors",
+        "peer mt-0.5 grid size-5 shrink-0 cursor-pointer place-items-center rounded-[5px] border border-input bg-white transition-colors",
         "data-[state=checked]:border-primary data-[state=checked]:bg-primary data-[state=checked]:text-primary-foreground",
         "aria-invalid:border-critical",
         className,
@@ -61,8 +61,8 @@ export function SelectTrigger({
   return (
     <SelectPrimitive.Trigger
       className={cn(
-        "flex h-10 w-full cursor-pointer items-center justify-between gap-2 rounded-lg border border-input bg-navy-950/60 px-3 text-base text-foreground transition-[border-color,box-shadow] duration-150",
-        "hover:border-[#3a5684] focus-visible:border-ring focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/25",
+        "flex h-10 w-full cursor-pointer items-center justify-between gap-2 rounded-lg border border-input bg-white px-3 text-base text-foreground transition-[border-color,box-shadow] duration-150",
+        "hover:border-[#c9c3b6] focus-visible:border-ring focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/25",
         "data-[placeholder]:text-muted-foreground aria-invalid:border-critical [&>span]:truncate",
         className,
       )}

@@ -62,7 +62,7 @@ function Action({
       disabled={disabled}
       className={cn(
         "group flex w-full cursor-pointer items-start gap-2.5 rounded-lg border border-border bg-navy-900/60 px-3 py-2 text-left text-sm transition-[background-color,border-color,transform] duration-150",
-        "hover:border-[#3a5684] hover:bg-surface-hover active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-45",
+        "hover:border-[#c9c3b6] hover:bg-surface-hover active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-45",
         active && "border-volt/50",
       )}
     >
@@ -161,7 +161,7 @@ function SimulatorPanel({
                 disabled={busy}
                 onClick={() => run({ type: "TRAIN_LOCATION", status: b.status })}
                 aria-label={b.aria}
-                className="flex cursor-pointer flex-col items-center gap-0.5 rounded-lg border border-border bg-navy-900/60 px-1 py-2 text-sm font-semibold transition-[background-color,border-color,transform] hover:border-[#3a5684] hover:bg-surface-hover active:scale-95 disabled:cursor-not-allowed disabled:opacity-45"
+                className="flex cursor-pointer flex-col items-center gap-0.5 rounded-lg border border-border bg-navy-900/60 px-1 py-2 text-sm font-semibold transition-[background-color,border-color,transform] hover:border-[#c9c3b6] hover:bg-surface-hover active:scale-95 disabled:cursor-not-allowed disabled:opacity-45"
               >
                 <b.icon className="size-4 text-demo" />
                 {b.label}
@@ -184,7 +184,7 @@ function SimulatorPanel({
                 disabled={busy}
                 onClick={() => run({ type: "DELAY_CHANGE", deltaMinutes: b.d })}
                 aria-label={b.d > 0 ? `Delay increases by ${b.d} minutes` : `Delay decreases by ${-b.d} minutes`}
-                className="inline-flex h-10 cursor-pointer items-center justify-center gap-1 rounded-lg border border-border bg-navy-900/60 text-sm font-semibold tabular transition-[background-color,border-color,transform] hover:border-[#3a5684] hover:bg-surface-hover active:scale-95 disabled:cursor-not-allowed disabled:opacity-45"
+                className="inline-flex h-10 cursor-pointer items-center justify-center gap-1 rounded-lg border border-border bg-navy-900/60 text-sm font-semibold tabular transition-[background-color,border-color,transform] hover:border-[#c9c3b6] hover:bg-surface-hover active:scale-95 disabled:cursor-not-allowed disabled:opacity-45"
               >
                 <b.icon className={cn("size-3.5", b.d > 0 ? "text-risk" : "text-clear")} />
                 {b.label}
