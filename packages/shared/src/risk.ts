@@ -5,6 +5,7 @@ import { estimateTransfer } from "./transfer";
 import type {
   ArrivalEstimate,
   Confidence,
+  DepartureEstimate,
   FreshnessState,
   Journey,
   RiskAssessment,
@@ -202,8 +203,10 @@ export function assessRisk(input: AssessInput): RiskAssessment {
   const arrivalObs = latestObservation(observations, "ARRIVAL_STATUS");
   const departureObs = latestObservation(observations, "DEPARTURE_PLATFORM");
   const age = dataAgeMinutes(arrivalObs, now);
-  const minutesToDeparture = exactMinutesBetween(now, journey.secondTrain.scheduledDeparture);
-  const interval = checkIntervalMinutes(minutesToDeparture, config);
+  // Polling cadence follows the timetable, as the dispatcher does.
+  const interval = checkIntervalMinutes(exactMinutesBetween(now, journey.secondTrain.scheduledDeparture), config);
+  const departureEstimate = estimateDeparture(journey, departureObs, now, interval, config);
+  const minutesToDeparture = exactMinutesBetween(now, departureEstimate.planned);
   const freshness = classifyFreshness(age, config, interval);
   const arrivedAt = confirmedArrivalAt(observations, journey.transferStation.code);
   const arrival = estimateArrival(journey, arrivalObs, age, config, freshnessLimits(interval, config).fresh, {
@@ -218,7 +221,11 @@ export function assessRisk(input: AssessInput): RiskAssessment {
     "ARRIVAL_STATUS",
   );
   const currentArrivalPlatform = arrivalPlatformObs?.platform ?? journey.expectedArrivalPlatform;
-  const currentDeparturePlatform = departureObs?.platform ?? journey.expectedDeparturePlatform;
+  const departurePlatformObs = latestObservation(
+    observations.filter((o) => o.platform),
+    "DEPARTURE_PLATFORM",
+  );
+  const currentDeparturePlatform = departurePlatformObs?.platform ?? journey.expectedDeparturePlatform;
 
   const transfer = estimateTransfer(
     {
@@ -233,7 +240,7 @@ export function assessRisk(input: AssessInput): RiskAssessment {
   );
 
   const safety = journey.preferences.safetyBufferMinutes;
-  const departure = journey.secondTrain.scheduledDeparture;
+  const departure = departureEstimate.planned;
   const planningArrival: RiskAssessment["planningArrival"] =
     arrivedAt || (freshness === "FRESH" && arrival.basis === "observed") ? "expected" : "latest";
   const planningTime = planningArrival === "expected" ? arrival.expected : arrival.latest;
@@ -304,13 +311,25 @@ export function assessRisk(input: AssessInput): RiskAssessment {
   if (transfer.stationDelayMinutes > 0) {
     reasons.push(`That includes ${transfer.stationDelayMinutes} min reported extra at ${station} (crowding or a closed route).`);
   }
+  const t2 = journey.secondTrain.number;
+  if (departureEstimate.basis === "live-delay") {
+    reasons.push(
+      `Train ${t2} is reported ${departureEstimate.reportedDelayMinutes} min late. We count ${departureEstimate.creditedDelayMinutes} min of that, because it could make up time.`,
+    );
+  } else if (departureEstimate.reportedDelayMinutes > 0) {
+    reasons.push(
+      `Train ${t2} is reported ${departureEstimate.reportedDelayMinutes} min late, but we plan on its timetable time in case it makes up the delay.`,
+    );
+  } else if (departureObs && departureObs.delayMinutes > 0) {
+    reasons.push(`Train ${t2} was reported late, but that update is old, so we plan on its timetable time.`);
+  }
   reasons.push(
     bufferMinutes >= 0
       ? `That leaves ${bufferMinutes} min spare after your ${safety} min safety margin.`
       : `That is ${Math.abs(bufferMinutes)} min short once your ${safety} min safety margin is kept.`,
   );
 
-  const { headline, recommendedAction } = describe(state, uncertain, {
+  const described = describe(state, uncertain, {
     station,
     interval,
     toPlatform: transfer.toPlatform,
@@ -318,6 +337,11 @@ export function assessRisk(input: AssessInput): RiskAssessment {
     departed: minutesToDeparture < 0,
     checks: checkSchedulePhrase(minutesToDeparture, interval, config),
   });
+  const headline = described.headline;
+  const recommendedAction =
+    departureEstimate.basis === "live-delay" && minutesToDeparture >= 0
+      ? `${described.recommendedAction} ${departureDependence(journey, departureEstimate)}`
+      : described.recommendedAction;
 
   return {
     journeyId: journey.id,
@@ -338,12 +362,51 @@ export function assessRisk(input: AssessInput): RiskAssessment {
     uncertain,
     arrivalConfirmed: Boolean(arrivedAt),
     latestObservationId: arrivalObs?.observationId,
+    departure: departureEstimate,
     currentArrivalPlatform,
     currentDeparturePlatform,
     headline,
     recommendedAction,
     reasons,
   };
+}
+
+/**
+ * The connecting train's departure to plan against. A fresh report that it is
+ * running late moves the planned departure later, but only by the delay
+ * beyond a make-up allowance and never past a cap, so the engine doesn't
+ * count on time the train might recover. A stale or missing report, or one
+ * at or under the allowance, keeps the timetable time. The planned departure
+ * is never earlier than the timetable: a train doesn't leave early.
+ */
+export function estimateDeparture(
+  journey: Journey,
+  departureObs: TrainObservation | undefined,
+  now: string,
+  interval: number,
+  config: EngineConfig = DEFAULT_ENGINE_CONFIG,
+): DepartureEstimate {
+  const scheduled = journey.secondTrain.scheduledDeparture;
+  const age = dataAgeMinutes(departureObs, now);
+  const fresh = age !== null && age < freshnessLimits(interval, config).fresh;
+  const reported = fresh && departureObs ? Math.max(0, Math.round(departureObs.delayMinutes)) : 0;
+  const credited = Math.min(
+    Math.max(0, reported - config.departure.makeUpAllowanceMinutes),
+    Math.max(0, config.departure.maxCreditedDelayMinutes),
+  );
+  return {
+    scheduled,
+    planned: credited > 0 ? addMinutes(scheduled, credited) : scheduled,
+    reportedDelayMinutes: reported,
+    creditedDelayMinutes: credited,
+    basis: credited > 0 ? "live-delay" : "timetable",
+  };
+}
+
+/** The sentence every message carries when the result leans on train 2 running late. */
+export function departureDependence(journey: Journey, d: DepartureEstimate | undefined): string {
+  if (!d || d.basis !== "live-delay") return "";
+  return `This counts on train ${journey.secondTrain.number} leaving about ${d.creditedDelayMinutes} min late, as last reported; we'll warn you if that changes.`;
 }
 
 /**

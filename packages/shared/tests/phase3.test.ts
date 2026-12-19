@@ -18,6 +18,8 @@ import {
   type StationLayout,
   type TrainObservation,
   whatIfExtraDelay,
+  emptyAlertMemory,
+  evaluateAlerts,
 } from "../src";
 
 const PLATFORMS = ["1", "2", "3", "4", "5", "6", "7", "8", "9"];
@@ -244,5 +246,76 @@ describe("check-schedule wording (live test on 19 Dec found a false promise)", (
     expect(far.recommendedAction).toMatch(/Live checks start 4 hours before your connecting train leaves/);
     const soon = assessAt(now, { arrival: 60, departure: 110 }, []);
     expect(soon.recommendedAction).not.toMatch(/Live checks start/);
+  });
+});
+
+describe("connecting train's own delay (decided 19 Dec after the live test)", () => {
+  const now = "2026-12-20T03:00:00.000Z";
+  const dep = (delay: number, minutesAgo = 0, platform?: string): TrainObservation => ({
+    observationId: `obs_dep_${delay}_${minutesAgo}_${platform ?? "-"}`,
+    journeyId: "jrn_phase3",
+    kind: "DEPARTURE_PLATFORM",
+    trainNumber: "15159",
+    stationCode: "TEST",
+    delayMinutes: delay,
+    platform,
+    observedAt: addMinutes(now, -minutesAgo),
+    receivedAt: addMinutes(now, -minutesAgo),
+    dataSource: "LIVE_PROVIDER",
+  });
+  // The live case: first train 81 min late, connection timetabled 70 min after its
+  // arrival, connecting train reported 115 min late.
+  const live = { arrival: 120, departure: 190 };
+
+  it("without the connecting train's delay the live case looks lost", () => {
+    const a = assessAt(now, live, [fresh(now, 81)]);
+    expect(a.state).toBe("CRITICAL");
+    expect(a.departure?.basis).toBe("timetable");
+  });
+
+  it("with a fresh report it counts the delay beyond 15 min, capped at 60, and says so", () => {
+    const a = assessAt(now, live, [fresh(now, 81), dep(115)]);
+    expect(a.departure).toMatchObject({ reportedDelayMinutes: 115, creditedDelayMinutes: 60, basis: "live-delay" });
+    expect(a.departure!.planned).toBe(addMinutes(now, 190 + 60));
+    expect(a.state).not.toBe("CRITICAL");
+    expect(a.reasons.join(" ")).toMatch(/reported 115 min late\. We count 60 min/);
+    expect(a.recommendedAction).toMatch(/counts on train 15159 leaving about 60 min late/);
+  });
+
+  it("a small reported delay is not counted (the train may make it up)", () => {
+    const a = assessAt(now, live, [fresh(now, 81), dep(12)]);
+    expect(a.departure).toMatchObject({ creditedDelayMinutes: 0, basis: "timetable" });
+    expect(a.departure!.planned).toBe(addMinutes(now, 190));
+  });
+
+  it("an old report is not counted", () => {
+    const a = assessAt(now, live, [fresh(now, 81), dep(115, 60)]);
+    expect(a.departure?.basis).toBe("timetable");
+    expect(a.state).toBe("CRITICAL");
+  });
+
+  it("never plans a departure before the timetable, and more delay never shrinks the buffer", () => {
+    let last = -Infinity;
+    for (const d of [0, 10, 15, 16, 40, 75, 200]) {
+      const a = assessAt(now, live, [fresh(now, 30), dep(d)]);
+      expect(Date.parse(a.departure!.planned)).toBeGreaterThanOrEqual(Date.parse(a.departure!.scheduled));
+      expect(a.bufferMinutes).toBeGreaterThanOrEqual(last);
+      last = a.bufferMinutes;
+    }
+  });
+
+  it("keeps the platform from an earlier report when a later one only has a delay", () => {
+    const a = assessAt(now, live, [fresh(now, 0), dep(0, 5, "9"), dep(40, 0)]);
+    expect(a.currentDeparturePlatform).toBe("9");
+  });
+
+  it("alerts based on the connecting train's delay say they depend on it", () => {
+    const first = assessAt(now, live, [fresh(now, 0)]);
+    const { memory } = evaluateAlerts({ journey: journeyAt(now, live), assessment: first, memory: emptyAlertMemory(), now, trigger: "observation" });
+    const later = assessAt(now, live, [fresh(now, 81), dep(115)]);
+    const out = evaluateAlerts({ journey: journeyAt(now, live), assessment: later, memory, now, trigger: "observation" });
+    const sent = out.decisions.filter((d) => d.notify);
+    expect(sent.length).toBeGreaterThan(0);
+    for (const d of sent) expect(d.message).toMatch(/counts on train 15159/);
   });
 });

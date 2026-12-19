@@ -81,14 +81,19 @@ export function snapshotToObservations(snapshot: TrainRunSnapshot, watches: Watc
           dataSource,
         });
       }
-    } else if (stop.platform) {
+    } else {
+      // The connecting train: its platform, and its delay, which the engine
+      // counts on only in part (see estimateDeparture). The stop's own
+      // departure delay wins; otherwise the train's running delay.
+      const delay = Math.round(stop.departureDelayMinutes ?? snapshot.delayMinutes ?? 0);
+      if (!stop.platform && delay === 0) continue;
       out.push({
-        observationId: stableId("obs", snapshot.provider, snapshot.trainNumber, snapshot.startDate, w.stationCode, "DEPARTURE_PLATFORM", snapshot.providerUpdatedAt, stop.platform),
+        observationId: stableId("obs", snapshot.provider, snapshot.trainNumber, snapshot.startDate, w.stationCode, "DEPARTURE_PLATFORM", snapshot.providerUpdatedAt, stop.platform, delay),
         journeyId: "",
         kind: "DEPARTURE_PLATFORM",
         trainNumber: snapshot.trainNumber,
         stationCode: w.stationCode,
-        delayMinutes: stop.departureDelayMinutes ?? 0,
+        delayMinutes: delay,
         platform: stop.platform,
         observedAt: snapshot.providerUpdatedAt,
         receivedAt: snapshot.fetchedAt,

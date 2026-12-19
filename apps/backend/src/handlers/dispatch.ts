@@ -30,7 +30,7 @@ export function makeDispatchHandler(deps: Deps) {
       due += records.length;
       for (const r of records) {
         try {
-          if (shouldComplete(r.journey, now)) {
+          if (shouldComplete(r.journey, now, r.lastAssessment?.departure?.planned)) {
             await deps.journeys.save({ ...r, journey: { ...r.journey, status: "COMPLETED", updatedAt: now }, nextCheckAt: undefined });
             await deps.events.publish([createEvent("JourneyCompleted", SOURCE, { journeyId: r.journey.id, reason: "DEPARTED" }, { eventId: newId("evt"), occurredAt: now })]);
             completed++;
@@ -44,7 +44,7 @@ export function makeDispatchHandler(deps: Deps) {
         }
       }
     }
-    const checks = planTrainChecks(claimed.map((r) => r.journey), now);
+    const checks = planTrainChecks(claimed.map((r) => r.journey), now, (j) => claimed.find((r) => r.journey.id === j.id)?.lastAssessment?.departure?.planned);
     await deps.events.publish(
       checks.map((c) => createEvent("TrainStatusCheckRequested", SOURCE, c, { eventId: newId("evt"), occurredAt: now })),
     );

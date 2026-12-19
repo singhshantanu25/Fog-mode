@@ -32,7 +32,7 @@ export async function evaluateJourney(deps: Deps, journeyId: string, opts: Evalu
     if (record.journey.status !== "MONITORING") return "skipped";
     const now = deps.clock();
     try {
-      if (shouldComplete(record.journey, now)) {
+      if (shouldComplete(record.journey, now, record.lastAssessment?.departure?.planned)) {
         await complete(deps, record, now);
         return "completed";
       }
@@ -69,15 +69,24 @@ async function evaluateOnce(deps: Deps, record: JourneyRecord, now: string, opts
   // its polling window is open, rather than waiting a full interval.
   const neverFetched = !observations.some((o) => o.kind === "ARRIVAL_STATUS");
   const windowOpens = Date.parse(initialNextCheckAt(journey, now));
+  const backoffUntil = opts.retryAfterSeconds
+    ? new Date(Date.parse(now) + opts.retryAfterSeconds * 1000).toISOString()
+    : record.backoffUntil && Date.parse(record.backoffUntil) > Date.parse(now)
+      ? record.backoffUntil
+      : undefined;
   const nextCheckAt = new Date(
     opts.trigger === "journey-change" && neverFetched
       ? windowOpens
-      : Math.max(Date.parse(nextCheckAfter(result.assessment, now, opts.retryAfterSeconds)), windowOpens),
+      : Math.max(
+          Date.parse(nextCheckAfter(result.assessment, now, opts.retryAfterSeconds)),
+          windowOpens,
+          backoffUntil ? Date.parse(backoffUntil) : 0,
+        ),
   ).toISOString();
   // Journey memory and new alerts are written in one transaction, so an
   // alert exists if and only if the saved memory accounts for it.
   const committed = await deps.evaluations.commit(
-    { ...record, alertMemory: result.memory, lastAssessment: result.assessment, nextCheckAt },
+    { ...record, alertMemory: result.memory, lastAssessment: result.assessment, nextCheckAt, backoffUntil },
     result.alerts,
   );
   const pending = committed.alerts.filter((x) => x.deliveryStatus === "PENDING");

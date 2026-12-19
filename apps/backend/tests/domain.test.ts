@@ -56,13 +56,13 @@ describe("monitoring plan", () => {
   it("shares one provider call per train run across journeys", () => {
     const a = journey({}, "jrn_a");
     const b = journey({ label: "Second" }, "jrn_b");
-    const checks = planTrainChecks([a, b], T0); // 200 min to departure: train 1 only
-    expect(checks).toHaveLength(1);
-    expect(checks[0]!.trainNumber).toBe("12417");
+    const checks = planTrainChecks([a, b], T0); // 200 min to departure: both trains, one call each
+    expect(checks.map((c) => c.trainNumber)).toEqual(["12417", "15159"]);
     expect(checks[0]!.serviceDate).toBe("2026-12-20");
     expect(checks[0]!.watches.map((w) => w.journeyId)).toEqual(["jrn_a", "jrn_b"]);
+    expect(checks[1]!.watches.map((w) => w.journeyId)).toEqual(["jrn_a", "jrn_b"]);
   });
-  it("adds the connecting train for its platform in the final 90 minutes", () => {
+  it("watches the connecting train (platform and delay) through the whole window", () => {
     const checks = planTrainChecks([journey()], "2026-12-20T05:00:00.000Z");
     expect(checks.map((c) => c.trainNumber).sort()).toEqual(["12417", "15159"]);
   });

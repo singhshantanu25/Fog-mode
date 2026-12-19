@@ -246,9 +246,11 @@ notifier. No scenario calls SNS.
 1. **No sign-in.** Anyone with the API address can list and read journeys. The
    API is throttled at 10 requests a second, but it is not private. This is
    the biggest gap before real passengers use it.
-2. **The connecting train's own delay is ignored.** The engine uses its
-   scheduled departure. That errs toward false alarms, never missed ones, but
-   it can over-warn.
+2. **The connecting train's delay is counted only in part** (D.7, change 17).
+   Anything up to 15 min is ignored and at most 60 min is counted. Both
+   limits are judgement values, not tuned on data. If the connecting train
+   makes up more than that, the engine would be too optimistic; every
+   message that relies on it says so.
 3. **One rail provider.** There is no cross-check, so if RailRadar is wrong,
    Fog Mode is wrong. RailRadar is not affiliated with Indian Railways.
 4. **No surveyed station layouts.** Live transfers are the 12 min default
@@ -272,11 +274,11 @@ All run in the audit sandbox on the final code:
 | Check | Command | Result |
 | --- | --- | --- |
 | Type check, all workspaces | `npm run typecheck` | clean |
-| Shared engine tests | `npm test -w packages/shared` | 77 passed |
-| Backend tests | `npm test -w apps/backend` | 73 passed |
+| Shared engine tests | `npm test -w packages/shared` | 84 passed |
+| Backend tests | `npm test -w apps/backend` | 74 passed |
 | Event contract tests | `npm test -w packages/event-contracts` | 5 passed |
 | Infrastructure assertions | `npm test -w infrastructure/cdk` | 16 passed |
-| **Total** | | **171 passed, 0 failed, 0 skipped** (95 before the audit) |
+| **Total** | | **179 passed, 0 failed, 0 skipped** (95 before the audit) |
 | Scenarios | `npm run scenarios -w apps/backend` | 10/10 pass |
 | CDK synth | `npm run synth` | succeeds |
 | Web build | `npm run build` | 8 static routes |
@@ -404,13 +406,42 @@ Otherwise the train's running delay is used. The regression test reproduces
 the live case and fails on the previous code. Deploying it needs another
 redeploy. `--rail` now also prints each stop's status and provenance.
 
-**Open design question, shown by this run.** The engine plans against the
-connecting train's *timetable* departure (limitation 2 in C.5). Once it
-sees 12418's 81-min delay, it will judge the connection CRITICAL: arrival
-about 08:21 against an 08:10 departure. But 15017 is itself about 115 min
-late, so in reality the change is likely fine. That is a false "connection
-lost" alert. Using the connecting train's live delay would remove it, but
-trains can make up time, so this is a judgement call for the owner.
+**Evidence of the bug before the fix.** At 05:26 IST the deployed engine
+reported CLEAR, LOW confidence, "No status update for train 12418 yet",
+delay 0 and 41 min spare, while RailRadar said the train was 81 min late.
+
+**Design change 17: the connecting train's own delay now counts, cautiously.**
+The engine used to plan against the connecting train's *timetable*
+departure (limitation 2 in C.5). With 12418 81 min late, it would have
+called the connection CRITICAL (arrival about 08:21 against 08:10), even
+though 15017 was itself 115 min late. The owner left the choice to us, and
+we chose to count the delay, with these rules:
+- Only a FRESH report counts. An old one falls back to the timetable.
+- The first 15 min of the reported delay are never counted, because the
+  train may make that up.
+- At most 60 min is ever counted. Both limits are configurable
+  (`departure.makeUpAllowanceMinutes`, `departure.maxCreditedDelayMinutes`).
+- The planned departure is never earlier than the timetable.
+- Every message that relies on it says so ("This counts on train 15017
+  leaving about 60 min late, as last reported"). The assistant is told the
+  same.
+- The connecting train is now fetched through the whole 4-hour window, not
+  only the last 90 min. Monitoring ends 30 min after the *planned*
+  departure, so a late connecting train is still watched.
+- A rate-limit back-off from RailRadar is now stored on the journey, so the
+  second train's update can't pull the next check earlier than RailRadar
+  allows.
+- The cost is about one extra RailRadar call per poll.
+
+Eight new tests cover this, including the live case as a fixture:
+- 81 min late into PRYJ, and 115 min late on the connection
+- CRITICAL without the connecting train's report, not CRITICAL with it
+- an old report is not counted
+- a small delay is not counted
+- the planned departure is never before the timetable
+- more delay never shrinks the buffer
+- the platform is kept from an earlier report
+- alert wording says what it depends on
 
 ### D.6 Live evidence still to collect
 

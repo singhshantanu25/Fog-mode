@@ -66,6 +66,7 @@ export class DynamoJourneyRepository implements JourneyRepository {
       alertMemory: r.alertMemory,
       lastAssessment: r.lastAssessment,
       nextCheckAt: r.nextCheckAt,
+      backoffUntil: r.backoffUntil,
       monitorBucket: monitoring ? monitorBucket(shardFor(r.journey.id, this.shards)) : undefined,
       itemVersion: version,
       // Keep finished journeys for 30 days after the connection, then let DynamoDB expire them.
@@ -80,6 +81,7 @@ export class DynamoJourneyRepository implements JourneyRepository {
       alertMemory: i.alertMemory as JourneyRecord["alertMemory"],
       lastAssessment: i.lastAssessment as JourneyRecord["lastAssessment"],
       nextCheckAt: i.nextCheckAt as string | undefined,
+      backoffUntil: i.backoffUntil as string | undefined,
       itemVersion: Number(i.itemVersion ?? 0),
     };
   }

@@ -1,5 +1,6 @@
 import { addMinutes, istDate, type Journey } from "@fog-mode/shared";
 import type { EventPayload } from "@fog-mode/event-contracts";
+import { effectiveDeparture } from "./journey";
 import { DEPARTURE_PLATFORM_WINDOW_MINUTES, POLL_WINDOW_MINUTES } from "./live-config";
 
 export type TrainCheck = EventPayload<"TrainStatusCheckRequested">;
@@ -28,7 +29,7 @@ export function initialNextCheckAt(journey: Journey, now: string): string {
  * Turn due journeys into one check per train run. Several journeys watching
  * the same train share one provider call, which matters on a 500-call plan.
  */
-export function planTrainChecks(journeys: Journey[], now: string): TrainCheck[] {
+export function planTrainChecks(journeys: Journey[], now: string, plannedDeparture?: (j: Journey) => string | undefined): TrainCheck[] {
   const checks = new Map<string, TrainCheck>();
   const add = (number: string, scheduledAt: string, watch: TrainCheck["watches"][number]) => {
     const serviceDate = istDate(scheduledAt);
@@ -43,7 +44,7 @@ export function planTrainChecks(journeys: Journey[], now: string): TrainCheck[] 
   const nowMs = Date.parse(now);
   for (const j of journeys) {
     if (j.status !== "MONITORING") continue;
-    const toDeparture = (Date.parse(j.secondTrain.scheduledDeparture) - nowMs) / 60_000;
+    const toDeparture = (Date.parse(effectiveDeparture(j, plannedDeparture?.(j))) - nowMs) / 60_000;
     if (toDeparture < 0 || toDeparture > POLL_WINDOW_MINUTES) continue;
     add(j.firstTrain.number, j.firstTrain.scheduledArrival, {
       journeyId: j.id,

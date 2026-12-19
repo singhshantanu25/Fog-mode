@@ -81,11 +81,21 @@ export function assertEditable(status: JourneyStatus): void {
 /** Monitoring ends this long after the connecting train's scheduled departure. */
 export const COMPLETE_AFTER_DEPARTURE_MINUTES = 30;
 
-export function shouldComplete(journey: Journey, now: string): boolean {
+export function shouldComplete(journey: Journey, now: string, plannedDeparture?: string): boolean {
   return (
     journey.status === "MONITORING" &&
-    Date.parse(now) > Date.parse(journey.secondTrain.scheduledDeparture) + COMPLETE_AFTER_DEPARTURE_MINUTES * 60_000
+    Date.parse(now) > Date.parse(effectiveDeparture(journey, plannedDeparture)) + COMPLETE_AFTER_DEPARTURE_MINUTES * 60_000
   );
+}
+
+/**
+ * The later of the timetable departure and the one the last assessment
+ * planned on, so a connecting train that is running late keeps being
+ * watched until it has actually had time to leave.
+ */
+export function effectiveDeparture(journey: Journey, plannedDeparture?: string): string {
+  const scheduled = journey.secondTrain.scheduledDeparture;
+  return plannedDeparture && Date.parse(plannedDeparture) > Date.parse(scheduled) ? plannedDeparture : scheduled;
 }
 
 /** Fields whose change needs a fresh risk evaluation. */

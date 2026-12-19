@@ -53,6 +53,15 @@ export interface EngineConfig {
     /** How long an improved state must hold before "connection improving" is sent. */
     recoveryConfirmMinutes: number;
   };
+  departure: {
+    /**
+     * A late connecting train can make up time before it reaches the change
+     * station, so this much of its reported delay is never counted on.
+     */
+    makeUpAllowanceMinutes: number;
+    /** The most connecting-train delay the engine will ever count on. */
+    maxCreditedDelayMinutes: number;
+  };
   observations: {
     /** observedAt may be at most this far after receivedAt (clock skew allowance). */
     maxFutureSkewMinutes: number;
@@ -87,5 +96,6 @@ export const DEFAULT_ENGINE_CONFIG: EngineConfig = {
     liveChecksStartMinutes: 240,
   },
   alerts: { cooldownMinutes: 5, delayStepMinutes: 10, recoveryConfirmMinutes: 3 },
+  departure: { makeUpAllowanceMinutes: 15, maxCreditedDelayMinutes: 60 },
   observations: { maxFutureSkewMinutes: 2 },
 };

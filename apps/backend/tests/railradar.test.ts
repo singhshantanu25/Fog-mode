@@ -154,10 +154,19 @@ describe("snapshotToObservations (normalizeTrainUpdate)", () => {
     expect(a.map((o) => o.observationId)).toEqual(b.map((o) => o.observationId));
   });
 
-  it("only reports a departure platform when the provider has one", async () => {
-    const f = fakeFetch([{ status: 200, body: liveBody() }]);
+  it("reports nothing for the connecting train when it has no platform and no delay", async () => {
+    const f = fakeFetch([{ status: 200, body: liveBody({ delay: 0 }) }]);
     const snap = await provider(f.impl).getRun(req);
     expect(snapshotToObservations(snap, [{ stationCode: "PRYJ", role: "SECOND_TRAIN_DEPARTURE" }])).toHaveLength(0);
+  });
+
+  it("carries the connecting train's running delay even before a platform is known", async () => {
+    const f = fakeFetch([{ status: 200, body: liveBody({ delay: 115 }) }]);
+    const snap = await provider(f.impl).getRun(req);
+    const [o] = snapshotToObservations(snap, [{ stationCode: "PRYJ", role: "SECOND_TRAIN_DEPARTURE" }]);
+    expect(o!.kind).toBe("DEPARTURE_PLATFORM");
+    expect(o!.delayMinutes).toBe(115);
+    expect(o!.platform).toBeUndefined();
   });
 });
 

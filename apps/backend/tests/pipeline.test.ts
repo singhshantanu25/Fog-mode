@@ -60,7 +60,7 @@ describe("live pipeline (mock provider, in-memory tables)", () => {
     await h.drain();
     h.provider.setDelay("12417", 30);
     h.clock.advance(1); // 08:31 IST
-    expect((await h.dispatch()).checks).toBe(1);
+    expect((await h.dispatch()).checks).toBe(2); // first train, plus the connecting train's delay
     await h.drain();
     const alerts = await h.alerts.listByJourney(id);
     const escalation = alerts.find((a) => a.alertType === "RISK_ESCALATED" || a.alertType === "CONNECTION_INFEASIBLE");
@@ -121,7 +121,7 @@ describe("live pipeline (mock provider, in-memory tables)", () => {
     await createJourney(h);
     await h.drain();
     h.clock.advance(1);
-    expect((await h.dispatch()).checks).toBe(1);
+    expect((await h.dispatch()).checks).toBe(2);
     expect((await h.dispatch()).due).toBe(0);
   });
 

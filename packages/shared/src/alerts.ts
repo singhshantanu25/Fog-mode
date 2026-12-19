@@ -1,5 +1,5 @@
 import { DEFAULT_ENGINE_CONFIG, type EngineConfig } from "./config";
-import { RISK_ORDER, checkSchedulePhrase } from "./risk";
+import { RISK_ORDER, checkSchedulePhrase, departureDependence } from "./risk";
 import { exactMinutesBetween } from "./time";
 import type {
   AlertMemory,
@@ -132,6 +132,9 @@ export function evaluateAlerts(input: EvaluateInput): { decisions: AlertDecision
     if (notify) memory.lastSentAtByType[d.alertType] = now;
   };
 
+  const dependence = departureDependence(journey, a.departure);
+  const withDependence = (m: string) => (dependence ? `${m} ${dependence}` : m);
+
   /* 1. First evaluation: confirm monitoring has started. */
   if (memory.notifiedState === null) {
     push({
@@ -220,7 +223,7 @@ export function evaluateAlerts(input: EvaluateInput): { decisions: AlertDecision
       push({
         alertType: "CONNECTION_INFEASIBLE",
         title: "Connection unlikely",
-        message: `Train ${t1} is now expected too late to make the change at ${station} (${Math.abs(a.bufferMinutes)} min short). Look at later services to ${journey.secondTrain.destination.name} now.`,
+        message: withDependence(`Train ${t1} is now expected too late to make the change at ${station} (${Math.abs(a.bufferMinutes)} min short). Look at later services to ${journey.secondTrain.destination.name} now.`),
         urgent: true,
         deduplicationKey: key("CONNECTION_INFEASIBLE"),
         previousRiskState: told,
@@ -231,11 +234,11 @@ export function evaluateAlerts(input: EvaluateInput): { decisions: AlertDecision
       push({
         alertType: "RISK_ESCALATED",
         title: a.state === "AT_RISK" ? "Connection at risk" : "Connection getting tight",
-        message: a.uncertain
+        message: withDependence(a.uncertain
           ? `We haven't had a confirmed update for train ${t1} in ${a.dataAgeMinutes ?? "some"} min, so we're allowing for more delay. On that cautious estimate you'd have ${a.bufferMinutes} min spare at ${station}. This doesn't mean you'll miss it.`
           : a.state === "AT_RISK"
             ? `Train ${t1} is running ${a.arrival.delayMinutes} min late. Your spare time is down to ${a.bufferMinutes} min for a change of about ${a.transfer.minutes} min at ${station}. Check your backup options.`
-            : `Train ${t1} is running ${a.arrival.delayMinutes} min late. You still have ${a.bufferMinutes} min spare at ${station}, but it's tighter than planned.`,
+            : `Train ${t1} is running ${a.arrival.delayMinutes} min late. You still have ${a.bufferMinutes} min spare at ${station}, but it's tighter than planned.`),
         urgent: false,
         deduplicationKey: key("RISK_ESCALATED"),
         previousRiskState: told,
@@ -274,10 +277,11 @@ export function evaluateAlerts(input: EvaluateInput): { decisions: AlertDecision
       push({
         alertType: "CONNECTION_RECOVERED",
         title: a.state === "CLEAR" ? "Connection back on track" : "Connection improving",
-        message:
+        message: withDependence(
           a.state === "CLEAR"
             ? `Based on the latest confirmed update, you now have ${a.bufferMinutes} min spare at ${station}.`
             : `Based on the latest confirmed update, your spare time at ${station} is up to ${a.bufferMinutes} min. It's still ${STATE_WORD[a.state]}, so stay ready.`,
+        ),
         urgent: false,
         deduplicationKey: key("CONNECTION_RECOVERED"),
         previousRiskState: told,
@@ -300,9 +304,9 @@ export function evaluateAlerts(input: EvaluateInput): { decisions: AlertDecision
     push({
       alertType: "TRAIN_DELAYED",
       title: "Train delayed",
-      message: `Train ${t1} is now running ${a.arrival.delayMinutes} min late (${was} min when we last told you). Your connection is still ${STATE_WORD[a.state]}: ${
+      message: withDependence(`Train ${t1} is now running ${a.arrival.delayMinutes} min late (${was} min when we last told you). Your connection is still ${STATE_WORD[a.state]}: ${
         a.bufferMinutes >= 0 ? `${a.bufferMinutes} min spare` : `${Math.abs(a.bufferMinutes)} min short`
-      } at ${station}.`,
+      } at ${station}.`),
       urgent: false,
       deduplicationKey: key("TRAIN_DELAYED", String(a.arrival.delayMinutes)),
       reason: `Delay grew by ${a.arrival.delayMinutes - was} min since the last notice, without changing the risk.`,

@@ -75,6 +75,16 @@ export function buildFacts(j: Journey, a: RiskAssessment, config: EngineConfig =
     whatIfFirstTrainLosesMore: [15, 30, 60]
       .map((m) => whatIfExtraDelay(a, m, config))
       .filter((w): w is NonNullable<typeof w> => w !== null),
+    // The connecting train's own delay: what was reported, and how much of it
+    // the engine counted on (it never counts all of it, since trains make up time).
+    connectingTrainDeparture: a.departure
+      ? {
+          basis: a.departure.basis,
+          reportedDelayMinutes: a.departure.reportedDelayMinutes,
+          delayCountedOnMinutes: a.departure.creditedDelayMinutes,
+          plannedDepartureIST: istTime(a.departure.planned),
+        }
+      : null,
     safetyMarginMinutes: a.safetyBufferMinutes,
     spareMinutes: a.bufferMinutes,
     minutesToSecondTrainDeparture: a.minutesToDeparture,
@@ -89,6 +99,7 @@ Answer the passenger's question using ONLY the JSON facts provided. Rules:
 - Never invent train numbers, times, delays, platforms, later services, fares or rules. If a fact isn't provided, say you don't have it and suggest NTES, the IRCTC app or the station enquiry counter.
 - Never change or second-guess riskState, spareMinutes or the engine's recommended action. You explain them; you don't decide them.
 - Never do arithmetic on times or delays yourself. For "what if the first train is later" questions, quote whatIfFirstTrainLosesMore; if the amount asked isn't listed, say which listed amounts you have.
+- If connectingTrainDeparture.basis is "live-delay", say that the estimate counts on the connecting train leaving late as reported, and that this could change if it makes up time.
 - For questions about the platform change time, explain it from the transfer fields (walking or station default, pace adjustment, crowd allowance, reported station delay, basis). A station default is a flat allowance, not a measured walk. If basis is not "platforms", say the platforms aren't confirmed so the engine assumed the worst case or a station default.
 - If dataFreshness is STALE or AGING, say the estimate is uncertain because updates are old. Never say the connection is certainly lost or certainly safe.
 - Times are India Standard Time. Use plain, calm, short sentences (under 120 words). No markdown headings.

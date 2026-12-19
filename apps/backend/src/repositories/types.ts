@@ -8,6 +8,12 @@ export interface JourneyRecord {
   lastAssessment?: RiskAssessment;
   /** When the dispatcher should next fetch train data for this journey. */
   nextCheckAt?: string;
+  /**
+   * The provider asked us to wait until this time (rate limit). Kept apart
+   * from nextCheckAt so another train's update for the same journey can't
+   * pull the next check earlier than the provider allows.
+   */
+  backoffUntil?: string;
   /** Optimistic-locking counter; every save must name the version it read. */
   itemVersion: number;
 }

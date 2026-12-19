@@ -198,6 +198,17 @@ export interface ArrivalEstimate {
   basis: "observed" | "schedule-only";
 }
 
+export interface DepartureEstimate {
+  scheduled: ISODateString;
+  /** The departure the buffer was worked out against. Never before `scheduled`. */
+  planned: ISODateString;
+  /** Delay the latest fresh update reported for the connecting train; 0 if none. */
+  reportedDelayMinutes: number;
+  /** Part of that delay the engine counts on (after the make-up allowance and cap). */
+  creditedDelayMinutes: number;
+  basis: "timetable" | "live-delay";
+}
+
 export interface RiskAssessment {
   journeyId: string;
   computedAt: ISODateString;
@@ -224,6 +235,8 @@ export interface RiskAssessment {
   arrivalConfirmed?: boolean;
   /** Id of the arrival observation the assessment used, if any. */
   latestObservationId?: string;
+  /** How the connecting train's departure time was chosen. */
+  departure?: DepartureEstimate;
   currentArrivalPlatform?: string;
   currentDeparturePlatform?: string;
   headline: string;

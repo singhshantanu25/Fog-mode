@@ -24,6 +24,7 @@ type Overrides = {
   risk?: Partial<EngineConfig["risk"]>;
   alerts?: Partial<EngineConfig["alerts"]>;
   arrival?: Partial<EngineConfig["arrival"]>;
+  departure?: Partial<EngineConfig["departure"]>;
 };
 
 /**
@@ -41,7 +42,7 @@ export function engineConfigWithOverrides(base: EngineConfig, json: string | und
     throw new Error("ENGINE_CONFIG_OVERRIDES is not valid JSON");
   }
   const out: EngineConfig = structuredClone(base);
-  for (const section of ["freshness", "risk", "alerts", "arrival"] as const) {
+  for (const section of ["freshness", "risk", "alerts", "arrival", "departure"] as const) {
     const given = parsed[section];
     if (given === undefined) continue;
     const target = out[section] as unknown as Record<string, number>;
@@ -61,6 +62,9 @@ export function engineConfigWithOverrides(base: EngineConfig, json: string | und
   if (!(out.freshness.freshMaxMinutes > 0 && out.freshness.freshMaxMinutes < out.freshness.agingMaxMinutes)) {
     throw new Error("ENGINE_CONFIG_OVERRIDES: freshness needs 0 < fresh < aging");
   }
+  if (out.departure.makeUpAllowanceMinutes < 0 || out.departure.maxCreditedDelayMinutes < 0) {
+    throw new Error("ENGINE_CONFIG_OVERRIDES: departure allowances can't be negative");
+  }
   if (out.alerts.cooldownMinutes < 0 || out.alerts.recoveryConfirmMinutes < 0) {
     throw new Error("ENGINE_CONFIG_OVERRIDES: alert timings can't be negative");
   }
@@ -75,5 +79,11 @@ export const LIVE_ENGINE_CONFIG: EngineConfig = engineConfigWithOverrides(
 /** Live polling starts this many minutes before the connecting train leaves. */
 export const POLL_WINDOW_MINUTES = BASE_LIVE_CONFIG.monitoring.liveChecksStartMinutes;
 
-/** Train 2 is only fetched (for its departure platform) inside this window. */
-export const DEPARTURE_PLATFORM_WINDOW_MINUTES = 90;
+/**
+ * Train 2 is fetched (for its platform and its own delay) inside this window.
+ * It used to be 90 min; the live test on 19 Dec showed that a late first
+ * train then raised a false "connection lost" for over an hour while the
+ * connecting train, also late, wasn't being looked at. Costs roughly one
+ * more RailRadar call per poll.
+ */
+export const DEPARTURE_PLATFORM_WINDOW_MINUTES = POLL_WINDOW_MINUTES;
