@@ -2,16 +2,14 @@
 
 import { forwardRef, useId, useState } from "react";
 import Link from "next/link";
-import { ArrowRight, Bell, Eye, EyeOff, Loader2, Radio, Sparkles, TrainFront } from "lucide-react";
-import { RailwayLandscape } from "@/components/home/scenery";
-import { HeroFootage } from "@/components/home/real-media";
+import { ArrowRight, Bell, Eye, EyeOff, Loader2, Radio, TrainFront } from "lucide-react";
 import { BrandLockup } from "@/components/layout/logo";
 import { cn } from "@/lib/utils";
 
 /*
- * The sign-in pages use the same warm railway look as the app: a warm
- * off-white page, white cards, charcoal text, a serif headline and the
- * railway scenery, with red kept for focus, links in context and errors.
+ * The sign-in pages use the same warm look as the app: a warm off-white
+ * page, a white card, charcoal text and a serif heading, with red kept for
+ * focus, links in context and errors.
  * The names below are kept so the pages that import them stay unchanged.
  */
 export const SWISS = {
@@ -26,115 +24,75 @@ export const SWISS = {
 const FEATURES = [
   {
     icon: TrainFront,
-    title: "Two-train connection check",
-    text: "Enter both trains and where you change. The risk engine works out whether the change still fits.",
+    title: "Both trains, one check",
+    text: "Enter your two trains and where you change. Fog Mode works out whether the change still fits.",
   },
   {
     icon: Radio,
     title: "Live running updates",
-    text: "Automatic checks start 12 hours before your connecting train and speed up as it gets close, using RailRadar, an independent train data service.",
+    text: "Automatic checks from 12 hours before your connecting train, faster as it gets close.",
   },
   {
     icon: Bell,
     title: "Alerts when it matters",
-    text: "An email when the risk changes, a platform moves or a train runs late. You choose when alerts are on.",
-  },
-  {
-    icon: Sparkles,
-    title: "Ask Fog Mode",
-    text: "An AI assistant explains the estimate in plain words. It never decides the risk itself.",
+    text: "An email when the risk changes, a platform moves or a later train can still get you there.",
   },
 ];
 
-/** What Fog Mode is, beside the sign-in form. */
-function Overview({ className }: { className?: string }) {
-  return (
-    <section aria-labelledby="overview-heading" className={className}>
-      <h2 id="overview-heading" className="text-[0.8rem] font-semibold uppercase tracking-[0.12em] text-charcoal-600">
-        What Fog Mode does
-      </h2>
-      <ul className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
-        {FEATURES.map((f) => (
-          <li key={f.title} className="flex gap-3 rounded-[12px] border border-border bg-white/80 p-4 shadow-[0_1px_2px_rgb(28_29_31/0.04)] backdrop-blur-sm">
-            <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-[#fbe1df] text-signal">
-              <f.icon className="size-[18px]" strokeWidth={1.9} />
-            </span>
-            <span className="min-w-0">
-              <span className="block text-[0.98rem] font-semibold text-foreground">{f.title}</span>
-              <span className="mt-0.5 block text-[0.88rem] leading-snug text-charcoal-700">{f.text}</span>
-            </span>
-          </li>
-        ))}
-      </ul>
-      <p className="mt-4 flex flex-wrap items-center gap-x-2 text-[0.9rem] text-charcoal-700">
-        Fog Mode isn&apos;t an Indian Railways service. Always check NTES or the station before you act.
-        <Link href="/demo/" className="inline-flex items-center gap-1 font-semibold text-foreground underline underline-offset-4 hover:no-underline">
-          See the demo journey <ArrowRight className="size-4" />
-        </Link>
-      </p>
-    </section>
-  );
-}
-
 /**
- * The real viaduct footage for the sign-in pages. On a wide screen it fills a
- * framed panel on the right, cropped so the viaduct and the red train sit in
- * the middle; on a phone it is a band across the top.
+ * The sign-in pages: a calm, centred layout. The logo and a demo link sit in
+ * a slim header, the form in one white card in the middle of the page, and a
+ * short row on what Fog Mode does underneath, with the data disclaimer. No
+ * video or photo competes with the form.
  */
-function AuthFootage({ panel }: { panel?: boolean }) {
-  return (
-    <HeroFootage
-      fallback={<RailwayLandscape fade="none" />}
-      mask={panel ? "none" : "bottom"}
-      focus={panel ? "62% 50%" : "58% 64%"}
-    />
-  );
-}
-
 export function AuthFrame({ title, lead, children, footer }: { title: string; lead?: React.ReactNode; children: React.ReactNode; footer?: React.ReactNode }) {
   return (
-    <div className="relative min-h-dvh bg-background text-foreground" style={{ colorScheme: "light" }}>
-      {/* Phones and tablets: the footage as a band across the top */}
-      <div aria-hidden className="pointer-events-none relative h-[200px] overflow-hidden sm:h-[260px] lg:hidden">
-        <AuthFootage />
-      </div>
-      <div className="lg:grid lg:min-h-dvh lg:grid-cols-[minmax(0,1fr)_44%]">
-        <div className="mx-auto w-full max-w-[620px] px-5 pb-12 pt-6 sm:px-8 lg:px-12 lg:pt-9">
-          <header>
-            <Link href="/" aria-label="Fog Mode home" className="inline-flex rounded-lg">
-              <BrandLockup size="md" />
-            </Link>
-            <p className="mt-8 font-display text-[2.3rem] font-bold leading-[1.04] tracking-[-0.012em] sm:text-[2.7rem] lg:mt-10 lg:text-[2.9rem]">
-              Never Miss
-              <br />
-              Your Next Train<span className="text-signal">.</span>
-            </p>
-            <p className="mt-3 max-w-[32rem] text-[1.04rem] leading-snug text-charcoal-700">
-              Fog Mode watches the two trains of your journey and tells you early when the change between them is at risk, so you can plan before you reach the station.
-            </p>
-          </header>
+    <div className="relative flex min-h-dvh flex-col overflow-x-hidden bg-background text-foreground" style={{ colorScheme: "light" }}>
+      {/* A soft light behind the card; nothing else on the page moves or competes with the form. */}
+      <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-[640px] bg-[radial-gradient(ellipse_60%_60%_at_50%_18%,#ffffff_0%,rgb(255_255_255/0.55)_45%,rgb(255_255_255/0)_75%)]" />
 
-          <main className="mt-8">
-            <div className="rounded-[14px] border border-border bg-white p-6 shadow-[0_1px_2px_rgb(28_29_31/0.06),0_20px_44px_-26px_rgb(28_29_31/0.35)] sm:p-8">
-              <h1 className="font-display text-[1.9rem] font-bold leading-tight tracking-[-0.01em]">{title}</h1>
-              {lead ? <p className="mt-2 text-[0.95rem] leading-relaxed text-charcoal-700">{lead}</p> : null}
-              <div className="mt-6">{children}</div>
-            </div>
-            {footer ? <div className="mt-5 px-1 text-[0.92rem] leading-relaxed text-charcoal-700">{footer}</div> : null}
-          </main>
+      <header className="relative mx-auto flex w-full max-w-[1120px] items-center justify-between gap-4 px-5 py-5 sm:px-8 sm:py-6">
+        <Link href="/" aria-label="Fog Mode home" className="inline-flex rounded-lg outline-none focus-visible:shadow-[0_0_0_2px_var(--signal-500)]">
+          <BrandLockup size="sm" />
+        </Link>
+        <Link
+          href="/demo/"
+          className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-[0.92rem] font-semibold text-charcoal-800 outline-none hover:text-foreground focus-visible:shadow-[0_0_0_2px_var(--signal-500)]"
+        >
+          <span className="hidden sm:inline">See the demo journey</span>
+          <span className="sm:hidden">Demo</span>
+          <ArrowRight className="size-4" aria-hidden />
+        </Link>
+      </header>
 
-          <Overview className="mt-10" />
+      <main className="relative mx-auto w-full max-w-[452px] flex-1 px-5 pb-12 pt-4 sm:pt-10">
+        <p className="mb-4 text-center text-[0.82rem] font-semibold uppercase tracking-[0.14em] text-charcoal-600">Never miss your next train</p>
+        <div className="rounded-[18px] border border-border bg-white px-6 py-7 shadow-[0_1px_2px_rgb(28_29_31/0.05),0_24px_48px_-28px_rgb(28_29_31/0.32)] sm:px-9 sm:py-9">
+          <h1 className="font-display text-[1.85rem] font-bold leading-tight tracking-[-0.01em]">{title}</h1>
+          {lead ? <p className="mt-2 text-[0.95rem] leading-relaxed text-charcoal-700">{lead}</p> : null}
+          <div className="mt-7">{children}</div>
         </div>
+        {footer ? <div className="mt-6 text-center text-[0.94rem] leading-relaxed text-charcoal-700">{footer}</div> : null}
+      </main>
 
-        {/* Wide screens: the footage in a framed panel that stays in view while the form scrolls */}
-        <aside aria-hidden className="relative hidden lg:block">
-          <div className="sticky top-0 h-dvh p-3 pl-0">
-            <div className="relative h-full overflow-hidden rounded-[22px] bg-charcoal-900 shadow-[0_24px_60px_-30px_rgb(28_29_31/0.55)]">
-              <AuthFootage panel />
-            </div>
-          </div>
-        </aside>
-      </div>
+      <footer className="relative mx-auto w-full max-w-[960px] px-5 pb-10 sm:px-8">
+        <ul className="grid grid-cols-1 gap-5 border-t border-border pt-8 sm:grid-cols-3 sm:gap-7">
+          {FEATURES.map((f) => (
+            <li key={f.title} className="flex gap-3">
+              <span className="grid size-9 shrink-0 place-items-center rounded-full border border-border bg-white text-signal">
+                <f.icon className="size-[17px]" strokeWidth={1.9} aria-hidden />
+              </span>
+              <span className="min-w-0">
+                <span className="block text-[0.93rem] font-semibold text-foreground">{f.title}</span>
+                <span className="mt-0.5 block text-[0.86rem] leading-snug text-charcoal-700">{f.text}</span>
+              </span>
+            </li>
+          ))}
+        </ul>
+        <p className="mt-8 text-center text-[0.8rem] leading-relaxed text-charcoal-600">
+          Fog Mode isn&apos;t an Indian Railways service. Train running data comes from RailRadar, an independent service. Always check NTES or the station before you act.
+        </p>
+      </footer>
     </div>
   );
 }
