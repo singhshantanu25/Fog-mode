@@ -1,5 +1,6 @@
 "use client";
 
+import { useSyncExternalStore } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import {
   ArrowUpDown,
@@ -21,6 +22,8 @@ import { AnimatedNumber, signedMinutes } from "@/components/motion/animated-numb
 import { CONFIDENCE_LABEL } from "@/components/signal/signal";
 import { Switch } from "@/components/ui/form-controls";
 import { Tooltip } from "@/components/ui/misc";
+import { DismissButton } from "@/components/ui/dismiss-button";
+import { dismiss, isDismissed, noticeKey, subscribeDismissals } from "@/lib/dismissals";
 import { formatRelative, formatTime, signed } from "@/lib/format";
 import { useUI } from "@/lib/ui-store";
 import { cn } from "@/lib/utils";
@@ -112,6 +115,10 @@ export function MonitoringPanel({
   const age = a.dataAgeMinutes;
   const fresh = FRESH_TONE[a.freshness];
   const stale = a.freshness === "STALE";
+  // Closing the stale-data notice hides it until a new update arrives; the
+  // red panel border still marks the data as stale.
+  const staleKey = noticeKey("stale", j.id, a.latestObservationId);
+  const staleClosed = useSyncExternalStore(subscribeDismissals, () => isDismissed(staleKey), () => false);
   const nextIn = Math.max(0, Math.ceil((Date.parse(a.nextCheckAt) - now) / 1000));
   const lastObs = a.arrival.basis === "observed";
   const scale = limits.aging * 1.5;
@@ -145,19 +152,20 @@ export function MonitoringPanel({
       </div>
 
       <AnimatePresence initial={false}>
-        {stale ? (
+        {stale && !staleClosed ? (
           <motion.div
             initial={{ height: 0, opacity: 0 }}
             animate={{ height: "auto", opacity: 1 }}
             exit={{ height: 0, opacity: 0 }}
             className="overflow-hidden"
           >
-            <p role="alert" className="flex items-start gap-2.5 border-b border-lamp-red/30 bg-critical-tint px-4 py-2.5 text-sm">
+            <p role="alert" className="relative flex items-start gap-2.5 border-b border-lamp-red/30 bg-critical-tint py-2.5 pl-4 pr-12 text-sm">
               <TriangleAlert className="mt-0.5 size-4 shrink-0 text-critical" />
               <span>
                 <span className="font-semibold text-critical">Stale railway data.</span> No update for {age} min. We&apos;re planning on the latest
                 likely arrival and won&apos;t assume the train is on time.
               </span>
+              <DismissButton onDismiss={() => dismiss(staleKey)} className="right-1.5 top-1.5" />
             </p>
           </motion.div>
         ) : null}

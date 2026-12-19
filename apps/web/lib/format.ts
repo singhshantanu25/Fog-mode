@@ -16,6 +16,21 @@ export function formatDay(iso: string): string {
   return dayFmt.format(new Date(iso));
 }
 
+const calendarFmt = new Intl.DateTimeFormat("en-IN", { weekday: "short", day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+
+/**
+ * A calendar date ("2026-12-20") in the Indian day-month-year order:
+ * "Sun, 20 Dec 2026". No time zone shift: it's a date, not an instant.
+ */
+export function formatCalendarDate(ymd: string): string | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(ymd);
+  if (!m) return null;
+  const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
+  if (d.getUTCDate() !== Number(m[3])) return null;
+  const part = (type: Intl.DateTimeFormatPartTypes) => calendarFmt.formatToParts(d).find((x) => x.type === type)?.value ?? "";
+  return `${part("weekday")}, ${part("day")} ${part("month")} ${part("year")}`;
+}
+
 export function dayKey(iso: string): string {
   return dateKeyFmt.format(new Date(iso));
 }

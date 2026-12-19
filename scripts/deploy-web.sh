@@ -73,5 +73,12 @@ echo "Deployment status: $STATUS"
 [ "$STATUS" = "SUCCEED" ] || exit 1
 echo "Site: $SITE"
 echo
-echo "Last step, so the site may call the API (browsers block it otherwise):"
-echo "  npx -w @fog-mode/infrastructure cdk deploy -c allowedOrigins=$SITE,http://localhost:3000"
+# The API already allows this address: infrastructure/cdk/cdk.json lists it in
+# allowedOrigins, so a plain `cdk deploy` keeps it. Only a new Amplify
+# address would need adding there.
+if grep -q "$SITE" infrastructure/cdk/cdk.json 2>/dev/null; then
+  echo "The API already allows this site (cdk.json allowedOrigins). Nothing else to do."
+else
+  echo "This site isn't in infrastructure/cdk/cdk.json allowedOrigins yet. Add it there, then run:"
+  echo "  npx -w @fog-mode/infrastructure cdk deploy"
+fi

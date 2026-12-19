@@ -1,9 +1,15 @@
 "use client";
 
-import { forwardRef, useId, useMemo, useState } from "react";
+import { forwardRef, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "motion/react";
 import { Check } from "lucide-react";
+import { placeFloating, readGuards, type FloatingPlacement } from "@/lib/floating";
 import { cn } from "@/lib/utils";
+
+/** Rows shown at most; the list scrolls inside itself beyond its height. */
+const MAX_OPTIONS = 80;
+const ROW_ESTIMATE = 58;
 
 export interface ComboOption {
   value: string;
@@ -13,8 +19,13 @@ export interface ComboOption {
 
 /**
  * Text input with suggestions (ARIA 1.2 combobox). Typing filters by value
- * or label; arrow keys move, Enter picks, Escape closes. Free text stays
- * allowed, so a train missing from the demo catalogue can still be entered.
+ * or label; arrow keys move, Enter picks, Escape closes.
+ *
+ * The list renders in a portal with fixed positioning, so the form's
+ * clipping containers (the sliding step panel) can't cut it off. It opens
+ * below the input, or above it when there isn't room, keeping clear of the
+ * sticky header and the fixed mobile navigation bar, and scrolls inside
+ * itself when there are many stations.
  */
 export const Combobox = forwardRef<
   HTMLInputElement,
@@ -37,11 +48,16 @@ export const Combobox = forwardRef<
   const listId = useId();
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
+  const [place, setPlace] = useState<FloatingPlacement | null>(null);
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLUListElement>(null);
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
 
   const filtered = useMemo(() => {
     const q = value.trim().toLowerCase();
     const list = q ? options.filter((o) => o.value.toLowerCase().includes(q) || o.label.toLowerCase().includes(q)) : options;
-    return list.slice(0, 8);
+    return list.slice(0, MAX_OPTIONS);
   }, [options, value]);
   const show = open && filtered.length > 0;
 
@@ -50,8 +66,102 @@ export const Combobox = forwardRef<
     setOpen(false);
   };
 
+  const measure = useCallback(() => {
+    const el = wrapRef.current;
+    if (!el) return;
+    const r = el.getBoundingClientRect();
+    const vh = window.innerHeight;
+    const guards = readGuards(vh);
+    // Input scrolled out of sight: close rather than float over other content.
+    if (r.bottom < guards.top || r.top > guards.bottom) {
+      setOpen(false);
+      return;
+    }
+    setPlace(
+      placeFloating({
+        anchor: { top: r.top, bottom: r.bottom, left: r.left, width: r.width },
+        viewport: { width: document.documentElement.clientWidth, height: vh },
+        guardTop: guards.top,
+        guardBottom: guards.bottom,
+        preferredHeight: Math.min(320, filtered.length * ROW_ESTIMATE + 10),
+      }),
+    );
+  }, [filtered.length]);
+
+  useLayoutEffect(() => {
+    if (show) measure();
+  }, [show, measure]);
+
+  useEffect(() => {
+    if (!show) return;
+    const onMove = () => measure();
+    window.addEventListener("resize", onMove);
+    window.addEventListener("scroll", onMove, true);
+    const ro = new ResizeObserver(onMove);
+    if (wrapRef.current) ro.observe(wrapRef.current);
+    return () => {
+      window.removeEventListener("resize", onMove);
+      window.removeEventListener("scroll", onMove, true);
+      ro.disconnect();
+    };
+  }, [show, measure]);
+
+  // Keep the highlighted row in view while moving with the arrow keys.
+  useEffect(() => {
+    if (!show) return;
+    listRef.current?.querySelector<HTMLElement>(`[data-index="${active}"]`)?.scrollIntoView({ block: "nearest" });
+  }, [active, show]);
+
+  const above = place?.side === "above";
+  const list =
+    show && place ? (
+      <motion.ul
+        ref={listRef}
+        id={listId}
+        role="listbox"
+        aria-label="Suggestions"
+        initial={{ opacity: 0, y: above ? 4 : -4, scale: 0.98 }}
+        animate={{ opacity: 1, y: 0, scale: 1 }}
+        exit={{ opacity: 0, y: above ? 4 : -4 }}
+        transition={{ duration: 0.14 }}
+        // Keep focus in the input when the list (or its scrollbar) is pressed.
+        onMouseDown={(e) => e.preventDefault()}
+        style={{
+          position: "fixed",
+          left: place.left,
+          width: place.width,
+          maxHeight: place.maxHeight,
+          ...(above ? { bottom: place.bottom } : { top: place.top }),
+          transformOrigin: above ? "bottom" : "top",
+        }}
+        className="z-[45] overflow-y-auto overscroll-contain rounded-xl border border-border-strong bg-navy-800 p-1 shadow-float scrollbar-thin"
+      >
+        {filtered.map((o, i) => (
+          <li
+            key={o.value + o.label}
+            id={`${listId}-${i}`}
+            data-index={i}
+            role="option"
+            aria-selected={i === active}
+            onMouseDown={(e) => {
+              e.preventDefault();
+              pick(o);
+            }}
+            onMouseEnter={() => setActive(i)}
+            className={cn("flex min-h-11 cursor-pointer items-center gap-3 rounded-lg px-3 py-2 text-sm", i === active && "bg-surface-hover")}
+          >
+            <span className="min-w-0 flex-1">
+              <span className="block break-words">{o.label}</span>
+              {o.sub ? <span className="block break-words text-xs text-muted-foreground">{o.sub}</span> : null}
+            </span>
+            {o.value === value ? <Check className="size-4 shrink-0 text-volt" /> : null}
+          </li>
+        ))}
+      </motion.ul>
+    ) : null;
+
   return (
-    <div className="relative">
+    <div ref={wrapRef} className="relative">
       {icon ? <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground [&_svg]:size-4">{icon}</span> : null}
       <input
         ref={ref}
@@ -100,40 +210,7 @@ export const Combobox = forwardRef<
         )}
         {...aria}
       />
-      <AnimatePresence>
-        {show ? (
-          <motion.ul
-            id={listId}
-            role="listbox"
-            initial={{ opacity: 0, y: -4, scale: 0.98 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: -4 }}
-            transition={{ duration: 0.14 }}
-            className="absolute inset-x-0 top-[calc(100%+4px)] z-40 max-h-72 overflow-y-auto rounded-xl border border-border-strong bg-navy-800 p-1 shadow-float scrollbar-thin"
-          >
-            {filtered.map((o, i) => (
-              <li
-                key={o.value + o.label}
-                id={`${listId}-${i}`}
-                role="option"
-                aria-selected={i === active}
-                onMouseDown={(e) => {
-                  e.preventDefault();
-                  pick(o);
-                }}
-                onMouseEnter={() => setActive(i)}
-                className={cn("flex cursor-pointer items-center gap-3 rounded-lg px-3 py-2 text-sm", i === active && "bg-surface-hover")}
-              >
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate">{o.label}</span>
-                  {o.sub ? <span className="block truncate text-xs text-muted-foreground">{o.sub}</span> : null}
-                </span>
-                {o.value === value ? <Check className="size-4 text-volt" /> : null}
-              </li>
-            ))}
-          </motion.ul>
-        ) : null}
-      </AnimatePresence>
+      {mounted ? createPortal(<AnimatePresence>{list}</AnimatePresence>, document.body) : null}
     </div>
   );
 });

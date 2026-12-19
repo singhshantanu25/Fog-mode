@@ -435,3 +435,32 @@
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Toast close button: top-right corner, a 28 px target, themed focus ring.
+   Closing a toast only hides it; alert records and history are untouched. */
+[data-sonner-toast] {
+  --toast-close-button-start: unset;
+  --toast-close-button-end: 0;
+  --toast-close-button-transform: translate(35%, -35%);
+}
+[data-sonner-toaster] [data-sonner-toast] [data-close-button].fm-toast-close {
+  width: 28px;
+  height: 28px;
+  border-radius: 9999px;
+  border: 1px solid var(--border-strong, rgb(255 255 255 / 0.18));
+  background: var(--navy-800, #13223a);
+  color: var(--muted-foreground, #9fb0c8);
+  transition: color 150ms, background-color 150ms, box-shadow 150ms;
+}
+[data-sonner-toaster] [data-sonner-toast] [data-close-button].fm-toast-close:hover {
+  color: var(--foreground, #fff);
+  background: var(--surface-hover, #1c3152);
+}
+[data-sonner-toaster] [data-sonner-toast] [data-close-button].fm-toast-close:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--ring, #5c9dff);
+}
+[data-sonner-toaster] [data-sonner-toast] [data-close-button].fm-toast-close svg {
+  width: 14px;
+  height: 14px;
+}

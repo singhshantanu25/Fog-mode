@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { ChevronDown, Info, TrainFront } from "lucide-react";
 import {
@@ -12,9 +12,10 @@ import {
   type TrainLocation,
   type TrainObservation,
 } from "@fog-mode/shared";
-import { AnimatedTrain, RailwayTrack, StationNode, TrainEventBadge, useTrainEvents, type StationKind } from "@/components/rail/rail";
+import { AnimatedTrain, RailwayTrack, StationNode, TrainEventBadge, trainReach, useTrainEvents, type StationKind } from "@/components/rail/rail";
 import { RISK_COLOR } from "@/components/signal/signal";
 import { formatDuration, formatRelative, formatTime } from "@/lib/format";
+import { layoutRouteLabels, type LabelBox } from "@/lib/label-layout";
 import { expand } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import { apiModeFromEnv } from "@/services/api";
@@ -65,6 +66,8 @@ export function RouteLine({
   renderLabel,
   onStopClick,
   selectedKey,
+  reserveLabelSpace = false,
+  leadIn = 0,
 }: {
   stops: LineStop[];
   progress: number;
@@ -78,15 +81,67 @@ export function RouteLine({
   renderLabel?: (s: LineStop) => React.ReactNode;
   onStopClick?: (s: LineStop) => void;
   selectedKey?: string | null;
+  /** Reserve room below the line for the names (they may wrap to two lines). */
+  reserveLabelSpace?: boolean;
+  /**
+   * Vertical lines only: room in px above the first station, where the
+   * train's carriages sit while it's near the start, so it never pokes out
+   * above the card.
+   */
+  leadIn?: number;
 }) {
   const [selectedTrain, setSelectedTrain] = useState(false);
   const vertical = orientation === "vertical";
   const at = (p: number) => (vertical ? remap(p, stops) : p);
   const pad = (p: number) => `calc(${size === "sm" ? 6 : 3}% + ${p} * ${size === "sm" ? 88 : 94}%)`;
 
+  // Station names under a horizontal line: measured, then laid out so that
+  // neighbours never touch (see lib/label-layout).
+  const labelStops = stops.filter((s) => s.kind !== "stop");
+  const rowRef = useRef<HTMLDivElement>(null);
+  const measureRefs = useRef<(HTMLDivElement | null)[]>([]);
+  const [boxes, setBoxes] = useState<LabelBox[] | null>(null);
+  const labelRefs = useRef<(HTMLDivElement | null)[]>([]);
+  const [labelHeight, setLabelHeight] = useState(0);
+  const labelKey = labelStops.map((s) => `${s.key}:${s.kind}:${s.position}`).join("|");
+  const hasLabels = Boolean(renderLabel) && !vertical;
+  useLayoutEffect(() => {
+    const row = rowRef.current;
+    if (!hasLabels || !row) return;
+    const [lead, span] = size === "sm" ? [0.06, 0.88] : [0.03, 0.94];
+    const kinds = labelKey ? labelKey.split("|").map((k) => k.split(":")) : [];
+    const run = () => {
+      const width = row.clientWidth;
+      if (!width) return;
+      const anchors = kinds.map(([, kind, pos]) => {
+        const p = kind === "origin" ? 0 : kind === "destination" ? 1 : Number(pos);
+        return { x: width * (lead + p * span), align: kind === "origin" ? ("start" as const) : kind === "destination" ? ("end" as const) : ("center" as const) };
+      });
+      const natural = kinds.map((_, i) => Math.ceil(measureRefs.current[i]?.getBoundingClientRect().width ?? 0));
+      setBoxes(layoutRouteLabels({ width, anchors, natural }));
+    };
+    run();
+    const ro = new ResizeObserver(run);
+    ro.observe(row);
+    measureRefs.current.forEach((el) => el && ro.observe(el));
+    return () => ro.disconnect();
+  }, [hasLabels, labelKey, size]);
+
+  useLayoutEffect(() => {
+    if (!hasLabels || !reserveLabelSpace) return;
+    const run = () => setLabelHeight(Math.max(0, ...labelRefs.current.map((el) => el?.offsetHeight ?? 0)));
+    run();
+    const ro = new ResizeObserver(run);
+    labelRefs.current.forEach((el) => el && ro.observe(el));
+    return () => ro.disconnect();
+  }, [hasLabels, reserveLabelSpace, labelKey, boxes]);
+
   return (
     <div className={cn("relative", className)}>
-      <div className={cn("absolute", vertical ? "inset-y-3 left-0 w-8" : size === "sm" ? "inset-x-0 top-0 h-7" : "inset-x-0 top-0 h-12")}>
+      <div
+        className={cn("absolute", vertical ? "inset-y-3 left-0 w-8" : size === "sm" ? "inset-x-0 top-0 h-7" : "inset-x-0 top-0 h-12")}
+        style={vertical && leadIn ? { top: 12 + leadIn } : undefined}
+      >
         <div className="absolute" style={vertical ? { top: 0, bottom: 0, left: 0, right: 0 } : { left: pad(0), right: `calc(100% - ${pad(1)})`, top: 0, bottom: 0 }}>
           <RailwayTrack
             orientation={orientation}
@@ -123,6 +178,7 @@ export function RouteLine({
               moving={train.moving}
               size={size}
               interactive={train.interactive}
+              clampToTrack={!vertical || !leadIn}
               selected={selectedTrain}
               onSelect={() => setSelectedTrain((v) => !v)}
             />
@@ -130,27 +186,48 @@ export function RouteLine({
         </div>
       </div>
       {renderLabel && !vertical ? (
-        <div className={cn("relative", size === "sm" ? "pt-7" : "pt-12")}>
-          {stops.map((s) =>
-            s.kind === "stop" ? null : (
+        <div ref={rowRef} className={cn("relative", size === "sm" ? "pt-7" : "pt-12")} style={reserveLabelSpace ? { marginBottom: labelHeight } : undefined}>
+          {/* Natural width of each name, measured off-screen. */}
+          <div aria-hidden className="pointer-events-none invisible absolute left-0 top-0">
+            {labelStops.map((s, i) => (
               <div
                 key={s.key}
+                ref={(el) => {
+                  measureRefs.current[i] = el;
+                }}
+                className="absolute left-0 top-0 w-max"
+              >
+                {renderLabel(s)}
+              </div>
+            ))}
+          </div>
+          {labelStops.map((s, i) => {
+            const box = boxes?.[i];
+            return (
+              <div
+                key={s.key}
+                ref={(el) => {
+                  labelRefs.current[i] = el;
+                }}
                 className={cn(
-                  "absolute top-full -mt-0 pt-1",
-                  s.kind === "origin" ? "text-left" : s.kind === "destination" ? "text-right" : "-translate-x-1/2 text-center",
+                  "absolute top-full min-w-0 break-words pt-1",
+                  s.kind === "origin" ? "text-left" : s.kind === "destination" ? "text-right" : "text-center",
+                  !box && s.kind !== "origin" && s.kind !== "destination" && "-translate-x-1/2",
                 )}
                 style={
-                  s.kind === "origin"
-                    ? { left: pad(0), transform: "translateX(-8px)" }
-                    : s.kind === "destination"
-                      ? { right: `calc(100% - ${pad(1)})`, transform: "translateX(8px)" }
-                      : { left: pad(s.position) }
+                  box
+                    ? { left: box.left, width: box.width }
+                    : s.kind === "origin"
+                      ? { left: pad(0), transform: "translateX(-8px)" }
+                      : s.kind === "destination"
+                        ? { right: `calc(100% - ${pad(1)})`, transform: "translateX(8px)" }
+                        : { left: pad(s.position) }
                 }
               >
                 {renderLabel(s)}
               </div>
-            ),
-          )}
+            );
+          })}
         </div>
       ) : null}
     </div>
@@ -255,7 +332,7 @@ export function JourneyRoute({
       const known = route.basis !== "unknown" || Boolean(j.firstTrain.scheduledDeparture);
       return (
         <>
-          <p className="max-w-[11rem] truncate text-sm font-bold sm:max-w-none">{s.name}</p>
+          <p className="text-sm font-bold">{s.name}</p>
           {known ? (
             <p className="text-xs text-muted-foreground">
               {left ? "Departed" : "Departs"} <span className="font-mono tabular text-foreground">{formatTime(firstDep.scheduled)}</span>
@@ -267,18 +344,18 @@ export function JourneyRoute({
     if (s.kind === "transfer") {
       return (
         <>
-          <p className={cn("flex items-center gap-1.5 text-sm font-bold", vertical ? "flex-wrap" : "justify-center whitespace-nowrap")}>
+          <p className={cn("flex items-center gap-1.5 text-sm font-bold", vertical ? "flex-wrap" : "flex-wrap justify-center")}>
             {s.name}
             <span className="rounded-full bg-white/10 px-1.5 py-0.5 text-[10px] font-semibold text-foreground">Change</span>
           </p>
-          <p className={cn("text-xs text-muted-foreground", !vertical && "whitespace-nowrap")}>
+          <p className="text-xs text-muted-foreground">
             Arrives{" "}
             <motion.span key={a.arrival.expected} initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} className="inline-block font-mono font-bold tabular" style={{ color: late ? statusColor : undefined }}>
               {formatTime(a.arrival.expected)}
             </motion.span>
             {late ? <span className="ml-1 font-mono tabular line-through decoration-1 opacity-70">{formatTime(transfer.scheduled)}</span> : null}
           </p>
-          <p className={cn("text-xs text-muted-foreground", !vertical && "whitespace-nowrap")}>
+          <p className="text-xs text-muted-foreground">
             <span className="font-mono tabular text-foreground">{j.secondTrain.number}</span> leaves{" "}
             <span className="font-mono tabular text-foreground">{formatTime(j.secondTrain.scheduledDeparture)}</span>
             {a.currentDeparturePlatform ? `, platform ${a.currentDeparturePlatform}` : ""}
@@ -288,7 +365,7 @@ export function JourneyRoute({
     }
     return (
       <>
-        <p className="max-w-[11rem] truncate text-sm font-bold sm:max-w-none">{s.name}</p>
+        <p className="text-sm font-bold">{s.name}</p>
         {route.basis !== "unknown" || j.secondTrain.scheduledArrival ? (
           <p className="text-xs text-muted-foreground">
             Arrives <span className="font-mono tabular text-foreground">{formatTime(dest.scheduled)}</span>
@@ -305,6 +382,8 @@ export function JourneyRoute({
     moving: loc?.phase === "running" || loc?.phase === "approaching",
     visible: Boolean(loc) && loc?.phase !== "not-started",
   };
+  // Room above the first station on the phone line for the train's length.
+  const verticalLeadIn = trainProps.visible ? trainReach("vertical", "md") : 0;
 
   return (
     <section aria-label="Your route" className={cn("relative", className)}>
@@ -349,9 +428,10 @@ export function JourneyRoute({
           train={trainProps}
           statusColor={statusColor}
           orientation="vertical"
+          leadIn={verticalLeadIn}
           className="w-8 shrink-0"
         />
-        <ol className="flex min-w-0 flex-1 flex-col">
+        <ol className="flex min-w-0 flex-1 flex-col" style={verticalLeadIn ? { paddingTop: verticalLeadIn } : undefined}>
           {lineStops.map((s) => {
             const stop = route.stops.find((r) => `${r.leg}-${r.code}` === s.key)!;
             return (

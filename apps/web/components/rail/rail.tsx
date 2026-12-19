@@ -1,11 +1,14 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { AnimatePresence, animate, motion, useMotionValue, useReducedMotion, useTransform } from "motion/react";
 import { ArrowLeftRight, Flag, LogIn, LogOut } from "lucide-react";
 import type { TrainLocation } from "@fog-mode/shared";
 import { springs } from "@/lib/motion";
 import { cn } from "@/lib/utils";
+import { COACH_GAP, COACH_W, LOCO_W, startClearance, trainGlyphWidth, trainOffset, trainReach } from "@/lib/train-geometry";
+
+export { trainOffset, trainReach } from "@/lib/train-geometry";
 
 /**
  * Railway animation kit. Every moving part here is driven by data: train
@@ -21,10 +24,10 @@ export { AnimatedNumber as AnimatedCounter } from "@/components/motion/animated-
 /** A sleek three-car train, nose to the right. Pure SVG, no raster art. */
 export function TrainGlyph({ className, lit = true, cars = 3 }: { className?: string; lit?: boolean; cars?: 1 | 2 | 3 }) {
   const id = useId().replace(/:/g, "");
-  const coachW = 20;
-  const gap = 2;
-  const locoW = 28;
-  const width = (cars - 1) * (coachW + gap) + locoW + 6;
+  const coachW = COACH_W;
+  const gap = COACH_GAP;
+  const locoW = LOCO_W;
+  const width = trainGlyphWidth(cars);
   const lx = (cars - 1) * (coachW + gap);
   return (
     <svg viewBox={`0 0 ${width} 16`} width={width} height={16} className={cn("overflow-visible", className)} aria-hidden>
@@ -73,6 +76,7 @@ export function AnimatedTrain({
   moving,
   size = "md",
   interactive = true,
+  clampToTrack = true,
 }: {
   position: number;
   orientation?: "horizontal" | "vertical";
@@ -86,19 +90,32 @@ export function AnimatedTrain({
   size?: "sm" | "md";
   /** False inside other controls (a card button), where it's decoration. */
   interactive?: boolean;
+  /**
+   * Keep the whole train between the ends of the track (default). Turn off
+   * only where the line reserves room before its first station for the
+   * train's length (the vertical phone line does).
+   */
+  clampToTrack?: boolean;
 }) {
   const reduce = useReducedMotion();
   const [hover, setHover] = useState(false);
   const Tag = interactive ? "button" : "span";
-  const pct = `${Math.max(0, Math.min(1, position)) * 100}%`;
   const vertical = orientation === "vertical";
   const showLabel = hover || selected;
+  // Animate the position itself (0 to 1), then turn it into a clamped CSS
+  // offset, so the spring moves smoothly and the train never leaves the track.
+  const target = Math.max(0, Math.min(1, position));
+  const progress = useMotionValue(0);
+  useEffect(() => {
+    const controls = animate(progress, target, reduce ? { duration: 0 } : springs.train);
+    return () => controls.stop();
+  }, [progress, target, reduce]);
+  const reach = clampToTrack ? trainReach(orientation, size) + startClearance(size) : 0;
+  const offset = useTransform(progress, (v) => trainOffset(v, reach));
   return (
     <motion.div
       className={cn("absolute z-20", vertical ? "left-1/2" : "top-1/2")}
-      initial={vertical ? { top: "0%" } : { left: "0%" }}
-      animate={vertical ? { top: pct } : { left: pct }}
-      transition={reduce ? { duration: 0 } : springs.train}
+      style={vertical ? { top: offset } : { left: offset }}
     >
       <Tag
         {...(interactive ? { type: "button" as const, onClick: onSelect, "aria-pressed": selected } : { "aria-hidden": true })}
@@ -110,7 +127,7 @@ export function AnimatedTrain({
         className={cn(
           "relative block cursor-pointer rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring",
           // The nose sits on the train's position.
-          vertical ? "-translate-x-1/2 -translate-y-[calc(100%-6px)]" : "-translate-x-[calc(100%-6px)] -translate-y-1/2",
+          vertical ? "-translate-x-1/2 -translate-y-[calc(100%-6px)]" : "-translate-x-[calc(100%-6px)] -translate-y-1/2" /* 6px = NOSE_INSET */,
         )}
         style={vertical ? { width: 16, height: size === "sm" ? 52 : 74 } : undefined}
       >

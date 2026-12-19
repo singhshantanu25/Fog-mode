@@ -321,7 +321,7 @@ function TopBar() {
   const pathname = usePathname();
   const title = TITLES.find(([p]) => pathname.startsWith(p))?.[1] ?? "Fog Mode";
   return (
-    <header className="sticky top-0 z-20 border-b border-border bg-navy-900/80 backdrop-blur-md">
+    <header data-float-guard="top" className="sticky top-0 z-20 border-b border-border bg-navy-900/80 backdrop-blur-md">
       <div className="mx-auto flex h-14 w-full max-w-[1480px] items-center gap-2 px-4 sm:px-6 lg:px-8">
         <Link href="/" aria-label="Fog Mode home" className="lg:hidden">
           <Wordmark compact />
@@ -385,7 +385,7 @@ function MobileTabs() {
   ];
   const itemClass = "relative flex h-16 flex-col items-center justify-center gap-1 text-[11px] font-medium";
   return (
-    <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-30 border-t border-rail-border bg-rail/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md lg:hidden">
+    <nav aria-label="Main" data-float-guard="bottom" className="fixed inset-x-0 bottom-0 z-30 border-t border-rail-border bg-rail/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md lg:hidden">
       <ul className="grid grid-cols-5">
         {tabs.map((t) => (
           <li key={t.key}>
@@ -471,9 +471,12 @@ function useAlertWatcher() {
       const kind = ALERT_TOAST[a.alertType];
       if (!kind || a.alertStatus !== "SENT") continue;
       const Icon = ALERT_META[a.alertType].icon;
+      // One toast per alert record: the id stops a re-render or refetch from
+      // showing the same alert again after it was closed.
       toast[kind](a.title, {
+        id: `alert-${a.alertId}`,
         icon: <Icon className="size-4" />,
-        description: `${a.message} (Demo alert, nothing was sent.)`,
+        description: apiModeFromEnv() === "demo" ? `${a.message} (Demo alert, nothing was sent.)` : a.message,
         action: { label: "Open journey", onClick: () => router.push(`/journeys/detail/?id=${a.journeyId}`) },
       });
     }

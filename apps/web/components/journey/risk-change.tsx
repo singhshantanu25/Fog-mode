@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { ArrowRight, TrendingDown, TrendingUp, X } from "lucide-react";
+import { ArrowRight, TrendingDown, TrendingUp } from "lucide-react";
+import { DismissButton } from "@/components/ui/dismiss-button";
 import { RISK_META, SignalDots } from "@/components/signal/signal";
 import { dismissRiskChange, type RiskTransition } from "@/hooks/use-risk-change";
 import { formatRelative } from "@/lib/format";
@@ -54,17 +55,12 @@ export function RiskChangeBanner({ journeyId, transition, now }: { journeyId: st
                 ))}
               </ul>
             </div>
-            <button
-              type="button"
-              aria-label="Dismiss"
-              onClick={() => {
+            <DismissButton
+              onDismiss={() => {
                 dismissRiskChange(journeyId);
                 setHidden(transition.at);
               }}
-              className="absolute right-2 top-2 grid size-8 cursor-pointer place-items-center rounded-lg text-muted-foreground transition hover:bg-surface-hover hover:text-foreground active:scale-95"
-            >
-              <X className="size-4" />
-            </button>
+            />
           </div>
         </motion.div>
       ) : null}

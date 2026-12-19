@@ -38,7 +38,7 @@ import { TrainPicker, stationLabel } from "@/components/journey/train-picker";
 import { useTrainLookup } from "@/hooks/use-fog-mode";
 import { ApiError } from "@/services/api";
 import { journeyInputSchema, type JourneyFormValues, type JourneyInput } from "@/lib/journey-schema";
-import { formatDay, formatDuration, formatTime, toLocalInputValue } from "@/lib/format";
+import { formatCalendarDate, formatDay, formatDuration, formatTime, toLocalInputValue } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { apiModeFromEnv } from "@/services/api";
 
@@ -347,8 +347,13 @@ export function JourneyForm({
                           )}
                         />
                       </Field>
-                      <Field label="Date you board" htmlFor="journeyDate" error={err("journeyDate")} hint="From your ticket, in India time">
-                        <Input id="journeyDate" type="date" min={todayIst()} className="h-11 tabular" {...register("journeyDate")} {...aria("journeyDate")} />
+                      <Field
+                        label="Date you board"
+                        htmlFor="journeyDate"
+                        error={err("journeyDate")}
+                        hint={v.journeyDate && formatCalendarDate(v.journeyDate) ? `${formatCalendarDate(v.journeyDate)}, from your ticket, in India time` : "From your ticket, in India time"}
+                      >
+                        <Input id="journeyDate" type="date" lang="en-IN" min={todayIst()} className="h-11 tabular" {...register("journeyDate")} {...aria("journeyDate")} />
                       </Field>
                     </div>
                   </>
@@ -688,6 +693,7 @@ export function JourneyForm({
               ]}
               progress={previewProgress}
               split={0.62}
+              reserveLabelSpace
               statusColor={preview.state ? RISK_COLOR[preview.state] : undefined}
               train={{
                 number: v.firstTrainNumber || "-----",
@@ -697,10 +703,9 @@ export function JourneyForm({
                 interactive: false,
               }}
               renderLabel={(st) => (
-                <span className={cn("block max-w-[7.5rem] truncate text-xs font-semibold", st.kind === "transfer" && "max-w-[8rem]")}>{st.name}</span>
+                <span className="block max-w-[9rem] text-xs font-semibold leading-snug">{st.name}</span>
               )}
             />
-            <div className="h-6" />
           </div>
           <ul className="mt-3 flex flex-col gap-1.5 text-xs text-muted-foreground">
             <li>
