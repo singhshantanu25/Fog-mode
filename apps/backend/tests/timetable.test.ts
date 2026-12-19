@@ -259,6 +259,13 @@ describe("API: train lookup, interchanges and checked journeys", () => {
     expect(body(res).error.fieldErrors.journeyDate).toBeDefined();
   });
 
+  it("POST /journeys refuses a connection that has already left", async () => {
+    // 7 Jan 2026 was a Wednesday, a 90002 run day, so only the date is wrong.
+    const res = await makeApiHandler(deps())(route("POST /journeys", { body: timetableInput({ journeyDate: "2026-01-07" }) }));
+    expect(res.statusCode).toBe(422);
+    expect(body(res).error.fieldErrors.journeyDate).toMatch(/already left/);
+  });
+
   it("POST /journeys names the train field when a train is unknown", async () => {
     const res = await makeApiHandler(deps())(route("POST /journeys", { body: timetableInput({ secondTrainNumber: "99999" }) }));
     expect(res.statusCode).toBe(422);

@@ -36,6 +36,10 @@ export interface TrainRunSnapshot {
     status: "APPROACHING" | "ARRIVED" | "DEPARTED";
   };
   stops: StopStatus[];
+  /** Provider's word for the run as a whole, e.g. "running", "cancelled". */
+  runStatus?: string;
+  /** Cancellations, part-cancellations, diversions and reschedules for this run. */
+  exceptions?: Array<{ type?: string; message?: string }>;
 }
 
 export type ProviderErrorCode =

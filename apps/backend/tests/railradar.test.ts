@@ -157,7 +157,10 @@ describe("snapshotToObservations (normalizeTrainUpdate)", () => {
   it("reports nothing for the connecting train when it has no platform and no delay", async () => {
     const f = fakeFetch([{ status: 200, body: liveBody({ delay: 0 }) }]);
     const snap = await provider(f.impl).getRun(req);
-    expect(snapshotToObservations(snap, [{ stationCode: "PRYJ", role: "SECOND_TRAIN_DEPARTURE" }])).toHaveLength(0);
+    const obs = snapshotToObservations(snap, [{ stationCode: "PRYJ", role: "SECOND_TRAIN_DEPARTURE" }]);
+    expect(obs.filter((o) => o.kind === "DEPARTURE_PLATFORM")).toHaveLength(0);
+    // Only the run status: it is running and calls at PRYJ.
+    expect(obs.map((o) => [o.kind, o.runStatus])).toEqual([["RUN_STATUS", "RUNNING"]]);
   });
 
   it("carries the connecting train's running delay even before a platform is known", async () => {
@@ -186,5 +189,53 @@ describe("RailRadarProvider timeouts (Phase 4: API timeout)", () => {
     const err = await p.getRun(req).catch((e: unknown) => e);
     expect(err).toBeInstanceOf(ProviderError);
     expect((err as ProviderError).code).toBe("TIMEOUT");
+  });
+});
+
+describe("run status: cancelled, diverted, departed (fixture shaped after the documented fields)", () => {
+  it("passes the timetable's start date straight to RailRadar and counts the call", async () => {
+    const f = fakeFetch([{ status: 200, body: liveBody({ startDate: "2026-12-19" }) }]);
+    const p = provider(f.impl);
+    await p.getRun({ ...req, startDate: "2026-12-19" });
+    expect(f.calls[0]!.url).toBe("https://api.railradar.in/v1/trains/12417/live?date=2026-12-19");
+    expect(p.callsMade).toBe(1);
+  });
+
+  it("reports a cancelled run as RUN_STATUS CANCELLED", async () => {
+    const body = liveBody();
+    Object.assign(body.data, { status: "cancelled", exceptions: [{ type: "CANCELLED", message: "This train service has been cancelled." }] });
+    const snap = await provider(fakeFetch([{ status: 200, body }]).impl).getRun(req);
+    const run = snapshotToObservations(snap, [{ stationCode: "PRYJ", role: "SECOND_TRAIN_DEPARTURE" }]).find((o) => o.kind === "RUN_STATUS");
+    expect(run?.runStatus).toBe("CANCELLED");
+  });
+
+  it("a diverted run that no longer calls at the station is news, not an error, when the run is known", async () => {
+    const body = liveBody();
+    body.data.route = body.data.route.filter((s) => s.stationCode !== "PRYJ");
+    Object.assign(body.data, { exceptions: [{ type: "DIVERTED", message: "Diverted via another route." }] });
+    const snap = await provider(fakeFetch([{ status: 200, body }]).impl).getRun({ ...req, startDate: "2026-12-19" });
+    const obs = snapshotToObservations(snap, [{ stationCode: "PRYJ", role: "FIRST_TRAIN_ARRIVAL" }]);
+    expect(obs.map((o) => [o.kind, o.runStatus])).toEqual([["RUN_STATUS", "STATION_SKIPPED"]]);
+  });
+
+  it("without a known run, a missing station is still an error (it may be another day's run)", async () => {
+    const body = liveBody();
+    body.data.route = body.data.route.filter((s) => s.stationCode !== "PRYJ");
+    Object.assign(body.data, { exceptions: [{ type: "DIVERTED" }] });
+    await expect(provider(fakeFetch([{ status: 200, body }]).impl).getRun(req)).rejects.toMatchObject({ code: "STATION_NOT_ON_ROUTE" });
+  });
+
+  it("the connecting train counts as departed only with a past departure on a departed stop", async () => {
+    const past = liveBody({ pryjStatus: "departed" });
+    Object.assign(past.data.route[1]!, { actualDeparture: "2026-12-20T09:50:00+05:30" });
+    const snap = await provider(fakeFetch([{ status: 200, body: past }]).impl).getRun(req);
+    const run = snapshotToObservations(snap, [{ stationCode: "PRYJ", role: "SECOND_TRAIN_DEPARTURE" }]).find((o) => o.kind === "RUN_STATUS");
+    expect(run).toMatchObject({ runStatus: "DEPARTED", departedAt: "2026-12-20T04:20:00.000Z" });
+
+    const future = liveBody({ pryjStatus: "upcoming" });
+    Object.assign(future.data.route[1]!, { actualDeparture: "2026-12-20T11:30:00+05:30" });
+    const snap2 = await provider(fakeFetch([{ status: 200, body: future }]).impl).getRun(req);
+    const run2 = snapshotToObservations(snap2, [{ stationCode: "PRYJ", role: "SECOND_TRAIN_DEPARTURE" }]).find((o) => o.kind === "RUN_STATUS");
+    expect(run2?.runStatus).toBe("RUNNING");
   });
 });

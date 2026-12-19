@@ -100,7 +100,7 @@ describe("live pipeline (mock provider, in-memory tables)", () => {
     await h.drain();
     const check = h.events.published.find((e) => e.eventType === "TrainStatusCheckRequested")!;
     const again = await h.fetch(ebEvent(check));
-    expect(again).toEqual({ stored: 0, ignored: 1 }); // the mock reports no train position, so one observation
+    expect(again).toEqual({ stored: 0, ignored: 2 }); // the arrival and its run status, both already stored (the mock reports no position)
   });
 
   it("turns a provider outage into TrainStatusUnavailable and backs off", async () => {

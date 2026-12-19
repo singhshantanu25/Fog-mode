@@ -35,8 +35,40 @@ export function confirmedActualArrival(stop: StopStatus, fetchedAt: string): str
   return stop.actualArrival;
 }
 
+/** Whole-run cancellation, from the run's status or its exceptions (not part-cancellation). */
+function runCancelled(snapshot: TrainRunSnapshot): boolean {
+  const status = snapshot.runStatus ?? "";
+  if (/cancel/i.test(status) && !/partial/i.test(status)) return true;
+  return (snapshot.exceptions ?? []).some((e) => /^cancel+ed$/i.test(e.type ?? ""));
+}
+
+/**
+ * The connecting train's reported departure from the change station, only
+ * when it is in the past and the stop says the train has left (the same
+ * caution as for arrivals: RailRadar can fill "actual" times in advance).
+ */
+export function confirmedActualDeparture(stop: StopStatus, fetchedAt: string): string | undefined {
+  if (!stop.actualDeparture) return undefined;
+  const at = Date.parse(stop.actualDeparture);
+  if (!Number.isFinite(at) || at > Date.parse(fetchedAt) + SKEW_MS) return undefined;
+  if (!/depart/i.test(stop.status ?? "")) return undefined;
+  return stop.actualDeparture;
+}
+
+/** RUN_STATUS for one watched station: cancelled, no longer calling there, or (train 2) gone. */
+function runStatusFor(snapshot: TrainRunSnapshot, stop: StopStatus | undefined, role: Watch["role"]): { runStatus: NonNullable<TrainObservation["runStatus"]>; departedAt?: string } {
+  if (runCancelled(snapshot)) return { runStatus: "CANCELLED" };
+  if (!stop || /cancel|skip|divert/i.test(stop.status ?? "")) return { runStatus: "STATION_SKIPPED" };
+  if (role === "SECOND_TRAIN_DEPARTURE") {
+    const departedAt = confirmedActualDeparture(stop, snapshot.fetchedAt);
+    if (departedAt) return { runStatus: "DEPARTED", departedAt };
+  }
+  return { runStatus: "RUNNING" };
+}
+
 export function snapshotToObservations(snapshot: TrainRunSnapshot, watches: Watch[]): TrainObservation[] {
   const out: TrainObservation[] = [];
+  const runs: TrainObservation[] = [];
   const dataSource = snapshot.provider === "MOCK" ? "DEMO_SIMULATOR" : "LIVE_PROVIDER";
   const seen = new Set<string>();
   for (const w of watches) {
@@ -44,6 +76,22 @@ export function snapshotToObservations(snapshot: TrainRunSnapshot, watches: Watc
     if (seen.has(key)) continue;
     seen.add(key);
     const stop = snapshot.stops.find((s) => s.stationCode === w.stationCode.toUpperCase());
+    const run = runStatusFor(snapshot, stop, w.role);
+    {
+      runs.push({
+        observationId: stableId("obs", snapshot.provider, snapshot.trainNumber, snapshot.startDate, w.stationCode, "RUN_STATUS", run.runStatus, snapshot.providerUpdatedAt, run.departedAt),
+        journeyId: "",
+        kind: "RUN_STATUS",
+        trainNumber: snapshot.trainNumber,
+        stationCode: w.stationCode.toUpperCase(),
+        runStatus: run.runStatus,
+        departedAt: run.departedAt,
+        delayMinutes: snapshot.delayMinutes,
+        observedAt: snapshot.providerUpdatedAt,
+        receivedAt: snapshot.fetchedAt,
+        dataSource,
+      });
+    }
     if (!stop) continue;
     if (w.role === "FIRST_TRAIN_ARRIVAL") {
       const arrived = confirmedActualArrival(stop, snapshot.fetchedAt);
@@ -101,5 +149,6 @@ export function snapshotToObservations(snapshot: TrainRunSnapshot, watches: Watc
       });
     }
   }
-  return out;
+  // Run status last, after the station facts it sits beside.
+  return [...out, ...runs];
 }

@@ -388,7 +388,7 @@ export function ConnectionSummary({
           aria-controls={`why-${j.id}`}
           className="flex w-full cursor-pointer items-center justify-between gap-3 bg-navy-900/60 px-4 py-3 text-left text-sm font-semibold transition hover:bg-surface-hover"
         >
-          {a.state === "CLEAR" ? "How did we work this out?" : "Why is my connection at risk?"}
+          {a.state === "AT_RISK" || a.state === "CRITICAL" ? "Why is my connection at risk?" : "How did we work this out?"}
           <ChevronDown className={cn("size-4 transition-transform duration-300", openWhy && "rotate-180")} />
         </button>
         <AnimatePresence initial={false}>

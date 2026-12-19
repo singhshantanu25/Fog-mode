@@ -101,7 +101,19 @@ export interface Journey {
   timetable?: { provider: string; checkedAt: ISODateString; runDaysChecked: boolean };
 }
 
-export type ObservationKind = "ARRIVAL_STATUS" | "DEPARTURE_PLATFORM" | "LOCATION";
+export type ObservationKind = "ARRIVAL_STATUS" | "DEPARTURE_PLATFORM" | "LOCATION" | "RUN_STATUS";
+
+/**
+ * RUN_STATUS observations: something the provider reported that changes
+ * whether a train can be used at the change station at all.
+ * - CANCELLED: the run is cancelled.
+ * - STATION_SKIPPED: the run no longer calls at the change station
+ *   (diverted, or cancelled for part of its route).
+ * - DEPARTED: the connecting train has left the change station.
+ * - RUNNING: none of these; a later RUNNING report clears an earlier one
+ *   (a cancellation can be withdrawn).
+ */
+export type RunStatus = "CANCELLED" | "STATION_SKIPPED" | "DEPARTED" | "RUNNING";
 
 /** Where a LOCATION observation says the first train is, relative to `stationCode`. */
 export type LocationStatus = "APPROACHING" | "ARRIVED" | "DEPARTED";
@@ -119,6 +131,10 @@ export interface TrainObservation {
   locationStatus?: LocationStatus;
   /** For LOCATION observations: the station's name, for display. */
   stationName?: string;
+  /** For RUN_STATUS observations. */
+  runStatus?: RunStatus;
+  /** RUN_STATUS DEPARTED: when the train left `stationCode`, as reported. */
+  departedAt?: ISODateString;
   /** When the source says the information was recorded. */
   observedAt: ISODateString;
   /** When Fog Mode received it. */
@@ -221,6 +237,8 @@ export interface DepartureEstimate {
   basis: "timetable" | "live-delay";
 }
 
+export type Disruption = "FIRST_CANCELLED" | "FIRST_SKIPS_STATION" | "SECOND_CANCELLED" | "SECOND_SKIPS_STATION" | "SECOND_DEPARTED";
+
 export interface RiskAssessment {
   journeyId: string;
   computedAt: ISODateString;
@@ -249,6 +267,12 @@ export interface RiskAssessment {
   latestObservationId?: string;
   /** How the connecting train's departure time was chosen. */
   departure?: DepartureEstimate;
+  /**
+   * Set when the provider reports something that breaks the connection
+   * outright: a cancelled train, a train no longer calling at the change
+   * station, or the connecting train already gone. The state is CRITICAL.
+   */
+  disruption?: { kind: Disruption; train: string; message: string; reportedAt: ISODateString };
   currentArrivalPlatform?: string;
   currentDeparturePlatform?: string;
   headline: string;
@@ -295,6 +319,8 @@ export interface AlertRecord {
 
 /** Per-journey memory the alert engine needs between evaluations. */
 export interface AlertMemory {
+  /** The disruption the passenger was last told about, so each is told once. */
+  lastDisruption?: Disruption;
   /** The risk state the passenger was last told about. */
   notifiedState: RiskState | null;
   /** Latest computed state, after hysteresis. */

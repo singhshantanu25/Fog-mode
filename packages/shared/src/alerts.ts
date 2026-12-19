@@ -2,6 +2,7 @@ import { DEFAULT_ENGINE_CONFIG, type EngineConfig } from "./config";
 import { RISK_ORDER, checkSchedulePhrase, departureDependence } from "./risk";
 import { exactMinutesBetween } from "./time";
 import type {
+  Disruption,
   AlertMemory,
   AlertType,
   Journey,
@@ -95,6 +96,14 @@ export interface EvaluateInput {
  * driven by state transitions against what the passenger was last told,
  * never by every update.
  */
+const DISRUPTION_TITLE: Record<Disruption, string> = {
+  FIRST_CANCELLED: "First train cancelled",
+  FIRST_SKIPS_STATION: "First train not stopping at your change",
+  SECOND_CANCELLED: "Connecting train cancelled",
+  SECOND_SKIPS_STATION: "Connecting train not stopping at your change",
+  SECOND_DEPARTED: "Connecting train has left",
+};
+
 export function evaluateAlerts(input: EvaluateInput): { decisions: AlertDecision[]; memory: AlertMemory } {
   const config = input.config ?? DEFAULT_ENGINE_CONFIG;
   const { journey, assessment: a, now, trigger } = input;
@@ -111,11 +120,6 @@ export function evaluateAlerts(input: EvaluateInput): { decisions: AlertDecision
   const version = memory.riskVersion;
   const key = (type: AlertType | "NO_CHANGE", extra = "") => `${journey.id}:${type}:v${version}${extra ? `:${extra}` : ""}`;
 
-  if (departed) {
-    memory.lastState = a.state;
-    return { decisions, memory };
-  }
-
   const push = (d: Omit<AlertDecision, "notify" | "reason"> & { bypassCooldown?: boolean; reason: string }) => {
     const wait = d.bypassCooldown ? null : inCooldown(memory, d.alertType, now, config);
     const notify = wait === null;
@@ -131,6 +135,35 @@ export function evaluateAlerts(input: EvaluateInput): { decisions: AlertDecision
     });
     if (notify) memory.lastSentAtByType[d.alertType] = now;
   };
+
+  /**
+   * A cancelled or diverted train, or a connecting train that has gone, is
+   * told once per kind, straight away, even after the timetable departure
+   * (when the connecting train has just left is exactly when it matters).
+   */
+  const pushDisruption = () => {
+    const d = a.disruption;
+    if (!d || memory.lastDisruption === d.kind) return;
+    push({
+      alertType: "CONNECTION_INFEASIBLE",
+      title: DISRUPTION_TITLE[d.kind],
+      message: `${d.message} Look at later services to ${journey.secondTrain.destination.name} now, and check with the station or NTES before you act.`,
+      urgent: true,
+      deduplicationKey: key("CONNECTION_INFEASIBLE", d.kind),
+      previousRiskState: memory.notifiedState ?? undefined,
+      reason: "RailRadar reported a cancellation, a diversion or a departure that breaks the connection. Urgent alerts skip the cooldown.",
+      bypassCooldown: true,
+    });
+    memory.lastDisruption = d.kind;
+    memory.notifiedState = "CRITICAL";
+    memory.lastState = "CRITICAL";
+  };
+
+  if (memory.notifiedState !== null) pushDisruption();
+  if (departed) {
+    memory.lastState = a.state;
+    return { decisions, memory };
+  }
 
   const dependence = departureDependence(journey, a.departure);
   const withDependence = (m: string) => (dependence ? `${m} ${dependence}` : m);
@@ -152,6 +185,7 @@ export function evaluateAlerts(input: EvaluateInput): { decisions: AlertDecision
     memory.lastDeparturePlatform = a.currentDeparturePlatform;
     memory.staleWarningActive = a.freshness === "STALE" && a.arrival.basis === "observed";
     memory.lastNotifiedDelay = a.arrival.basis === "observed" ? a.arrival.delayMinutes : 0;
+    pushDisruption();
     return { decisions, memory };
   }
 

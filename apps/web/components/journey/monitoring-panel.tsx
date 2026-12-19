@@ -24,6 +24,7 @@ import { Tooltip } from "@/components/ui/misc";
 import { formatRelative, formatTime, signed } from "@/lib/format";
 import { useUI } from "@/lib/ui-store";
 import { cn } from "@/lib/utils";
+import { observationText } from "@/lib/observation-text";
 import type { ActivityEntry, ActivityKind } from "@/types/api";
 import { apiModeFromEnv } from "@/services/api";
 
@@ -73,15 +74,10 @@ export function buildEvents(observations: TrainObservation[], activity: Activity
       id: o.observationId,
       at: o.receivedAt,
       icon: o.ignoredReason ? PauseCircle : o.kind === "LOCATION" ? MapPin : o.kind === "DEPARTURE_PLATFORM" ? ArrowUpDown : TrainFront,
-      title:
-        o.kind === "LOCATION"
-          ? `Train ${o.trainNumber} ${{ APPROACHING: "approaching", ARRIVED: "arrived at", DEPARTED: "left" }[o.locationStatus ?? "ARRIVED"]} ${o.stationName ?? o.stationCode}`
-          : o.kind === "DEPARTURE_PLATFORM"
-          ? `Train ${o.trainNumber} departs from platform ${o.platform}`
-          : `Train ${o.trainNumber} ${o.delayMinutes === 0 ? "on time" : `${signed(o.delayMinutes)} min`} into ${journey.transferStation.code}${o.platform ? `, PF ${o.platform}` : ""}`,
+      title: observationText(o, journey.transferStation.code),
       detail: o.ignoredReason ? `Ignored: ${o.ignoredReason.toLowerCase()}` : undefined,
-      tone: o.ignoredReason ? "muted" : "ok",
-      demo: true,
+      tone: o.ignoredReason ? "muted" : o.kind === "RUN_STATUS" && o.runStatus !== "RUNNING" ? "warn" : "ok",
+      demo: o.dataSource === "DEMO_SIMULATOR",
     }));
   return [...fromActivity, ...fromObs].sort((a, b) => b.at.localeCompare(a.at));
 }

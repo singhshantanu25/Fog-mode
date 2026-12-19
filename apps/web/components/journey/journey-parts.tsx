@@ -22,6 +22,7 @@ import {
 import { FreshnessMark, RiskBadge, SignalDots } from "@/components/signal/signal";
 import { formatDay, formatRelative, formatTime, isSameDay, signed } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { observationText } from "@/lib/observation-text";
 import type { JourneySummary } from "@/types/api";
 import { apiModeFromEnv } from "@/services/api";
 
@@ -177,12 +178,7 @@ export function ObservationLog({ observations, now }: { observations: TrainObser
             <tr key={o.observationId} className={cn("border-b border-border last:border-0", o.ignoredReason && "text-muted-foreground")}>
               <td className="py-2 pr-3 font-mono tabular">{formatTime(o.receivedAt)}</td>
               <td className="py-2 pr-3">
-                <span className="font-mono tabular">{o.trainNumber}</span>{" "}
-                {o.kind === "LOCATION"
-                  ? `${{ APPROACHING: "approaching", ARRIVED: "arrived at", DEPARTED: "left" }[o.locationStatus ?? "ARRIVED"]} ${o.stationName ?? o.stationCode}`
-                  : o.kind === "DEPARTURE_PLATFORM"
-                  ? `departs PF ${o.platform}`
-                  : `${o.delayMinutes === 0 ? "on time" : `${signed(o.delayMinutes)} min`}${o.platform ? `, PF ${o.platform}` : ""}`}
+                {observationText(o, o.stationCode)}
               </td>
               <td className="py-2 pr-3 whitespace-nowrap">{formatRelative(o.observedAt, now)}</td>
               <td className="py-2">

@@ -57,6 +57,9 @@ export const liveResponseSchema = z.looseObject({
       })
       .optional(),
     route: z.array(stopSchema),
+    // Documented as "cancellations, partial cancellations, diversions and
+    // reschedules for this run"; item fields aren't documented, so lenient.
+    exceptions: z.array(z.looseObject({ type: z.string().optional(), message: z.string().optional() })).optional(),
   }),
   meta: z.looseObject({ timestamp: iso.optional() }).optional(),
 });
@@ -101,6 +104,12 @@ export function railRadarError(res: Response, body: unknown): ProviderError {
 }
 
 
+/** True when the run's own status or exceptions say it is cancelled, diverted or part-cancelled. */
+function breaksRoute(live: RailRadarLive): boolean {
+  if (/cancel|divert/i.test(live.data.status ?? "")) return true;
+  return (live.data.exceptions ?? []).some((e) => /cancel|divert/i.test(e.type ?? ""));
+}
+
 export class RailRadarProvider implements TrainDataProvider {
   readonly name = "RAILRADAR";
   /** Remaining calls RailRadar reported on the last response, for logging. */
@@ -132,6 +141,11 @@ export class RailRadarProvider implements TrainDataProvider {
         live = await this.fetchLive(req.trainNumber, start);
         stop = this.matchStop(live, req);
       }
+    }
+    if (!stop && knownStart && breaksRoute(live)) {
+      // The run is cancelled or no longer calls here: that is the news, not an error.
+      this.startDates.set(cacheKey, live.data.startDate);
+      return this.toSnapshot(live);
     }
     if (!stop) {
       throw new ProviderError(
@@ -204,6 +218,8 @@ export class RailRadarProvider implements TrainDataProvider {
       isLive: d.isLive ?? false,
       delayMinutes: Math.round(d.delayMinutes ?? loc?.delayMinutes ?? 0),
       currentLocation: loc ? { stationCode: loc.stationCode, stationName: loc.stationName, status: locationStatus(loc.status) } : undefined,
+      runStatus: d.status,
+      exceptions: d.exceptions?.map((e) => ({ type: e.type, message: e.message })),
       stops: d.route.map(
         (s): StopStatus => ({
           stationCode: s.stationCode.toUpperCase(),

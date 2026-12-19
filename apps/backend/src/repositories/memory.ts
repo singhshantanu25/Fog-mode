@@ -72,8 +72,8 @@ export class MemoryObservationRepository implements ObservationRepository {
     return [...this.items.values()]
       .filter((o) =>
         (o.trainNumber === j.firstTrain.number && o.serviceDate === d1 &&
-          (o.kind === "LOCATION" || (o.kind === "ARRIVAL_STATUS" && o.stationCode === j.transferStation.code))) ||
-        (o.trainNumber === j.secondTrain.number && o.serviceDate === d2 && o.kind === "DEPARTURE_PLATFORM" && o.stationCode === j.transferStation.code))
+          (o.kind === "LOCATION" || ((o.kind === "ARRIVAL_STATUS" || o.kind === "RUN_STATUS") && o.stationCode === j.transferStation.code))) ||
+        (o.trainNumber === j.secondTrain.number && o.serviceDate === d2 && (o.kind === "DEPARTURE_PLATFORM" || o.kind === "RUN_STATUS") && o.stationCode === j.transferStation.code))
       .map(({ serviceDate: _d, ...o }) => ({ ...o, journeyId: j.id }));
   }
 }

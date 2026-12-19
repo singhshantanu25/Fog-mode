@@ -190,12 +190,14 @@ export class DynamoObservationRepository implements ObservationRepository {
   async forJourney(j: Journey) {
     const t1 = `${j.firstTrain.number}#${istDate(j.firstTrain.scheduledArrival)}`;
     const t2 = `${j.secondTrain.number}#${istDate(j.secondTrain.scheduledDeparture)}`;
-    const [arrivals, locations, departures] = await Promise.all([
+    const [arrivals, locations, departures, run1, run2] = await Promise.all([
       this.query(t1, `STN#${j.transferStation.code}#ARRIVAL_STATUS#`),
       this.query(t1, "LOC#"),
       this.query(t2, `STN#${j.transferStation.code}#DEPARTURE_PLATFORM#`),
+      this.query(t1, `STN#${j.transferStation.code}#RUN_STATUS#`),
+      this.query(t2, `STN#${j.transferStation.code}#RUN_STATUS#`),
     ]);
-    return [...arrivals, ...locations, ...departures].map((o) => ({ ...o, journeyId: j.id }));
+    return [...arrivals, ...locations, ...departures, ...run1, ...run2].map((o) => ({ ...o, journeyId: j.id }));
   }
 }
 

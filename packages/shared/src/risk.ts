@@ -6,6 +6,7 @@ import type {
   ArrivalEstimate,
   Confidence,
   DepartureEstimate,
+  Disruption,
   FreshnessState,
   Journey,
   RiskAssessment,
@@ -196,6 +197,61 @@ export interface AssessInput {
  * The deterministic risk engine. Everything the UI and the AI assistant say
  * about a connection comes from this function's output.
  */
+const DISRUPTION_HEADLINE: Record<Disruption, string> = {
+  FIRST_CANCELLED: "Your first train is reported cancelled",
+  FIRST_SKIPS_STATION: "Your first train won't stop at your change station",
+  SECOND_CANCELLED: "Your connecting train is reported cancelled",
+  SECOND_SKIPS_STATION: "Your connecting train won't stop at your change station",
+  SECOND_DEPARTED: "Your connecting train has left",
+};
+
+const istClock = (iso: string) => addMinutes(iso, 330).slice(11, 16);
+
+/**
+ * The latest RUN_STATUS report for each train, turned into a disruption
+ * when it breaks the connection. Evidence only: a connecting train that
+ * left counts only when the first train is known not to have arrived and
+ * was expected after it left.
+ */
+export function findDisruption(
+  journey: Journey,
+  observations: TrainObservation[],
+  arrivedAt: string | undefined,
+  expectedArrival: string,
+): RiskAssessment["disruption"] {
+  const runs = observations.filter((o) => o.kind === "RUN_STATUS" && o.stationCode === journey.transferStation.code);
+  const t1 = journey.firstTrain.number;
+  const t2 = journey.secondTrain.number;
+  const station = journey.transferStation.name;
+  const first = latestObservation(runs.filter((o) => o.trainNumber === t1), "RUN_STATUS");
+  const second = latestObservation(runs.filter((o) => o.trainNumber === t2), "RUN_STATUS");
+  if (first && !arrivedAt) {
+    if (first.runStatus === "CANCELLED") {
+      return { kind: "FIRST_CANCELLED", train: t1, reportedAt: first.observedAt, message: `RailRadar reports train ${t1} as cancelled, so it won't take you to ${station}.` };
+    }
+    if (first.runStatus === "STATION_SKIPPED") {
+      return { kind: "FIRST_SKIPS_STATION", train: t1, reportedAt: first.observedAt, message: `RailRadar reports that train ${t1} won't call at ${station} on this run (diverted or cancelled for part of its route).` };
+    }
+  }
+  if (second) {
+    if (second.runStatus === "CANCELLED") {
+      return { kind: "SECOND_CANCELLED", train: t2, reportedAt: second.observedAt, message: `RailRadar reports your connecting train ${t2} as cancelled.` };
+    }
+    if (second.runStatus === "STATION_SKIPPED") {
+      return { kind: "SECOND_SKIPS_STATION", train: t2, reportedAt: second.observedAt, message: `RailRadar reports that train ${t2} won't call at ${station} on this run (diverted or cancelled for part of its route).` };
+    }
+    if (second.runStatus === "DEPARTED" && second.departedAt && !arrivedAt && toMs(expectedArrival) >= toMs(second.departedAt)) {
+      return {
+        kind: "SECOND_DEPARTED",
+        train: t2,
+        reportedAt: second.observedAt,
+        message: `RailRadar reports train ${t2} left ${station} at ${istClock(second.departedAt)}, before train ${t1} was expected there.`,
+      };
+    }
+  }
+  return undefined;
+}
+
 export function assessRisk(input: AssessInput): RiskAssessment {
   const config = input.config ?? DEFAULT_ENGINE_CONFIG;
   const { journey, observations, now } = input;
@@ -253,8 +309,10 @@ export function assessRisk(input: AssessInput): RiskAssessment {
   );
 
   let state = classifyRisk(bufferMinutes, input.previousState, config);
+  const disruption = findDisruption(journey, observations, arrivedAt, arrival.expected);
+  if (disruption) state = "CRITICAL";
   // Once the train is confirmed at the station, its arrival is a fact, not an estimate.
-  const uncertain = !arrivedAt && (freshness === "STALE" || arrival.basis === "schedule-only");
+  const uncertain = !disruption && !arrivedAt && (freshness === "STALE" || arrival.basis === "schedule-only");
 
   // Stale data must never create false certainty that the connection is
   // lost. CRITICAL needs evidence: if only the widened late edge is negative
@@ -326,6 +384,8 @@ export function assessRisk(input: AssessInput): RiskAssessment {
     );
   } else if (departureObs && departureObs.delayMinutes > 0) {
     reasons.push(`Train ${t2} was reported late, but that update is old, so we plan on its timetable time.`);
+  } else if (!departureObs) {
+    reasons.push(`No live update for train ${t2} yet, so we plan on its timetable departure.`);
   }
   reasons.push(
     bufferMinutes >= 0
@@ -341,11 +401,16 @@ export function assessRisk(input: AssessInput): RiskAssessment {
     departed: minutesToDeparture < 0,
     checks: checkSchedulePhrase(minutesToDeparture, interval, config),
   });
-  const headline = described.headline;
-  const recommendedAction =
+  let headline = described.headline;
+  let recommendedAction =
     departureEstimate.basis === "live-delay" && minutesToDeparture >= 0
       ? `${described.recommendedAction} ${departureDependence(journey, departureEstimate)}`
       : described.recommendedAction;
+  if (disruption) {
+    reasons.unshift(disruption.message);
+    headline = DISRUPTION_HEADLINE[disruption.kind];
+    recommendedAction = `Look at later services to ${journey.secondTrain.destination.name} now, and check with the station or NTES before you act.`;
+  }
 
   return {
     journeyId: journey.id,
@@ -367,6 +432,7 @@ export function assessRisk(input: AssessInput): RiskAssessment {
     arrivalConfirmed: Boolean(arrivedAt),
     latestObservationId: arrivalObs?.observationId,
     departure: departureEstimate,
+    ...(disruption ? { disruption } : {}),
     currentArrivalPlatform,
     currentDeparturePlatform,
     headline,

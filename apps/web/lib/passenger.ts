@@ -28,6 +28,9 @@ export function connectionVerdict(a: RiskAssessment): Verdict {
   // Adding the margin back gives the real minutes to spare on the platform.
   const slack = a.bufferMinutes + a.safetyBufferMinutes;
   const planningArrival = a.planningArrival === "expected" ? a.arrival.expected : a.arrival.latest;
+  if (a.disruption) {
+    return { slack, sentence: a.disruption.message, caveat: "RailRadar is an independent service, so check with the station or NTES before you act.", planningArrival };
+  }
   const sentence =
     slack < 0
       ? `You're likely to miss your connecting train by about ${-slack} minute${slack === -1 ? "" : "s"}.`
@@ -49,6 +52,11 @@ export interface Explanation {
 }
 
 export function explainConnection(j: Journey, a: RiskAssessment): Explanation[] {
+  const lines = explainTimes(j, a);
+  return a.disruption ? [{ key: "train", text: a.disruption.message }, ...lines] : lines;
+}
+
+function explainTimes(j: Journey, a: RiskAssessment): Explanation[] {
   const d = a.arrival.delayMinutes;
   const train =
     a.arrival.basis !== "observed"
