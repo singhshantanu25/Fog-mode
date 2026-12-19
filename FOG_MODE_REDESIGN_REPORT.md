@@ -70,3 +70,10 @@ Built on v17 (quota-aware monitoring). Status: implemented and tested locally; n
 - **Sign-in, sign-up, verify and password pages:** same look as the app (logo, serif headline, scenery with the slow train, white form card, dark main button) with an overview of Fog Mode beside the form: the two-train check, live updates from RailRadar, email alerts, and the assistant, plus the note that Fog Mode isn't an Indian Railways service. Cognito sign-in code is unchanged; only the shared layout and field styles moved.
 - **Polling:** `infrastructure/cdk/cdk.json` now holds the free-plan preset as `railPollingPolicy`, so a plain `npx cdk deploy` uses it.
 - **Checks:** typecheck clean, 332 tests pass, web build succeeds.
+
+### v17c fix (after the live check of v17b)
+
+- The scenery trains didn't move on the live site: the animation was set up so it never started, which left both trains parked past the end of the bridge, out of sight. They now use a plain CSS animation along the bridge, start about a third of the way across so they're visible when the page opens, and stay still for reduced motion.
+- The sidebar tagline "Rail Connection Intelligence" now fits on one line, as on the reference.
+- The bell over the hero has a soft white backing so it reads against the forest.
+- On tablet-width sign-in pages the scenery behind the headline is lighter.

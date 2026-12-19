@@ -479,6 +479,16 @@
   animation: fog-drift 18s ease-in-out infinite alternate;
 }
 
+/* Scenery trains: a slow crossing along the bridge (set per train in scenery.tsx). */
+@keyframes train-run {
+  from {
+    transform: translate(var(--tx0), var(--ty0));
+  }
+  to {
+    transform: translate(var(--tx1), var(--ty1));
+  }
+}
+
 /* Live pulse for the "receiving updates" dot */
 @keyframes live-ping {
   0% {

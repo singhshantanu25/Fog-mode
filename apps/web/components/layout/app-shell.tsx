@@ -59,12 +59,12 @@ export { LogoMark } from "@/components/layout/logo";
 export function Wordmark({ tone = "rail", compact, tagline, size = "md" }: { tone?: "rail" | "ink"; compact?: boolean; tagline?: boolean; size?: "md" | "lg" }) {
   const lg = size === "lg";
   return (
-    <span className={cn("inline-flex items-center", lg ? "gap-3.5" : "gap-2.5")}>
-      <LogoMark className={lg ? "h-[32px] w-[56px]" : undefined} />
+    <span className={cn("inline-flex items-center", lg ? "gap-3" : "gap-2.5")}>
+      <LogoMark className={lg ? "h-[30px] w-[52px]" : undefined} />
       {compact ? null : (
         <span className="flex flex-col">
           <span className={cn("font-bold leading-none tracking-[-0.02em]", lg ? "text-[1.85rem]" : "text-[1.3rem]", tone === "rail" ? "text-rail-foreground" : "text-foreground")}>Fog Mode</span>
-          {tagline ? <span className={cn("leading-none text-charcoal-600", lg ? "mt-1.5 text-[13px]" : "mt-1 text-[11px]")}>Rail Connection Intelligence</span> : null}
+          {tagline ? <span className={cn("whitespace-nowrap leading-none text-charcoal-600", lg ? "mt-1.5 text-[12px]" : "mt-1 text-[11px]")}>Rail Connection Intelligence</span> : null}
         </span>
       )}
     </span>
@@ -183,7 +183,7 @@ function Sidebar() {
   const live = apiModeFromEnv() === "live";
   return (
     <aside className="fixed inset-y-0 left-0 z-30 hidden w-[280px] flex-col overflow-hidden border-r border-rail-border bg-rail pt-8 lg:flex">
-      <Link href="/" className="mx-7 flex items-center rounded-lg" aria-label="Fog Mode home">
+      <Link href="/" className="mx-5 flex items-center rounded-lg" aria-label="Fog Mode home">
         <Wordmark tagline size="lg" />
       </Link>
       <nav aria-label="Main" className="mt-14 px-4">
@@ -258,7 +258,7 @@ function BellButton({ variant = "bar" }: { variant?: "bar" | "hero" }) {
         aria-label={unread ? `Alerts, ${unread} unread` : "Alerts"}
         className={cn(
           "relative grid cursor-pointer place-items-center rounded-full transition active:scale-95",
-          hero ? "size-11 text-charcoal-800 hover:bg-white/70" : "size-9 rounded-lg text-muted-foreground hover:bg-surface-hover hover:text-foreground",
+          hero ? "size-11 bg-white/75 text-charcoal-800 shadow-[0_2px_10px_-4px_rgb(28_29_31/0.25)] backdrop-blur-sm hover:bg-white" : "size-9 rounded-lg text-muted-foreground hover:bg-surface-hover hover:text-foreground",
         )}
       >
         <Bell className={hero ? "size-[24px]" : "size-[18px]"} strokeWidth={hero ? 1.7 : 2} />

@@ -79,7 +79,7 @@ export function AuthFrame({ title, lead, children, footer }: { title: string; le
   return (
     <div className="relative min-h-dvh overflow-hidden bg-background text-foreground" style={{ colorScheme: "light" }}>
       {/* Scenery across the top of the page, with the slow train */}
-      <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-[300px] opacity-30 sm:opacity-60 lg:left-[32%] lg:h-[330px] lg:opacity-100">
+      <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-[300px] opacity-30 sm:opacity-45 lg:left-[32%] lg:h-[330px] lg:opacity-100">
         <RailwayLandscape />
       </div>
       <div className="relative mx-auto grid w-full max-w-[1320px] grid-cols-1 gap-x-12 gap-y-8 px-5 pb-12 pt-7 sm:px-8 lg:grid-cols-[minmax(0,1fr)_minmax(24rem,30rem)] lg:px-12 lg:pt-9">

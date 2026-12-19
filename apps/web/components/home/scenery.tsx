@@ -1,7 +1,7 @@
 "use client";
 
 import { useId } from "react";
-import { motion, useReducedMotion } from "motion/react";
+import { useReducedMotion } from "motion/react";
 import { cn } from "@/lib/utils";
 
 /*
@@ -129,12 +129,21 @@ function MovingTrain({
   const endX = x1 + length;
   const yAt = (x: number) => y0 + ((y1 - y0) * (x - x0)) / (x1 - x0);
   const restX = x0 + (x1 - x0) * restAt;
+  // A plain CSS animation, started part of the way through so the train is
+  // already on the bridge when the page opens, and looping without a pause.
+  const style = (
+    reduce
+      ? { transform: `translate(${restX}px, ${yAt(restX)}px)` }
+      : {
+          "--tx0": `${startX}px`,
+          "--ty0": `${yAt(startX)}px`,
+          "--tx1": `${endX}px`,
+          "--ty1": `${yAt(endX)}px`,
+          animation: `train-run ${seconds}s linear ${-seconds * 0.38}s infinite`,
+        }
+  ) as React.CSSProperties;
   return (
-    <motion.g
-      initial={false}
-      animate={reduce ? { x: restX, y: yAt(restX) } : { x: [startX, endX], y: [yAt(startX), yAt(endX)] }}
-      transition={reduce ? { duration: 0 } : { duration: seconds, ease: "linear", repeat: Infinity, repeatDelay: 4 }}
-    >
+    <g style={style}>
       <g transform={`rotate(${angle})`}>
         {Array.from({ length: cars }, (_, i) => (
           <Car key={i} x={-length + i * (carW + 1.5)} w={carW} h={carH} lead={i === cars - 1} {...colors} />
@@ -142,7 +151,7 @@ function MovingTrain({
         {/* Pantograph on the second car */}
         <path d={`M${-length + carW + 1.5 + carW * 0.4} ${-carH - 2} l4 -4 l6 0 m-6 0 l4 4`} stroke={colors.skirt} strokeWidth={0.8} fill="none" />
       </g>
-    </motion.g>
+    </g>
   );
 }
 
