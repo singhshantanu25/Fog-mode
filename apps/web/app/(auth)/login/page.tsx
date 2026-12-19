@@ -51,7 +51,7 @@ function LoginForm() {
       lead="Your journeys, live connection checks and alerts are tied to your account."
       footer={
         <>
-          New to Fog Mode? <SwissLink href="/signup/">Create an account</SwissLink>. Just looking? <SwissLink href="/demo/">See the demo journey</SwissLink>.
+          New to Fog Mode? <SwissLink href="/signup/">Create an account</SwissLink>
         </>
       }
     >

@@ -38,20 +38,23 @@ const TONE: Record<Tone, string> = {
 export { firstTrainStatus, secondTrainStatus };
 
 function Pill({ s }: { s: { label: string; tone: Tone } }) {
-  return <span className={cn("inline-flex h-[26px] shrink-0 items-center rounded-md px-2.5 text-[0.82rem] font-semibold", TONE[s.tone])}>{s.label}</span>;
+  return <span className={cn("inline-flex h-[24px] shrink-0 items-center whitespace-nowrap rounded-md px-2 text-[0.8rem] font-semibold", TONE[s.tone])}>{s.label}</span>;
 }
 
 function TrainHead({ number, name, status, align = "left" }: { number: string; name: string; status: { label: string; tone: Tone }; align?: "left" | "right" }) {
   return (
-    <div className={cn("flex min-w-0 items-start gap-3.5", align === "right" && "sm:justify-end")}>
+    <div className={cn("flex min-w-0 items-start gap-3", align === "right" && "sm:justify-end sm:text-right")}>
       {align === "left" ? <TrainFront className="mt-1 size-8 shrink-0 text-charcoal-700" strokeWidth={1.5} /> : null}
       <div className="min-w-0">
-        <p className="text-[1.3rem] font-bold leading-tight tabular">{number}</p>
-        <p className="truncate text-[0.88rem] text-charcoal-700">{name}</p>
+        <p className={cn("flex flex-wrap items-center gap-x-2.5 gap-y-1", align === "right" && "sm:justify-end")}>
+          <span className="text-[1.3rem] font-bold leading-tight tabular">{number}</span>
+          <Pill s={status} />
+        </p>
+        {/* The full name, on two lines if it needs them, never cut to "Gorakhpur Wee…". */}
+        <p className="mt-0.5 line-clamp-2 text-[0.88rem] leading-snug text-charcoal-700" title={name}>
+          {name}
+        </p>
       </div>
-      <span className="mt-1">
-        <Pill s={status} />
-      </span>
     </div>
   );
 }
@@ -147,7 +150,7 @@ export function JourneyOverview({
         <TrainHead number={j.firstTrain.number} name={j.firstTrain.name} status={firstTrainStatus(j, a, data)} />
         <div className="hidden pt-4 text-center sm:block">
           <p className="text-[1.2rem] font-bold leading-tight">{code}</p>
-          <p className="max-w-[12rem] truncate text-[0.88rem] text-charcoal-700">{j.transferStation.name}</p>
+          <p className="max-w-[12rem] text-[0.88rem] leading-snug text-charcoal-700">{j.transferStation.name}</p>
         </div>
         <TrainHead number={j.secondTrain.number} name={j.secondTrain.name} status={secondTrainStatus(j, a, data)} align="right" />
       </div>

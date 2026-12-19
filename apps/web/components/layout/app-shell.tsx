@@ -348,7 +348,7 @@ function TopBar() {
     <header data-float-guard="top" className={cn("sticky top-0 z-20 bg-background/85 backdrop-blur-md", isHomeRoute(pathname) && "lg:hidden")}>
       <div className="mx-auto flex h-14 w-full max-w-[1480px] items-center gap-2 px-4 sm:px-6 lg:px-8">
         <Link href="/" aria-label="Fog Mode home" className="lg:hidden">
-          <Wordmark compact />
+          <BrandLockup size="sm" className="text-[1.2rem]" />
         </Link>
         <p className="hidden text-sm font-semibold text-muted-foreground lg:block">
           <span className="text-foreground">{title}</span>
@@ -555,7 +555,7 @@ function FloatingAssistantButton() {
         >
           <BotMessageSquare className="size-5" />
           Ask
-          <span className="kbd ml-0.5 border-white/30 bg-white/10 text-white">.</span>
+          <span className="kbd ml-0.5" style={{ background: "rgb(255 255 255 / 0.12)", borderColor: "rgb(255 255 255 / 0.3)", color: "#fff" }}>.</span>
         </motion.button>
       ) : null}
     </AnimatePresence>

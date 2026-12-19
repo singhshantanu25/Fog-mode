@@ -289,26 +289,39 @@ export function RefreshButton({
 export function RefreshArea({ dataStatus, now, arrived, className }: { dataStatus?: TrainDataStatus[]; now: number; arrived?: boolean; className?: string }) {
   if (!dataStatus?.length) return null;
   return (
-    <ul className={cn("flex flex-col gap-1 text-xs text-muted-foreground", className)}>
+    <ul className={cn("divide-y divide-border rounded-lg border border-border bg-paper-50/70 text-[0.8rem] text-charcoal-700", className)}>
       {dataStatus.map((s) => {
         const fetched = s.lastSuccessfulFetchAt ?? s.lastSuccessAt;
+        const ended = s.monitoringStatus === "ENDED";
         return (
-          <li key={s.role} className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5">
-            <span className="font-mono font-semibold text-foreground tabular">{s.trainNumber}</span>
-            {s.role === "FIRST" && arrived && s.monitoringStatus === "ENDED" ? (
-              <span className="inline-flex items-center rounded-full bg-clear-tint px-2 py-0.5 text-[11px] font-semibold text-clear">Arrived</span>
-            ) : (
-              <DataStateBadge state={displayOf(s)} />
-            )}
-            <span>{s.providerUpdatedAt ? <>RailRadar update {formatTime(s.providerUpdatedAt)} IST ({ageText(s.ageMinutes ?? 0)})</> : "No railway update yet"}</span>
-            {fetched ? <span>Fetched {formatTime(fetched)} IST</span> : null}
-            <span>{STATE[s.monitoringStatus]}</span>
-            {s.monitoringStatus !== "ENDED" && s.nextCheckAt ? <span>Next automatic check {formatTime(s.nextCheckAt)} IST</span> : null}
-            {s.nextRefreshAllowedAt && Date.parse(s.nextRefreshAllowedAt) > now ? (
-              <span>Refresh button in {minsUntil(s.nextRefreshAllowedAt, now)} min</span>
-            ) : s.monitoringStatus !== "ENDED" ? (
-              <span>Refresh button available</span>
-            ) : null}
+          <li
+            key={s.role}
+            title={fetched ? `Fog Mode last fetched this train's data at ${formatTime(fetched)} IST. ${STATE[s.monitoringStatus]}.` : STATE[s.monitoringStatus]}
+            className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-0.5 px-3 py-1.5 sm:grid-cols-[8.5rem_minmax(0,1fr)_auto_auto]"
+          >
+            <span className="flex items-center gap-2">
+              <span className="font-mono font-semibold text-foreground tabular">{s.trainNumber}</span>
+              {s.role === "FIRST" && arrived && ended ? (
+                <span className="inline-flex items-center rounded-full bg-clear-tint px-2 py-0.5 text-[11px] font-semibold text-clear">Arrived</span>
+              ) : (
+                <DataStateBadge state={displayOf(s)} />
+              )}
+            </span>
+            <span className="min-w-0 truncate">
+              {s.providerUpdatedAt ? (
+                <>
+                  RailRadar <span className="font-mono tabular text-foreground">{formatTime(s.providerUpdatedAt)}</span> IST · {ageText(s.ageMinutes ?? 0)}
+                </>
+              ) : (
+                "No railway update yet"
+              )}
+            </span>
+            <span className="col-start-2 whitespace-nowrap sm:col-start-auto">
+              {ended ? "Monitoring ended" : s.nextCheckAt ? <>Next check <span className="font-mono tabular text-foreground">{formatTime(s.nextCheckAt)}</span></> : STATE[s.monitoringStatus]}
+            </span>
+            <span className="col-start-2 whitespace-nowrap sm:col-start-auto sm:text-right">
+              {s.nextRefreshAllowedAt && Date.parse(s.nextRefreshAllowedAt) > now ? `Refresh in ${minsUntil(s.nextRefreshAllowedAt, now)} min` : ended ? "" : "Refresh ready"}
+            </span>
           </li>
         );
       })}

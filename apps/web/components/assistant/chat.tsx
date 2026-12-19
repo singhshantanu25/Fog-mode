@@ -289,7 +289,7 @@ export function Chat({ journeyId, compact, inline }: { journeyId: string; compac
       </div>
 
       <div className={cn("shrink-0", inline ? "px-5 pb-5 pt-3" : "border-t border-border p-3")}>
-        <div className={cn("mb-2 flex gap-1.5 overflow-x-auto pb-1 scrollbar-thin", (inline || (compact && messages.length > 0)) && "hidden")}>
+        <div className={cn("mb-2 flex gap-1.5 overflow-x-auto pb-1 scrollbar-thin sm:flex-wrap sm:overflow-visible", (inline || (compact && messages.length > 0)) && "hidden")}>
           {SUGGESTIONS.map((s) => (
             <button
               key={s}

@@ -184,7 +184,7 @@ export function PlannerCard({ className }: { className?: string }) {
             type="button"
             onClick={go}
             disabled={!ready}
-            className="inline-flex h-[42px] w-full cursor-pointer items-center justify-center gap-2.5 rounded-lg bg-primary px-5 text-[1.02rem] font-semibold text-white shadow-[0_1px_2px_rgb(28_29_31/0.2),0_8px_18px_-10px_rgb(28_29_31/0.6)] transition hover:bg-primary-hover active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-45 md:w-[76%]"
+            className="inline-flex h-[42px] w-full cursor-pointer items-center justify-center gap-2.5 whitespace-nowrap rounded-lg bg-primary px-5 text-[1.02rem] font-semibold text-white shadow-[0_1px_2px_rgb(28_29_31/0.2),0_8px_18px_-10px_rgb(28_29_31/0.6)] transition hover:bg-primary-hover active:scale-[0.98] disabled:cursor-not-allowed disabled:bg-[#e8e4dc] disabled:text-[#7d8086] disabled:shadow-none md:w-full"
           >
             Check Connection <ArrowRight className="size-5" />
           </button>
@@ -336,7 +336,7 @@ export function PlannerPreview({
         <div className="flex items-end justify-end">
           <a
             href="/dashboard/"
-            className="inline-flex h-[42px] w-full items-center justify-center gap-2.5 rounded-lg bg-primary px-5 text-[1.02rem] font-semibold text-white shadow-[0_1px_2px_rgb(28_29_31/0.2),0_8px_18px_-10px_rgb(28_29_31/0.6)] transition hover:bg-primary-hover active:scale-[0.98] md:w-[76%]"
+            className="inline-flex h-[42px] w-full items-center justify-center gap-2.5 whitespace-nowrap rounded-lg bg-primary px-5 text-[1.02rem] font-semibold text-white shadow-[0_1px_2px_rgb(28_29_31/0.2),0_8px_18px_-10px_rgb(28_29_31/0.6)] transition hover:bg-primary-hover active:scale-[0.98] md:w-full"
           >
             Plan a real journey <ArrowRight className="size-5" />
           </a>

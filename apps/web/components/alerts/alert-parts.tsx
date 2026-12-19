@@ -108,12 +108,14 @@ export function AlertRow({
               {held ? <span className="font-normal text-muted-foreground">Held: </span> : null}
               {alert.title}
             </span>
-            <AlertTime iso={alert.createdAt} now={now} />
+            <span className="flex shrink-0 items-center gap-2">
+              <AlertTime iso={alert.createdAt} now={now} />
+              {unread ? <span aria-label="Unread" className="size-2 shrink-0 rounded-full bg-volt shadow-[0_0_6px_rgb(211_38_30/0.45)]" /> : null}
+            </span>
           </span>
           <span className="mt-0.5 line-clamp-2 block text-sm text-muted-foreground">{alert.message}</span>
           {journeyLabel ? <span className="mt-1 block truncate pr-20 text-xs text-link">{journeyLabel}</span> : null}
         </span>
-        {unread ? <span aria-label="Unread" className="absolute right-2 top-2 size-2 rounded-full bg-volt shadow-[0_0_6px_rgb(211_38_30/0.45)]" /> : null}
       </button>
       {onHistory ? (
         <button

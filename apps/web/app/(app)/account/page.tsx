@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { AlertTriangle, BadgeCheck, CircleDashed, Loader2, LogOut, Mail, MailCheck, Phone, Send } from "lucide-react";
 import { CATEGORY_TEXT, NOTIFICATION_CATEGORIES, maskPhone, toE164, type NotificationCategoryPrefs } from "@fog-mode/shared";
 import { PageHeader } from "@/components/layout/app-shell";
@@ -13,6 +14,7 @@ import { Skeleton } from "@/components/ui/misc";
 import { useAccount, useDisableEmailAlerts, useEnableEmailAlerts, useSavePreferences, useSendTestEmail } from "@/hooks/use-account";
 import { AuthError, cognito, cognitoConfig } from "@/lib/auth/cognito";
 import { accessToken, refreshTokens } from "@/lib/auth/session";
+import { useSession } from "@/lib/auth/use-session";
 import { formatRelative } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { AccountView } from "@/services/http-api";
@@ -319,19 +321,41 @@ function PreferencesPanel({ me }: { me: AccountView }) {
 export default function AccountPage() {
   const account = useAccount();
   const doSignOut = useSignOut();
+  const session = useSession();
   const me = account.data;
+  const signedOut = session.status === "signedOut";
   return (
     <>
       <PageHeader
         title="Account and alerts"
         description="Your sign-in details and where Fog Mode emails your journey alerts."
         actions={
-          <Button variant="secondary" onClick={() => void doSignOut()}>
-            <LogOut /> Sign out
-          </Button>
+          signedOut ? null : (
+            <Button variant="secondary" onClick={() => void doSignOut()}>
+              <LogOut /> Sign out
+            </Button>
+          )
         }
       />
-      {account.isPending ? (
+      {signedOut ? (
+        <section className="panel flex flex-col items-start gap-3 p-6 sm:max-w-xl">
+          <span className="grid size-10 place-items-center rounded-full bg-volt/10 text-volt">
+            <Mail className="size-5" aria-hidden />
+          </span>
+          <h2 className="text-lg font-bold">Sign in to get email alerts</h2>
+          <p className="text-sm leading-relaxed text-muted-foreground">
+            You&apos;re looking at the demo journey. Create a free account to watch your own trains and get an email when a connection is at risk.
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <Button asChild>
+              <Link href="/signup/">Create account</Link>
+            </Button>
+            <Button asChild variant="secondary">
+              <Link href="/login/">Sign in</Link>
+            </Button>
+          </div>
+        </section>
+      ) : account.isPending ? (
         <div className="grid gap-4 lg:grid-cols-2">
           <Skeleton className="h-64 rounded-2xl" />
           <Skeleton className="h-64 rounded-2xl" />

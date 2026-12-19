@@ -121,8 +121,8 @@ function Assistant() {
           </Button>
         </section>
         <p className="panel p-4 text-sm leading-relaxed text-muted-foreground">
-          These are mock answers built from the risk engine&apos;s output, and each one is labelled. Gemini replaces them in a later phase and will receive
-          the same structured data. It will never be asked to invent delays, platforms or trains.
+          On the demo journey these are mock answers built from the risk engine&apos;s output, and each one is labelled. On your own journeys Gemini
+          answers from the same structured data. It explains the risk engine&apos;s result and is never asked to invent delays, platforms or trains.
         </p>
       </aside>
     </div>

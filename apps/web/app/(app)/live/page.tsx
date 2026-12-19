@@ -6,7 +6,8 @@ import { ArrowRight, Radio } from "lucide-react";
 import { RISK_ORDER } from "@fog-mode/shared";
 import { PageHeader } from "@/components/layout/app-shell";
 import { EmptyState } from "@/components/journey/journey-parts";
-import { clockDuration, firstTrainStatus } from "@/lib/home-status";
+import { firstTrainStatus } from "@/lib/home-status";
+import { formatDuration } from "@/lib/format";
 import { JourneyRoute } from "@/components/rail/journey-route";
 import { RISK_META, SignalDots } from "@/components/signal/signal";
 import { Button } from "@/components/ui/button";
@@ -64,7 +65,7 @@ export default function LiveTrackingPage() {
                   </div>
                   <div className="flex items-center gap-2">
                     <span className={cn("inline-flex h-7 items-center gap-1.5 rounded-full border px-2 pr-3 text-xs font-semibold", RISK_META[a.state].tint, RISK_META[a.state].border, RISK_META[a.state].text)}>
-                      <SignalDots state={a.state} /> {RISK_META[a.state].label}, <span className="font-mono tabular">{clockDuration(a.bufferMinutes)} h</span> spare
+                      <SignalDots state={a.state} /> {RISK_META[a.state].label}, {a.bufferMinutes < 0 ? `${formatDuration(a.bufferMinutes)} short` : `${formatDuration(a.bufferMinutes)} spare`}
                     </span>
                     <span className="rounded-md bg-muted px-2 py-1 text-xs font-semibold text-muted-foreground">{st.label}</span>
                   </div>
