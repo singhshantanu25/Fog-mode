@@ -44,7 +44,7 @@ export default function PlanJourneyHome() {
   return (
     <div className="flex flex-col gap-5">
       <Hero />
-      <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(22rem,26rem)]">
+      <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(22rem,26rem)]">
         <PlannerCard />
         {journeys.isPending ? <Skeleton className="h-[290px] rounded-[14px]" /> : <StatusPanel journey={selected?.journey} assessment={selected?.assessment} />}
       </div>
@@ -53,7 +53,7 @@ export default function PlanJourneyHome() {
           Journeys couldn&apos;t be loaded. {(journeys.error as Error).message}
         </div>
       ) : null}
-      <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(22rem,26rem)]">
+      <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(22rem,26rem)]">
         <div className="flex min-w-0 flex-col gap-3">
           {all.length > 1 ? <JourneySwitch list={[...ranked, ...all.filter((s) => s.journey.status !== "MONITORING")]} selectedId={selectedId} onPick={ui.setFocusJourneyId} /> : null}
           {journeys.isPending ? (

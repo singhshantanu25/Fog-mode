@@ -118,7 +118,7 @@ export function HeroDemo() {
         <ConnectionGap journey={JOURNEY} assessment={assessment} />
       </div>
 
-      <div className="grid gap-5 border-t border-rail-border bg-night-950/40 px-5 py-4 sm:grid-cols-2">
+      <div className="grid gap-5 border-t border-border bg-paper-50 px-5 py-4 sm:grid-cols-2">
         <label className="flex flex-col gap-2 text-sm">
           <span className="flex justify-between">
             <span className="text-rail-muted">Reported delay</span>

@@ -77,7 +77,7 @@ export function JourneyOverview({
       initial={reduce ? false : { opacity: 0, y: 12 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.45, ease: EASE_OUT, delay: 0.08 }}
-      className={cn("stage p-5 sm:p-6", className)}
+      className={cn("stage min-w-0 p-5 sm:p-6", className)}
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 id="overview-title" className="text-[1.3rem] font-bold tracking-[-0.01em]">
@@ -98,7 +98,7 @@ export function JourneyOverview({
         </div>
       </div>
 
-      <div className="mt-4 grid gap-4 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] sm:items-start">
+      <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] sm:items-start">
         <TrainHead number={j.firstTrain.number} name={j.firstTrain.name} status={firstTrainStatus(j, a)} />
         <div className="hidden pt-3 text-center sm:block">
           <p className="font-mono text-lg font-semibold leading-tight">{code}</p>
@@ -107,7 +107,7 @@ export function JourneyOverview({
         <TrainHead number={j.secondTrain.number} name={j.secondTrain.name} status={secondTrainStatus(j, a)} align="right" />
       </div>
 
-      <div className="mt-3 grid items-center gap-4 sm:grid-cols-[9.5rem_minmax(0,1fr)_9.5rem]">
+      <div className="mt-3 grid grid-cols-1 items-center gap-4 sm:grid-cols-[9.5rem_minmax(0,1fr)_9.5rem]">
         <div>
           <p className="text-sm text-muted-foreground">Arrives {code}</p>
           <p className="font-mono text-[1.7rem] font-medium leading-tight tabular">{formatTime(a.arrival.expected)}</p>

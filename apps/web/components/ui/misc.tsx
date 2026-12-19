@@ -8,7 +8,7 @@ import { X } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 export function Skeleton({ className, ...props }: React.ComponentProps<"div">) {
-  return <div className={cn("animate-pulse rounded-md bg-[#17263f]", className)} {...props} />;
+  return <div className={cn("animate-pulse rounded-md bg-paper-200", className)} {...props} />;
 }
 
 export function Separator({ className, vertical }: { className?: string; vertical?: boolean }) {

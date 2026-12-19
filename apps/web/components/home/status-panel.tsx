@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { AlertOctagon, AlertTriangle, Check, Eye, Plus } from "lucide-react";
+import { AlertOctagon, AlertTriangle, Check, Eye, Flag, Plus } from "lucide-react";
 import type { Journey, RiskAssessment, RiskState } from "@fog-mode/shared";
 import { RISK_META } from "@/components/signal/signal";
 import { PASSENGER_STATUS } from "@/lib/passenger";
@@ -49,8 +49,14 @@ export function StatusPanel({ journey, assessment, className }: { journey?: Jour
   }
   const a = assessment;
   const feed = feedLabel(journey, a);
-  const Icon = ICON[a.state];
-  const word = RISK_META[a.state].label.toUpperCase();
+  const ended = journey.status !== "MONITORING";
+  const Icon = ended ? Flag : ICON[a.state];
+  const word = ended ? (journey.status === "COMPLETED" ? "ENDED" : "STOPPED") : RISK_META[a.state].label.toUpperCase();
+  const message = ended
+    ? journey.status === "COMPLETED"
+      ? "Monitoring has finished for this journey. The figures below are its last estimate."
+      : "This journey isn't being monitored. The figures below are its last estimate."
+    : PASSENGER_STATUS[a.state].message;
   const transferMinutes = a.transfer.minutes;
 
   return (
@@ -77,20 +83,20 @@ export function StatusPanel({ journey, assessment, className }: { journey?: Jour
         </h2>
         <AnimatePresence mode="wait" initial={false}>
           <motion.div
-            key={a.state}
+            key={ended ? "ended" : a.state}
             initial={reduce ? false : { opacity: 0, y: 8 }}
             animate={{ opacity: 1, y: 0 }}
             exit={reduce ? undefined : { opacity: 0, y: -8 }}
             transition={{ duration: 0.35, ease: EASE_OUT }}
             className="mt-2 flex items-center gap-3 pr-[100px] sm:pr-[120px]"
           >
-            <span className={cn("grid size-11 shrink-0 place-items-center rounded-lg shadow-[0_6px_16px_-8px_rgb(0_0_0/0.6)]", BADGE[a.state])}>
+            <span className={cn("grid size-11 shrink-0 place-items-center rounded-lg shadow-[0_6px_16px_-8px_rgb(0_0_0/0.6)]", ended ? "bg-white/15 text-white" : BADGE[a.state])}>
               <Icon className="size-6" strokeWidth={3} />
             </span>
             <span className="font-display text-[2.35rem] font-bold leading-none tracking-[0.01em] text-white sm:text-[2.7rem]">{word}</span>
           </motion.div>
         </AnimatePresence>
-        <p className="mt-2.5 max-w-[22rem] text-sm leading-snug text-white/80">{PASSENGER_STATUS[a.state].message}</p>
+        <p className="mt-2.5 max-w-[22rem] text-sm leading-snug text-white/80">{message}</p>
         <p className="mt-1 truncate text-xs text-white/55">
           {journey.firstTrain.number} to {journey.secondTrain.number} at {journey.transferStation.name}
         </p>
@@ -118,7 +124,7 @@ export function StatusPanel({ journey, assessment, className }: { journey?: Jour
                   key={l}
                   className="size-3 rounded-full transition-[background-color,box-shadow] duration-500"
                   style={
-                    l === a.state
+                    l === a.state && !ended
                       ? { background: LEVEL_DOT[l], boxShadow: `0 0 0 3px color-mix(in oklab, ${LEVEL_DOT[l]} 30%, transparent)` }
                       : { background: "rgb(255 255 255 / 0.22)" }
                   }

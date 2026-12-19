@@ -35,7 +35,7 @@ export function ActiveAlerts({ alerts, journeys, now, className }: { alerts: Ale
   const shown = unread.slice(0, 3);
   const trainsOf = (id: string) => journeys.find((j) => j.id === id);
   return (
-    <section aria-labelledby="alerts-title" className={cn("stage p-5", className)}>
+    <section aria-labelledby="alerts-title" className={cn("stage min-w-0 p-5", className)}>
       <div className="flex items-center justify-between gap-3">
         <h2 id="alerts-title" className="flex items-center gap-3 text-[1.15rem] font-bold">
           <span aria-hidden className="h-6 w-[3px] rounded-full bg-signal" />

@@ -102,7 +102,7 @@ export function PlannerCard({ className }: { className?: string }) {
       initial={reduce ? false : { opacity: 0, y: 12 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.45, ease: EASE_OUT }}
-      className={cn("stage p-5 sm:p-6", className)}
+      className={cn("stage min-w-0 p-5 sm:p-6", className)}
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 id="planner-title" className="flex items-center gap-3 text-[1.3rem] font-bold tracking-[-0.01em]">
@@ -125,7 +125,7 @@ export function PlannerCard({ className }: { className?: string }) {
         </ol>
       </div>
 
-      <div className="mt-5 grid gap-x-3 gap-y-4 md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
+      <div className="mt-5 grid grid-cols-1 gap-x-3 gap-y-4 md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">
         <div className="flex min-w-0 flex-col gap-4">
           <TrainField id="plan-first" label="First Train" value={firstNo} onChange={(v) => { setFirstNo(v); setBoardCode(""); setBoardText(""); setViaCode(""); setViaText(""); }} schedule={first} lookup={firstLookup} />
           <div>

@@ -333,7 +333,7 @@ function TopBar() {
         <button
           type="button"
           onClick={() => ui.setPaletteOpen(true)}
-          className="ml-auto hidden h-9 w-72 cursor-pointer items-center gap-2 rounded-lg border border-border bg-white/70 px-3 text-sm text-muted-foreground transition hover:border-border-strong hover:text-foreground active:scale-[0.99] md:flex"
+          className="ml-auto hidden h-9 w-72 cursor-pointer items-center gap-2 whitespace-nowrap rounded-lg border border-border bg-white/70 px-3 text-sm text-muted-foreground transition hover:border-border-strong hover:text-foreground active:scale-[0.99] md:flex"
         >
           <Search className="size-4" />
           Search journeys and actions

@@ -17,7 +17,7 @@ function DemoPanels() {
   const d = detail.data;
   if (!d) return null;
   return (
-    <div className="mb-6 grid gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(22rem,26rem)]">
+    <div className="mb-6 grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(22rem,26rem)]">
       <JourneyOverview journey={d.journey} assessment={d.assessment} now={now} location={d.latestLocation} />
       <div className="flex min-w-0 flex-col gap-5">
         <StatusPanel journey={d.journey} assessment={d.assessment} />
