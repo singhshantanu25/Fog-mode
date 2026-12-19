@@ -7,7 +7,7 @@ repository; `scripts/add-media.sh` copies them here from your Downloads.
 
 | File | Used for | Title | Author | Page |
 |---|---|---|---|---|
-| hero.mp4 | Hero video on the dashboard and the sign-in pages | Aerial View of Red Train on Swiss Viaduct | Oskar Gross | https://www.pexels.com/video/aerial-view-of-red-train-on-swiss-viaduct-33496319/ |
+| hero.mp4 | Hero video on the dashboard | Aerial View of Red Train on Swiss Viaduct | Oskar Gross | https://www.pexels.com/video/aerial-view-of-red-train-on-swiss-viaduct-33496319/ |
 | viaduct.jpg | Scenery at the foot of the sidebar | Red Train in a Mountain Valley | Oleksandr Lutsenko | https://www.pexels.com/photo/red-train-in-a-mountain-valley-19419456/ |
 | station-clock.jpg | Background of the Connection Status panel | Industrial Train Station Clock Under Metal Roof | Çiğdem Bilgin | https://www.pexels.com/photo/industrial-train-station-clock-under-metal-roof-33238166/ |
 
