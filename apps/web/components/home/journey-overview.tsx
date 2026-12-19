@@ -9,8 +9,17 @@ import { AlertItem } from "@/components/journey/journey-parts";
 import { JourneyRoute, RouteLine, trainStatusText, useTrainLocation, type LineStop } from "@/components/rail/journey-route";
 import { RISK_COLOR } from "@/components/signal/signal";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/misc";
-import { useAlerts, useJourney, useRefreshJourney } from "@/hooks/use-fog-mode";
-import { DataFreshnessPanel, FreshnessBadge, railwayUpdateLine } from "@/components/journey/data-freshness";
+import { useState } from "react";
+import { useAlerts, useJourney } from "@/hooks/use-fog-mode";
+import {
+  DataFreshnessPanel,
+  DataStateBadge,
+  RefreshArea,
+  RefreshButton,
+  RefreshStatusLine,
+  railwayUpdateLine,
+  type RefreshOutcomeView,
+} from "@/components/journey/data-freshness";
 import { apiModeFromEnv } from "@/services/api";
 import { formatTime } from "@/lib/format";
 import { EASE_OUT } from "@/lib/motion";
@@ -67,8 +76,10 @@ export function JourneyOverview({
 }) {
   const reduce = useReducedMotion();
   const detail = useJourney(j.id);
-  const refresh = useRefreshJourney();
+  const [view, setView] = useState<RefreshOutcomeView | null>(null);
+  const [pending, setPending] = useState(false);
   const live = apiModeFromEnv() === "live" && !j.isDemo;
+  const canRefresh = live && j.status === "MONITORING";
   const data = detail.data?.dataStatus;
   const update = railwayUpdateLine(data);
   const { route, loc } = useTrainLocation(j, a, now, location);
@@ -93,35 +104,52 @@ export function JourneyOverview({
         </h2>
         <div className="flex items-center gap-2 text-xs text-muted-foreground">
           {/* The railway's own update time, never the time this page was recalculated. */}
-          {update ? (
+          {update && live ? (
             <span className="inline-flex items-center gap-1.5">
               {update.text}
-              <FreshnessBadge freshness={update.freshness} />
+              <DataStateBadge state={update.display} />
             </span>
           ) : (
             <span>
-              Recalculated <span className="font-mono tabular text-foreground">{formatTime(a.computedAt)}</span> IST
+              {j.isDemo ? "Demo data · " : ""}Recalculated <span className="font-mono tabular text-foreground">{formatTime(a.computedAt)}</span> IST
             </span>
           )}
-          <button
-            type="button"
-            onClick={() => (live && j.status === "MONITORING" ? refresh.mutate(j.id) : void detail.refetch())}
-            aria-label={live ? "Ask for a fresh railway update" : "Refresh this journey"}
-            title={refresh.error instanceof Error ? refresh.error.message : refresh.data?.message}
-            className="grid size-8 cursor-pointer place-items-center rounded-lg text-muted-foreground transition hover:bg-surface-hover hover:text-foreground active:scale-95"
-          >
-            <RotateCw className={cn("size-[18px]", (detail.isFetching || refresh.isPending) && "animate-spin")} strokeWidth={1.8} />
-          </button>
+          {canRefresh ? (
+            <RefreshButton journeyId={j.id} onResult={setView} onPendingChange={setPending} />
+          ) : (
+            <button
+              type="button"
+              onClick={() => {
+                void detail.refetch();
+                setView({
+                  tone: "info",
+                  at: Date.now(),
+                  text: j.isDemo
+                    ? "Demo journey: there's no railway feed to refresh. Use the simulator to send an update."
+                    : j.status === "MONITORING"
+                      ? "Reloaded the saved journey."
+                      : "This journey isn't being monitored, so there's no railway update to fetch.",
+                });
+              }}
+              aria-label="Reload this journey"
+              title="Reload this journey"
+              className="grid size-8 cursor-pointer place-items-center rounded-lg text-muted-foreground transition hover:bg-surface-hover hover:text-foreground active:scale-95"
+            >
+              <RotateCw className={cn("size-[18px]", detail.isFetching && "animate-spin")} strokeWidth={1.8} />
+            </button>
+          )}
         </div>
       </div>
+      {live ? <RefreshArea dataStatus={data} now={now} className="mt-2" /> : null}
+      <RefreshStatusLine view={view} pending={pending} className="mt-1.5" />
 
       <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] sm:items-start">
-        <TrainHead number={j.firstTrain.number} name={j.firstTrain.name} status={firstTrainStatus(j, a)} />
+        <TrainHead number={j.firstTrain.number} name={j.firstTrain.name} status={firstTrainStatus(j, a, data)} />
         <div className="hidden pt-4 text-center sm:block">
           <p className="text-[1.2rem] font-bold leading-tight">{code}</p>
           <p className="max-w-[12rem] truncate text-[0.88rem] text-charcoal-700">{j.transferStation.name}</p>
         </div>
-        <TrainHead number={j.secondTrain.number} name={j.secondTrain.name} status={secondTrainStatus(j, a)} align="right" />
+        <TrainHead number={j.secondTrain.number} name={j.secondTrain.name} status={secondTrainStatus(j, a, data)} align="right" />
       </div>
 
       <div className="mt-2 grid grid-cols-1 items-start gap-4 sm:grid-cols-[10.5rem_minmax(0,1fr)_10.5rem]">
@@ -227,7 +255,7 @@ function OverviewTabs({
                 </td>
                 <td className="py-2 pr-3 font-mono tabular">Arr. {formatTime(a.arrival.expected)}</td>
                 <td className="py-2">
-                  <Pill s={firstTrainStatus(j, a)} />
+                  <Pill s={firstTrainStatus(j, a, dataStatus)} />
                 </td>
               </tr>
               <tr>
@@ -241,7 +269,7 @@ function OverviewTabs({
                 </td>
                 <td className="py-2 pr-3 font-mono tabular">Dep. {formatTime(a.departure?.planned ?? j.secondTrain.scheduledDeparture)}</td>
                 <td className="py-2">
-                  <Pill s={secondTrainStatus(j, a)} />
+                  <Pill s={secondTrainStatus(j, a, dataStatus)} />
                 </td>
               </tr>
             </tbody>

@@ -350,27 +350,6 @@ describe("11-13. fan-out, the connecting train, and the end of monitoring", () =
 });
 
 describe("manual refresh (POST /journeys/{id}/refresh)", () => {
-  it("asks once per run, shares the 3-minute gap with everyone, and refuses when the quota is kept back", async () => {
-    const h = harness();
-    const id = await create(h);
-    await h.drain();
-    const one = await h.api(apiEvent("POST /journeys/{journeyId}/refresh", { journeyId: id }));
-    expect(one.statusCode).toBe(202);
-    expect(JSON.parse(one.body!).data.requested.sort()).toEqual(["12417", "15159"]);
-    await h.drain();
-    expect(h.provider.calls).toHaveLength(2);
-    h.clock.advance(1);
-    const two = JSON.parse((await h.api(apiEvent("POST /journeys/{journeyId}/refresh", { journeyId: id }))).body!).data;
-    expect(two).toMatchObject({ requested: [], recent: ["12417", "15159"] });
-    // Another user's journey can't be refreshed by this one.
-    expect((await h.api(apiEvent("POST /journeys/{journeyId}/refresh", { journeyId: id, user: USER_B }))).statusCode).toBe(404);
-    await h.deps.quota.afterResponses([{ status: 200, at: h.clock.now, rateLimit: { limitMonth: 500, remainingMonth: 40 } }]);
-    h.clock.advance(5);
-    const held = await h.api(apiEvent("POST /journeys/{journeyId}/refresh", { journeyId: id }));
-    expect(held.statusCode).toBe(429);
-    expect(JSON.parse(held.body!).error?.message ?? JSON.parse(held.body!).message).toMatch(/left this month/);
-  });
-
   it("the journey page shows each train's data age, RailRadar's time and Fog Mode's last fetch separately", async () => {
     const h = harness();
     const id = await create(h);

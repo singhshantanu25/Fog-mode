@@ -68,6 +68,33 @@ export interface TrainRunState {
   priority?: PollPriority | "MANUAL";
   monitoringStatus: MonitoringStatus;
   note?: string;
+  /** Last time someone pressed refresh and Fog Mode went to RailRadar for it. */
+  lastRefreshAttemptAt?: string;
+  /** Last fetch (automatic or refresh) that returned usable data. */
+  lastSuccessfulFetchAt?: string;
+  /** The refresh button may call RailRadar for this run again from this time (30-minute cooldown, or a backoff after an error). */
+  nextRefreshAllowedAt?: string;
+  /** What the last RailRadar response for this run looked like. */
+  lastResponse?: LastResponse;
+}
+
+/** Evidence from the last RailRadar response, for the journey page and the logs. */
+export interface LastResponse {
+  /** What started the fetch. */
+  trigger: "SCHEDULED" | "REFRESH";
+  /** When Fog Mode asked (fetchedAt), never confused with RailRadar's own update time. */
+  fetchedAt: string;
+  httpStatus?: number;
+  /** RailRadar's own update time in that response. */
+  providerUpdatedAt?: string;
+  /** NEW: RailRadar's update time moved. UNCHANGED: same update as before. ERROR: no usable data. */
+  cacheStatus: "NEW" | "UNCHANGED" | "ERROR";
+  errorCode?: string;
+  rateLimit?: RateLimitInfo;
+  traceId?: string;
+  cacheHeader?: string;
+  /** RailRadar calls this fetch made (2 when the run's start date had to be found). */
+  calls: number;
 }
 
 export interface FetchOutcome {
@@ -81,6 +108,9 @@ export interface FetchOutcome {
   startDate?: string;
   monitoringStatus: MonitoringStatus;
   note?: string | null;
+  lastSuccessfulFetchAt?: string;
+  nextRefreshAllowedAt?: string;
+  lastResponse?: LastResponse;
 }
 
 export interface TrainRunRepository {
@@ -95,6 +125,14 @@ export interface TrainRunRepository {
    * Lambda invocations never call RailRadar for the same run at once.
    */
   acquireLease(trainNumber: string, serviceDate: string, leaseId: string, now: string, leaseMs: number, minGapMs: number): Promise<boolean>;
+  /**
+   * The refresh button's claim on a run: takes the fetch lease only if no
+   * other lease is live, the run's refresh cooldown has passed
+   * (nextRefreshAllowedAt), and no fetch returned data within `cooldownMs`.
+   * One conditional write, so any number of clicks, users or Lambdas get
+   * at most one RailRadar call per run per cooldown.
+   */
+  claimRefresh(trainNumber: string, serviceDate: string, leaseId: string, now: string, leaseMs: number, cooldownMs: number): Promise<boolean>;
   /** Write the result and release the lease (only if this caller still holds it). */
   completeFetch(trainNumber: string, serviceDate: string, leaseId: string, outcome: FetchOutcome): Promise<boolean>;
   /** Record the schedule shown to passengers. Never touches the lease. */
@@ -171,6 +209,32 @@ export class DynamoTrainRunRepository implements TrainRunRepository {
           "unchangedRepeats = if_not_exists(unchangedRepeats, :zero), consecutiveFailures = if_not_exists(consecutiveFailures, :zero), " +
           "monitoringStatus = if_not_exists(monitoringStatus, :active), expiresAt = :ttl",
         ConditionExpression: "(attribute_not_exists(leaseUntil) OR leaseUntil < :now) AND (attribute_not_exists(lastAttemptAt) OR lastAttemptAt <= :cutoff)",
+        ExpressionAttributeValues: {
+          ":id": leaseId, ":until": new Date(Date.parse(now) + leaseMs).toISOString(), ":now": now, ":cutoff": cutoff,
+          ":t": t, ":d": d, ":zero": 0, ":active": "ACTIVE", ":ttl": ttlSeconds(7),
+        },
+      }));
+      return true;
+    } catch (e) {
+      if (isConditionFail(e)) return false;
+      throw e;
+    }
+  }
+
+  async claimRefresh(t: string, d: string, leaseId: string, now: string, leaseMs: number, cooldownMs: number) {
+    const cutoff = new Date(Date.parse(now) - cooldownMs).toISOString();
+    try {
+      await this.doc.send(new UpdateCommand({
+        TableName: this.table,
+        Key: { runKey: runKey(t, d), sk: "RUN" },
+        UpdateExpression:
+          "SET leaseId = :id, leaseUntil = :until, lastAttemptAt = :now, lastRefreshAttemptAt = :now, trainNumber = :t, serviceDate = :d, " +
+          "unchangedRepeats = if_not_exists(unchangedRepeats, :zero), consecutiveFailures = if_not_exists(consecutiveFailures, :zero), " +
+          "monitoringStatus = if_not_exists(monitoringStatus, :active), expiresAt = :ttl",
+        ConditionExpression:
+          "(attribute_not_exists(leaseUntil) OR leaseUntil < :now) " +
+          "AND (attribute_not_exists(nextRefreshAllowedAt) OR nextRefreshAllowedAt <= :now) " +
+          "AND (attribute_not_exists(lastSuccessAt) OR lastSuccessAt <= :cutoff)",
         ExpressionAttributeValues: {
           ":id": leaseId, ":until": new Date(Date.parse(now) + leaseMs).toISOString(), ":now": now, ":cutoff": cutoff,
           ":t": t, ":d": d, ":zero": 0, ":active": "ACTIVE", ":ttl": ttlSeconds(7),
@@ -311,6 +375,19 @@ export class MemoryTrainRunRepository implements TrainRunRepository {
     this.runs.set(k, {
       unchangedRepeats: 0, consecutiveFailures: 0, monitoringStatus: "ACTIVE",
       ...r, trainNumber: t, serviceDate: d, leaseId, leaseUntil: new Date(nowMs + leaseMs).toISOString(), lastAttemptAt: now,
+    });
+    return true;
+  }
+  async claimRefresh(t: string, d: string, leaseId: string, now: string, leaseMs: number, cooldownMs: number) {
+    const k = runKey(t, d);
+    const r = this.runs.get(k);
+    const nowMs = Date.parse(now);
+    if (r?.leaseUntil && Date.parse(r.leaseUntil) >= nowMs) return false;
+    if (r?.nextRefreshAllowedAt && Date.parse(r.nextRefreshAllowedAt) > nowMs) return false;
+    if (r?.lastSuccessAt && Date.parse(r.lastSuccessAt) > nowMs - cooldownMs) return false;
+    this.runs.set(k, {
+      unchangedRepeats: 0, consecutiveFailures: 0, monitoringStatus: "ACTIVE",
+      ...r, trainNumber: t, serviceDate: d, leaseId, leaseUntil: new Date(nowMs + leaseMs).toISOString(), lastAttemptAt: now, lastRefreshAttemptAt: now,
     });
     return true;
   }

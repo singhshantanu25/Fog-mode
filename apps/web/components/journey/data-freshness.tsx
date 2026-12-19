@@ -2,10 +2,11 @@
 
 import { useState } from "react";
 import { CircleAlert, CirclePause, Clock, RefreshCw, TrainFront } from "lucide-react";
-import { describeAge, type DataFreshness, type TrainDataStatus } from "@fog-mode/shared";
+import { describeAge, trainDisplayState, type DataFreshness, type TrainDataStatus, type TrainDisplayState } from "@fog-mode/shared";
 import { useRefreshJourney } from "@/hooks/use-fog-mode";
 import { formatTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import type { RefreshResult } from "@/types/api";
 
 /**
  * How old each train's railway data is, kept apart from how recently Fog
@@ -34,6 +35,33 @@ export function FreshnessBadge({ freshness, className }: { freshness: DataFreshn
   return <span className={cn("inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold", t.cls, className)}>{t.label}</span>;
 }
 
+/**
+ * What one train's data is: Live (RailRadar, under 10 min, run live), Recent
+ * (10-30 min), Stale (over 30 min), Timetable (no RailRadar update yet) or
+ * Unavailable (tried, no usable data). Only Live gets the green dot.
+ */
+const DISPLAY: Record<TrainDisplayState, { label: string; cls: string; title: string }> = {
+  LIVE: { label: "Live", cls: "bg-clear-tint text-clear", title: "RailRadar update under 10 minutes old" },
+  RECENT: { label: "Recent", cls: "bg-watch-tint text-watch", title: "RailRadar update 10 to 30 minutes old" },
+  STALE: { label: "Stale", cls: "bg-critical-tint text-critical", title: "RailRadar update over 30 minutes old" },
+  TIMETABLE: { label: "Timetable", cls: "bg-paper-200 text-charcoal-700", title: "No RailRadar update yet: times are from the timetable" },
+  UNAVAILABLE: { label: "Unavailable", cls: "bg-paper-200 text-critical", title: "RailRadar gave no usable data" },
+};
+
+export function displayOf(s: TrainDataStatus): TrainDisplayState {
+  return s.display ?? trainDisplayState(s);
+}
+
+export function DataStateBadge({ state, className }: { state: TrainDisplayState; className?: string }) {
+  const t = DISPLAY[state];
+  return (
+    <span title={t.title} className={cn("inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold", t.cls, className)}>
+      {state === "LIVE" ? <span aria-hidden className="size-1.5 rounded-full bg-clear" /> : null}
+      {t.label}
+    </span>
+  );
+}
+
 function TrainRow({ s, now }: { s: TrainDataStatus; now: number }) {
   const paused = s.monitoringStatus === "PAUSED_MONTHLY_QUOTA" || s.monitoringStatus === "PAUSED_MINUTE_LIMIT";
   const checkedMin = s.lastFetchedAt ? Math.max(0, Math.floor((now - Date.parse(s.lastFetchedAt)) / 60_000)) : null;
@@ -43,7 +71,7 @@ function TrainRow({ s, now }: { s: TrainDataStatus; now: number }) {
         <TrainFront className="size-4 text-muted-foreground" aria-hidden />
         <span className="font-mono text-sm font-semibold tabular">{s.trainNumber}</span>
         <span className="text-xs text-muted-foreground">{s.role === "FIRST" ? "first train" : "connecting train"}</span>
-        <FreshnessBadge freshness={s.freshness} />
+        <DataStateBadge state={displayOf(s)} />
       </div>
       <p className="text-sm">
         {describeAge(s.ageMinutes)}
@@ -55,7 +83,8 @@ function TrainRow({ s, now }: { s: TrainDataStatus; now: number }) {
           {STATE[s.monitoringStatus]}
         </span>
         {checkedMin !== null ? <span>Fog Mode last asked {checkedMin < 1 ? "just now" : `${checkedMin} min ago`}</span> : null}
-        {s.nextCheckAt && s.monitoringStatus !== "ENDED" ? <span>Next check about {formatTime(s.nextCheckAt)} IST</span> : null}
+        {s.nextCheckAt && s.monitoringStatus !== "ENDED" ? <span>Next automatic check about {formatTime(s.nextCheckAt)} IST</span> : null}
+        {s.nextRefreshAllowedAt ? <span>Refresh available {formatTime(s.nextRefreshAllowedAt)} IST</span> : null}
       </p>
       {s.note && s.monitoringStatus !== "ACTIVE" ? <p className="text-xs text-muted-foreground">{s.note}</p> : null}
     </li>
@@ -76,8 +105,7 @@ export function DataFreshnessPanel({
   monitoring: boolean;
   className?: string;
 }) {
-  const refresh = useRefreshJourney();
-  const [message, setMessage] = useState<string | null>(null);
+  const [result, setResult] = useState<RefreshOutcomeView | null>(null);
   const now = Date.now();
   if (!dataStatus?.length) return null;
   const pausedMonthly = dataStatus.some((s) => s.monitoringStatus === "PAUSED_MONTHLY_QUOTA");
@@ -87,22 +115,7 @@ export function DataFreshnessPanel({
         <h3 id={`fresh-${journeyId}`} className="text-sm font-bold">
           Railway data
         </h3>
-        {live && monitoring ? (
-          <button
-            type="button"
-            disabled={refresh.isPending}
-            onClick={() =>
-              refresh.mutate(journeyId, {
-                onSuccess: (r) => setMessage(r.message),
-                onError: (e) => setMessage(e instanceof Error ? e.message : "Couldn't refresh right now."),
-              })
-            }
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-border px-2.5 py-1 text-xs font-semibold transition hover:bg-surface-hover disabled:cursor-not-allowed disabled:opacity-60"
-          >
-            <RefreshCw className={cn("size-3.5", refresh.isPending && "animate-spin")} aria-hidden />
-            Check now
-          </button>
-        ) : null}
+        {live && monitoring ? <RefreshButton journeyId={journeyId} variant="text" onResult={setResult} /> : null}
       </div>
       <ul className="divide-y divide-border">
         {dataStatus.map((s) => (
@@ -114,20 +127,185 @@ export function DataFreshnessPanel({
           Automatic updates are paused to save this month&apos;s RailRadar quota. The last known update is kept, and the connection estimate allows for it being old.
         </p>
       ) : null}
-      {message ? (
-        <p role="status" className="mt-3 text-xs text-muted-foreground">
-          {message}
-        </p>
-      ) : null}
+      <RefreshStatusLine view={result} className="mt-3" />
     </section>
   );
 }
 
 /** One line for headers: the first train's railway update age, never our own fetch time. */
-export function railwayUpdateLine(dataStatus?: TrainDataStatus[]): { text: string; freshness: DataFreshness } | null {
+export function railwayUpdateLine(dataStatus?: TrainDataStatus[]): { text: string; freshness: DataFreshness; display: TrainDisplayState } | null {
   const first = dataStatus?.find((s) => s.role === "FIRST");
   if (!first) return null;
   const age = first.ageMinutes;
-  const text = age === null ? "No railway update yet" : age < 1 ? "Railway update just now" : `Railway update ${age < 60 ? `${age} min` : `${Math.floor(age / 60)} h ${age % 60} min`} ago`;
-  return { text, freshness: first.freshness };
+  const text = age === null ? "No railway update yet" : `Last railway update ${ageText(age)}`;
+  return { text, freshness: first.freshness, display: displayOf(first) };
+}
+
+function ageText(min: number) {
+  if (min < 1) return "just now";
+  return `${min < 60 ? `${min} min` : `${Math.floor(min / 60)} h ${min % 60} min`} ago`;
+}
+
+/* ---------- The refresh button and what it says ---------- */
+
+type Tone = "ok" | "info" | "warn" | "error";
+
+/** What the last press of the refresh button came to, in words, with a tone. */
+export interface RefreshOutcomeView {
+  tone: Tone;
+  text: string;
+  /** For the countdown: when the button can go to RailRadar again (earliest of the two trains). */
+  nextAt?: string;
+  at: number;
+}
+
+const minsUntil = (iso: string, now: number) => Math.max(1, Math.ceil((Date.parse(iso) - now) / 60_000));
+
+export function describeRefresh(r: RefreshResult, now = Date.now()): RefreshOutcomeView {
+  const acts = new Set(r.trains.map((t) => t.action));
+  const nexts = r.trains.map((t) => t.nextRefreshAllowedAt).filter((x): x is string => Boolean(x) && Date.parse(x!) > now);
+  const nextAt = nexts.sort()[0];
+  const later = nextAt ? ` Next refresh available in ${minsUntil(nextAt, now)} min.` : "";
+  if (!r.trains.length) return { tone: "info", text: r.message, at: now };
+  if (acts.has("FETCHED")) {
+    const which = r.trains.filter((t) => t.action === "FETCHED").map((t) => t.trainNumber).join(" and ");
+    return { tone: "ok", text: `New railway update for ${which}. Connection risk recalculated.`, nextAt, at: now };
+  }
+  if (acts.has("ERROR")) {
+    const t = r.trains.find((x) => x.action === "ERROR")!;
+    return { tone: "error", text: `${t.trainNumber}: ${t.message}`, nextAt, at: now };
+  }
+  if (acts.has("QUOTA")) return { tone: "warn", text: r.trains.find((x) => x.action === "QUOTA")!.message, nextAt, at: now };
+  if (acts.has("UNCHANGED")) return { tone: "info", text: `Checked RailRadar: nothing newer than what's shown.${later}`, nextAt, at: now };
+  if (acts.has("IN_PROGRESS")) return { tone: "info", text: "An update for this journey is already being fetched. It will show here in a moment.", nextAt, at: now };
+  if (acts.has("COOLDOWN")) {
+    const t = r.trains.find((x) => x.action === "COOLDOWN")!;
+    return { tone: "info", text: r.trains.every((x) => x.action === "COOLDOWN" || x.action === "ENDED") ? t.message : `Recently refreshed.${later}`, nextAt, at: now };
+  }
+  if (acts.has("TOO_EARLY")) return { tone: "info", text: `Railway updates open ${nextAt ? `at ${formatTime(nextAt)} IST` : "closer to the journey"}, an hour before your first train leaves.`, nextAt, at: now };
+  return { tone: "info", text: r.message, at: now };
+}
+
+const LINE_TONE: Record<Tone, string> = {
+  ok: "text-clear",
+  info: "text-muted-foreground",
+  warn: "text-watch",
+  error: "text-critical",
+};
+
+export function RefreshStatusLine({ view, pending, className }: { view: RefreshOutcomeView | null; pending?: boolean; className?: string }) {
+  if (pending) {
+    return (
+      <p role="status" aria-live="polite" className={cn("text-xs text-muted-foreground", className)}>
+        Checking railway updates...
+      </p>
+    );
+  }
+  if (!view) return null;
+  return (
+    <p role="status" aria-live="polite" className={cn("text-xs", LINE_TONE[view.tone], className)}>
+      {view.text}
+    </p>
+  );
+}
+
+/**
+ * The refresh button. Each press asks the backend, which decides per train
+ * run whether RailRadar may be called (30-minute cooldown, quota) and answers
+ * only when the result is stored. While it works the button is disabled, so
+ * double clicks can't send a second request; it always comes back, with the
+ * outcome in words, on success, a refusal or an error.
+ */
+export function RefreshButton({
+  journeyId,
+  variant = "icon",
+  onResult,
+  onPendingChange,
+  className,
+}: {
+  journeyId: string;
+  variant?: "icon" | "text";
+  onResult: (v: RefreshOutcomeView) => void;
+  onPendingChange?: (pending: boolean) => void;
+  className?: string;
+}) {
+  const refresh = useRefreshJourney();
+  const press = () => {
+    if (refresh.isPending) return;
+    onPendingChange?.(true);
+    refresh.mutate(journeyId, {
+      onSuccess: (r) => onResult(describeRefresh(r)),
+      onError: (e) =>
+        onResult({
+          tone: "error",
+          text: e instanceof Error && e.name !== "TimeoutError" ? `${e.message} Your saved data is still shown.` : "The railway check took too long. Your saved data is still shown; try again in a minute.",
+          at: Date.now(),
+        }),
+      onSettled: () => onPendingChange?.(false),
+    });
+  };
+  const busy = refresh.isPending;
+  if (variant === "text") {
+    return (
+      <button
+        type="button"
+        onClick={press}
+        disabled={busy}
+        aria-busy={busy}
+        className={cn(
+          "inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-border px-2.5 py-1 text-xs font-semibold transition hover:bg-surface-hover disabled:cursor-wait disabled:opacity-70",
+          className,
+        )}
+      >
+        <RefreshCw className={cn("size-3.5", busy && "animate-spin")} aria-hidden />
+        {busy ? "Checking railway updates..." : "Check now"}
+      </button>
+    );
+  }
+  return (
+    <button
+      type="button"
+      onClick={press}
+      disabled={busy}
+      aria-busy={busy}
+      aria-label={busy ? "Checking railway updates" : "Check for a railway update"}
+      title={busy ? "Checking railway updates..." : "Check for a railway update"}
+      className={cn(
+        "grid size-8 cursor-pointer place-items-center rounded-lg text-muted-foreground transition hover:bg-surface-hover hover:text-foreground active:scale-95 disabled:cursor-wait",
+        className,
+      )}
+    >
+      <RefreshCw className={cn("size-[18px]", busy && "animate-spin")} strokeWidth={1.8} aria-hidden />
+    </button>
+  );
+}
+
+/**
+ * The refresh area: for each train, its data state, RailRadar's own update
+ * time, when Fog Mode last fetched it, when the button can fetch it again,
+ * and whether it's being checked automatically.
+ */
+export function RefreshArea({ dataStatus, now, className }: { dataStatus?: TrainDataStatus[]; now: number; className?: string }) {
+  if (!dataStatus?.length) return null;
+  return (
+    <ul className={cn("flex flex-col gap-1 text-xs text-muted-foreground", className)}>
+      {dataStatus.map((s) => {
+        const fetched = s.lastSuccessfulFetchAt ?? s.lastSuccessAt;
+        return (
+          <li key={s.role} className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5">
+            <span className="font-mono font-semibold text-foreground tabular">{s.trainNumber}</span>
+            <DataStateBadge state={displayOf(s)} />
+            <span>{s.providerUpdatedAt ? <>RailRadar update {formatTime(s.providerUpdatedAt)} IST ({ageText(s.ageMinutes ?? 0)})</> : "No railway update yet"}</span>
+            {fetched ? <span>Fetched {formatTime(fetched)} IST</span> : null}
+            {s.nextRefreshAllowedAt && Date.parse(s.nextRefreshAllowedAt) > now ? (
+              <span>Next refresh in {minsUntil(s.nextRefreshAllowedAt, now)} min</span>
+            ) : s.monitoringStatus !== "ENDED" ? (
+              <span>Refresh available now</span>
+            ) : null}
+            <span>{STATE[s.monitoringStatus]}</span>
+          </li>
+        );
+      })}
+    </ul>
+  );
 }

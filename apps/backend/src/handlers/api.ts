@@ -23,6 +23,7 @@ import { ConflictError, type JourneyRecord } from "../repositories/types";
 import { awsDeps, type Deps } from "../services/deps";
 import { lookupTrain } from "../services/train-lookup";
 import { journeyMonitoring, unregisterJourney } from "../services/runs";
+import { refreshJourney } from "../services/refresh";
 
 const SOURCE = "fog-mode.api" as const;
 
@@ -40,11 +41,14 @@ async function loadOwned(deps: Deps, id: string, ownerId: string): Promise<Journ
 }
 
 async function summarise(deps: Deps, r: JourneyRecord, now: string) {
+  const observationsP = deps.observations.forJourney(r.journey);
   const [observations, layout, alerts, monitoring] = await Promise.all([
-    deps.observations.forJourney(r.journey),
+    observationsP,
     deps.layouts.get(r.journey.transferStation.code),
     deps.alerts.listByJourney(r.journey.id),
-    journeyMonitoring(deps, r.journey, r.lastAssessment, now),
+    // Stored observations back up the run state, so data fetched before the
+    // run registry existed still shows as RailRadar data, not "no update yet".
+    observationsP.then((obs) => journeyMonitoring(deps, r.journey, r.lastAssessment, now, obs)),
   ]);
   // Recomputed on read so freshness reflects the time of the request.
   // Reads never write: alert memory only changes in the event pipeline.
@@ -134,8 +138,6 @@ function forAccount(journey: Journey, input: JourneyInput): Journey {
 }
 
 const trainParam = z.string().regex(/^\d{5}$/);
-/** A train run is fetched by hand at most this often (seconds), however many people press refresh. */
-const MANUAL_MIN_GAP_S = 180;
 
 const cancelSchema = z.object({ status: z.literal("CANCELLED") }).strict();
 const readSchema = z.object({ alertIds: z.union([z.literal("ALL"), z.array(z.string().max(80)).max(500)]) });
@@ -204,41 +206,16 @@ export function makeApiHandler(deps: Deps) {
           return ok((await summarise(deps, r, now)).summary.assessment);
         }
         case "POST /journeys/{journeyId}/refresh": {
-          // Manual refresh: one quota-checked fetch per train run, shared with
-          // everyone on it, and never more often than every 3 minutes per run.
+          // The refresh button, end to end (services/refresh): per train run, a
+          // 30-minute cooldown shared by everyone on it, quota checks, one
+          // conditional claim, one RailRadar call at most, then the risk is
+          // recalculated and the fresh journey summary returned.
           const r = await loadOwned(deps, id!, owner);
           if (r.journey.status !== "MONITORING") throw new HttpError(409, "This journey isn't being monitored any more, so there's nothing to refresh.");
-          const m = await journeyMonitoring(deps, r.journey, r.lastAssessment, now);
-          const wanted = m.plans.filter((p) => p.decision.poll);
-          if (!wanted.length) {
-            throw new HttpError(409, m.plans[0]!.decision.tier === "far" ? "Live checks haven't started for this journey yet." : "Neither train needs checking any more.");
-          }
-          const permit = await deps.quota.permit("MANUAL", now);
-          if (!permit.allowed) throw new HttpError(429, permit.note ?? "A manual refresh isn't possible right now.");
-          const requested: string[] = [];
-          const recent: string[] = [];
-          for (const p of wanted) {
-            const run = m.runs.get(`${p.run.trainNumber}#${p.run.serviceDate}`);
-            if (run?.lastAttemptAt && Date.parse(now) - Date.parse(run.lastAttemptAt) < MANUAL_MIN_GAP_S * 1000) {
-              recent.push(p.run.trainNumber);
-              continue;
-            }
-            await deps.runs.register(p.run.trainNumber, p.run.serviceDate, p.watcher);
-            const { until: _u, ...watch } = p.watcher;
-            await deps.events.publish([createEvent("TrainStatusCheckRequested", SOURCE, {
-              trainNumber: p.run.trainNumber, serviceDate: p.run.serviceDate, ...(p.run.startDate ? { startDate: p.run.startDate } : {}),
-              watches: [watch], priority: "MANUAL", minGapSeconds: MANUAL_MIN_GAP_S,
-            }, { eventId: newId("evt"), occurredAt: now })]);
-            requested.push(p.run.trainNumber);
-          }
-          log.info("Manual refresh", { journeyId: r.journey.id, requested, recent });
-          return ok({
-            requested,
-            recent,
-            message: requested.length
-              ? "Asking RailRadar for the latest update now."
-              : "Both trains were checked in the last 3 minutes, so Fog Mode is using that update.",
-          }, 202);
+          const outcome = await refreshJourney(deps, r.journey, r.lastAssessment);
+          const fresh = (await deps.journeys.get(r.journey.id)) ?? r;
+          const { summary } = await summarise(deps, fresh, deps.clock());
+          return ok({ ...outcome, summary });
         }
         case "GET /journeys/{journeyId}/alerts": {
           await loadOwned(deps, id!, owner);

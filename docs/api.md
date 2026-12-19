@@ -13,7 +13,7 @@ uses (`apps/web/lib/journey-schema.ts`).
 | PUT | `/journeys/{journeyId}` | `JourneyInput` or `{ status: "CANCELLED" }` | `Journey` |
 | DELETE | `/journeys/{journeyId}` | | 204 |
 | GET | `/journeys/{journeyId}/risk` | | `RiskAssessment` |
-| POST | `/journeys/{journeyId}/refresh` | | `{ requested, recent, message }` (202). Quota-checked manual refresh, at most every 3 min per train run; 429 with the reason when the quota manager holds it back |
+| POST | `/journeys/{journeyId}/refresh` | | `{ checkedAt, trains[], railRadarCalls, updated, recalculated, message, summary }` (200). Synchronous: per train run, a 30-minute cooldown shared by everyone on the run, quota checks, one conditional claim, at most one call to RailRadar's live endpoint (never `authoritative=true`), then the journey's risk is recalculated and its fresh summary returned. Each `trains[]` entry has `action` FETCHED / UNCHANGED / COOLDOWN / IN_PROGRESS / QUOTA / ERROR / TOO_EARLY / ENDED, `railRadarCalls`, `providerUpdatedAt`, `lastSuccessfulFetchAt`, `fetchedAt`, `nextRefreshAllowedAt`, `httpStatus`, `cacheStatus` and a plain `message`. 409 if the journey isn't monitored. Reads (GET) never call RailRadar. |
 | GET | `/journeys/{journeyId}/alerts` | | `AlertRecord[]` |
 | GET | `/journeys/{journeyId}/history` | | `TrainObservation[]` |
 | POST | `/alerts/read` | `{ alertIds: string[] \| "ALL" }` | 204 |

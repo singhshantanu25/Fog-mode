@@ -35,11 +35,38 @@ export interface JourneySummary {
   dataStatus?: TrainDataStatus[];
 }
 
-/** Answer to a manual refresh request. */
-export interface RefreshResult {
-  requested: string[];
-  recent: string[];
+/**
+ * What the refresh button did for one train (POST /journeys/{id}/refresh):
+ * FETCHED and UNCHANGED went to RailRadar; COOLDOWN, IN_PROGRESS, QUOTA,
+ * TOO_EARLY and ENDED made no call; ERROR went and got no usable data.
+ */
+export type RefreshAction = "FETCHED" | "UNCHANGED" | "COOLDOWN" | "IN_PROGRESS" | "QUOTA" | "ERROR" | "TOO_EARLY" | "ENDED";
+
+export interface TrainRefresh {
+  role: "FIRST" | "SECOND";
+  trainNumber: string;
+  serviceDate: string;
+  action: RefreshAction;
+  railRadarCalls: number;
+  providerUpdatedAt?: string;
+  lastSuccessfulFetchAt?: string;
+  fetchedAt?: string;
+  nextRefreshAllowedAt?: string;
+  httpStatus?: number;
+  cacheStatus?: "NEW" | "UNCHANGED" | "ERROR";
+  errorCode?: string;
   message: string;
+}
+
+/** Answer to a refresh request: done by the time it returns, with the fresh journey summary. */
+export interface RefreshResult {
+  checkedAt: string;
+  trains: TrainRefresh[];
+  railRadarCalls: number;
+  updated: boolean;
+  recalculated: boolean;
+  message: string;
+  summary?: JourneySummary;
 }
 
 export interface JourneyDetail extends JourneySummary {

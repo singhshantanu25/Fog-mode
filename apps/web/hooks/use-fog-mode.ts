@@ -5,7 +5,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiModeFromEnv, getApi, type FogModeApi } from "@/services/api";
 import { isDemoRoute } from "@/services/demo/demo-journey";
 import type { JourneyInput } from "@/lib/journey-schema";
-import type { AlertQuery, SimulationAction, SimulationSource } from "@/types/api";
+import type { AlertQuery, JourneyDetail, SimulationAction, SimulationSource } from "@/types/api";
 
 /** Demo and live data never share a cache entry. */
 const scope = () => (isDemoRoute() ? "demo" : "live");
@@ -83,18 +83,25 @@ export function useCancelJourney() {
 }
 
 /**
- * Ask for a fresh railway update now. The backend checks the quota and
- * shares the fetch with everyone on the same trains; the result arrives
- * a few seconds later, so the journey is read again shortly after.
+ * The refresh button. The backend does the whole check before it answers
+ * (30-minute cooldown per train run, quota, one RailRadar call at most, risk
+ * recalculated), so on return the journey and the journey list are read
+ * again at once and show what was stored. Reading never calls RailRadar.
  */
 export function useRefreshJourney() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async (id: string) => (await getApi()).refreshJourney(id),
-    onSuccess: (_r, id) => {
-      const again = () => qc.invalidateQueries({ queryKey: queryKeys.journey(id) });
-      void again();
-      setTimeout(() => void again(), 6_000);
+    onSuccess: async (r, id) => {
+      if (r.summary) {
+        // Show the stored result straight away, then re-read everything that depends on it.
+        qc.setQueryData(queryKeys.journey(id), (old: JourneyDetail | undefined) => (old ? { ...old, ...r.summary } : old));
+      }
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: queryKeys.journey(id) }),
+        qc.invalidateQueries({ queryKey: queryKeys.journeys, exact: true }),
+        qc.invalidateQueries({ queryKey: queryKeys.allAlerts() }),
+      ]);
     },
   });
 }

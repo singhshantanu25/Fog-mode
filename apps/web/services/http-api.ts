@@ -104,7 +104,8 @@ export class HttpApi implements FogModeApi {
     return { ...reply, source: "ai" as const };
   }
   refreshJourney(id: string) {
-    return this.request<RefreshResult>(`/journeys/${encodeURIComponent(id)}/refresh`, { method: "POST" });
+    // The backend answers within its own 15 s limit; this stops the button ever spinning forever.
+    return this.request<RefreshResult>(`/journeys/${encodeURIComponent(id)}/refresh`, { method: "POST", signal: AbortSignal.timeout(30_000) });
   }
   lookupTrain(trainNumber: string) {
     return this.request<TrainLookup>(`/trains/${encodeURIComponent(trainNumber)}`);

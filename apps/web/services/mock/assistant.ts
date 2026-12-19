@@ -79,6 +79,36 @@ function generalAnswer(question: string, detail: JourneyDetail): AssistantReply 
 
 const TONE = { CLEAR: "clear", WATCH: "watch", AT_RISK: "risk", CRITICAL: "critical" } as const;
 
+/**
+ * Yes or no first, then the two numbers that decide it. Only restates the
+ * risk engine: spare time after the platform change and the safety margin.
+ */
+function catchVerdict(detail: JourneyDetail, t1: string, t2: string, station: string): Pick<AssistantReply, "content"> {
+  const { journey: j, assessment: a } = detail;
+  const leaves = formatTime(a.departure?.planned ?? j.secondTrain.scheduledDeparture);
+  const arrives = formatTime(a.arrival.expected);
+  const spare = a.bufferMinutes;
+  const source =
+    a.arrival.basis === "observed"
+      ? ""
+      : ` That's from the timetable: there's no running update for ${t1} yet, so I'll check again when one comes in.`;
+  if (spare >= 0) {
+    const lead =
+      a.state === "CLEAR"
+        ? "Yes."
+        : a.state === "WATCH"
+          ? "Yes, but it's tighter than planned."
+          : "Yes, but only just.";
+    const how = a.state === "CLEAR" ? "" : ` Head straight for ${a.currentDeparturePlatform ? `platform ${a.currentDeparturePlatform}` : "the connecting platform"} when you get off.`;
+    return {
+      content: `${lead} ${t1} should reach ${station} around ${arrives}, which leaves ${spare} min spare after the ${formatDuration(a.transfer.minutes)} platform change and your ${a.safetyBufferMinutes} min margin, before ${t2} leaves at ${leaves}.${how}${source}`,
+    };
+  }
+  return {
+    content: `No, not on the current estimate. ${t1} should reach ${station} around ${arrives}, and after the ${formatDuration(a.transfer.minutes)} platform change and your ${a.safetyBufferMinutes} min margin you'd be ${Math.abs(spare)} min short of ${t2}'s ${leaves} departure. If ${t1} makes up ${Math.abs(spare) + 1} min it becomes possible again, and I'll tell you if that happens. It's worth checking later trains to ${j.secondTrain.destination.name} on NTES now.${source}`,
+  };
+}
+
 function baseAnswer(question: string, detail: JourneyDetail): AssistantReply {
   const q = question.toLowerCase();
   const { journey: j, assessment: a } = detail;
@@ -120,6 +150,10 @@ function baseAnswer(question: string, detail: JourneyDetail): AssistantReply {
     };
   }
 
+  // "Will I catch my next train?": a direct yes or no from the engine's own numbers.
+  if (/((will|can|do|am) i\b.*\b(catch|make)\b|\bmake (it|my connection)\b|\bcatch (my|the) (next|connecting|second)\b)/.test(q) && !/(if i miss|missed|backup|alternative)/.test(q)) {
+    return { ...catchVerdict(detail, t1, t2, station), grounding, cards: [spare, arrivalCard, transferCard] };
+  }
 
   if (/(alternative|backup|other train|next train|option|if i miss|missed)/.test(q)) {
     return {

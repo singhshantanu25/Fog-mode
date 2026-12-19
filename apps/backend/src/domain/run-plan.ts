@@ -8,6 +8,8 @@ import {
   type PollingPolicy,
   type RiskAssessment,
   type TrainDataStatus,
+  type TrainObservation,
+  trainDisplayState,
 } from "@fog-mode/shared";
 import type { RunWatcher, TrainRunState, WatchRole } from "../repositories/monitoring";
 import { effectiveDeparture } from "./journey";
@@ -133,9 +135,43 @@ export function journeyNextCheck(plans: TrainPlan[], runs: Map<string, TrainRunS
   return new Date(Math.max(Math.min(...times), Date.parse(now) + floorMinutes * 60_000)).toISOString();
 }
 
+/**
+ * When the refresh button may first go to RailRadar for this journey: an
+ * hour before the first train leaves the boarding station (or, without that
+ * time, 12 hours before it reaches the change station). Before then the
+ * trains' runs usually haven't started, and a call would only use quota.
+ */
+export function refreshOpensAt(journey: Journey): string {
+  const dep = journey.firstTrain.scheduledDeparture;
+  const at = dep ? Date.parse(dep) - 60 * 60_000 : Date.parse(journey.firstTrain.scheduledArrival) - 12 * 60 * 60_000;
+  return new Date(at).toISOString();
+}
+
+/**
+ * Newest stored RailRadar observation of this train, for runs whose shared
+ * state predates the run registry (or lost it): the data exists, so the page
+ * must not say "no railway update yet".
+ */
+export function storedProviderTime(trainNumber: string, observations: TrainObservation[] | undefined): string | undefined {
+  let best: string | undefined;
+  for (const o of observations ?? []) {
+    if (o.trainNumber !== trainNumber || o.ignoredReason || o.dataSource !== "LIVE_PROVIDER") continue;
+    if (!best || Date.parse(o.observedAt) > Date.parse(best)) best = o.observedAt;
+  }
+  return best;
+}
+
 /** What the journey page and the assistant are told about one train's data. */
-export function trainDataStatus(plan: TrainPlan, run: TrainRunState | undefined, now: string, nextCheckAt?: string): TrainDataStatus {
-  const f = dataFreshness(run?.providerUpdatedAt, now);
+export function trainDataStatus(
+  plan: TrainPlan,
+  run: TrainRunState | undefined,
+  now: string,
+  nextCheckAt?: string,
+  extra: { storedProviderUpdatedAt?: string; refreshOpensAt?: string } = {},
+): TrainDataStatus {
+  const fromRun = run?.providerUpdatedAt;
+  const providerUpdatedAt = fromRun ?? extra.storedProviderUpdatedAt;
+  const f = dataFreshness(providerUpdatedAt, now);
   let status: MonitoringStatus = run?.monitoringStatus ?? "WAITING";
   let note = run?.note;
   if (!plan.decision.poll) {
@@ -143,14 +179,22 @@ export function trainDataStatus(plan: TrainPlan, run: TrainRunState | undefined,
     note = plan.decision.reasons[0];
   } else if (!run) {
     status = "WAITING";
-    note = "Not checked yet.";
+    note = providerUpdatedAt ? undefined : "Not checked yet.";
   }
-  return {
+  const cooldownFrom = run?.lastSuccessAt ? new Date(Date.parse(run.lastSuccessAt) + 30 * 60_000).toISOString() : undefined;
+  const nextRefresh = [run?.nextRefreshAllowedAt, cooldownFrom, extra.refreshOpensAt]
+    .filter((x): x is string => Boolean(x))
+    .reduce<string | undefined>((a, b) => (!a || Date.parse(b) > Date.parse(a) ? b : a), undefined);
+  const out: TrainDataStatus = {
     role: plan.role,
     trainNumber: plan.run.trainNumber,
-    providerUpdatedAt: run?.providerUpdatedAt,
+    providerUpdatedAt,
     lastFetchedAt: run?.lastAttemptAt,
     lastSuccessAt: run?.lastSuccessAt,
+    lastSuccessfulFetchAt: run?.lastSuccessfulFetchAt ?? run?.lastSuccessAt,
+    lastRefreshAttemptAt: run?.lastRefreshAttemptAt,
+    nextRefreshAllowedAt: nextRefresh && Date.parse(nextRefresh) > Date.parse(now) ? nextRefresh : undefined,
+    refreshOpensAt: extra.refreshOpensAt && Date.parse(extra.refreshOpensAt) > Date.parse(now) ? extra.refreshOpensAt : undefined,
     ageMinutes: f.ageMinutes,
     freshness: f.category,
     monitoringStatus: status,
@@ -159,6 +203,9 @@ export function trainDataStatus(plan: TrainPlan, run: TrainRunState | undefined,
     delayMinutes: run?.latest?.delayMinutes,
     currentLocation: run?.latest?.currentLocation,
     runStatus: run?.latest?.runStatus,
-    observationVersion: run?.providerUpdatedAt,
+    isLive: run?.latest?.isLive,
+    observationVersion: providerUpdatedAt,
+    source: fromRun ? "RAILRADAR" : providerUpdatedAt ? "STORED" : undefined,
   };
+  return { ...out, display: trainDisplayState(out) };
 }

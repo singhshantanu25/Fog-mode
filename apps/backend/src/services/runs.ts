@@ -1,5 +1,5 @@
-import type { Journey, RiskAssessment, TrainDataStatus } from "@fog-mode/shared";
-import { journeyNextCheck, nextPollAt, planJourney, runId, runsOf, trainDataStatus, type TrainPlan } from "../domain/run-plan";
+import type { Journey, RiskAssessment, TrainDataStatus, TrainObservation } from "@fog-mode/shared";
+import { journeyNextCheck, nextPollAt, planJourney, refreshOpensAt, runId, runsOf, storedProviderTime, trainDataStatus, type TrainPlan } from "../domain/run-plan";
 import type { TrainRunState } from "../repositories/monitoring";
 import type { Deps } from "./deps";
 
@@ -25,7 +25,13 @@ export interface JourneyMonitoring {
 }
 
 /** Both runs' shared state, this journey's polling plan, and what to tell the passenger about each train's data. */
-export async function journeyMonitoring(deps: Deps, journey: Journey, assessment: RiskAssessment | undefined, now: string): Promise<JourneyMonitoring> {
+export async function journeyMonitoring(
+  deps: Deps,
+  journey: Journey,
+  assessment: RiskAssessment | undefined,
+  now: string,
+  observations?: TrainObservation[],
+): Promise<JourneyMonitoring> {
   const refs = runsOf(journey);
   const [first, second] = await Promise.all([
     deps.runs.get(refs.first.trainNumber, refs.first.serviceDate),
@@ -40,7 +46,10 @@ export async function journeyMonitoring(deps: Deps, journey: Journey, assessment
   const trains = plans.map((p) => {
     const run = runs.get(runId(p.run));
     const paused = run?.monitoringStatus === "PAUSED_MINUTE_LIMIT" || run?.monitoringStatus === "PAUSED_MONTHLY_QUOTA";
-    return trainDataStatus(p, run, now, paused ? run?.nextPollAt : p.decision.poll ? nextPollAt(run, p.decision.everyMinutes, now) : undefined);
+    return trainDataStatus(p, run, now, paused ? run?.nextPollAt : p.decision.poll ? nextPollAt(run, p.decision.everyMinutes, now) : undefined, {
+      storedProviderUpdatedAt: storedProviderTime(p.run.trainNumber, observations),
+      refreshOpensAt: refreshOpensAt(journey),
+    });
   });
   return { plans, runs, trains, nextCheckAt };
 }

@@ -48,7 +48,7 @@ describe("train status pills come from the engine, not invented", () => {
 });
 
 describe("the status chip goes by RailRadar's own update time", () => {
-  const status = (over: Record<string, unknown>) => [{ role: "FIRST", trainNumber: "12424", freshness: "FRESH", ageMinutes: 3, monitoringStatus: "ACTIVE", ...over }] as never;
+  const status = (over: Record<string, unknown>) => [{ role: "FIRST", trainNumber: "12424", freshness: "FRESH", ageMinutes: 3, providerUpdatedAt: "2026-12-20T03:00:00.000Z", monitoringStatus: "ACTIVE", ...over }] as never;
   it("says LIVE only for data updated in the last few minutes", () => {
     expect(feedLabel(journey(), assess(), status({})).text).toBe("LIVE");
     expect(feedLabel(journey(), assess(), status({ freshness: "RECENT", ageMinutes: 18 }))).toEqual({ text: "UPDATED 18 MIN AGO", live: false });

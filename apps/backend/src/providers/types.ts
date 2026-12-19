@@ -74,6 +74,13 @@ export interface ProviderResponseInfo {
   status: number;
   at: string;
   rateLimit: RateLimitInfo;
+  /**
+   * A request or trace id header, only if the response carried one.
+   * RailRadar's docs don't name such a header, so this is often empty.
+   */
+  traceId?: string;
+  /** A cache header (e.g. x-cache), only if the response carried one. Not documented by RailRadar. */
+  cacheHeader?: string;
 }
 
 export class ProviderError extends Error {
@@ -106,4 +113,10 @@ export interface TrainDataProvider {
   drainResponses?(): ProviderResponseInfo[];
   /** Fetch the run of `trainNumber` that calls at `stationCode` around `scheduledAt`. */
   getRun(request: RunRequest): Promise<TrainRunSnapshot>;
+  /**
+   * A view with its own call count and response list, so two fetches running
+   * at once in one Lambda (both trains of one refresh) each see only their own
+   * calls and rate-limit headers.
+   */
+  fork?(): TrainDataProvider;
 }

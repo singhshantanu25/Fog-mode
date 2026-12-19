@@ -244,7 +244,10 @@ export class MockApi implements FogModeApi {
   /** The demo has no railway feed to ask: its updates come from the simulator. */
   async refreshJourney(): Promise<RefreshResult> {
     await latency();
-    return { requested: [], recent: [], message: "This is the demo: there's no live railway feed to refresh. Use the simulator to send an update." };
+    return {
+      checkedAt: nowIso(), trains: [], railRadarCalls: 0, updated: false, recalculated: false,
+      message: "Demo journey: there's no railway feed to refresh. Use the simulator to send an update.",
+    };
   }
 
   async simulate(journeyId: string, action: SimulationAction, source: SimulationSource = "DEMO_SIMULATOR"): Promise<SimulationResult> {

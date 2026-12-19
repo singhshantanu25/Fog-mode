@@ -58,7 +58,24 @@ export class MockTrainProvider implements TrainDataProvider {
     if (response) this.failureInfo.set(trainNumber, { status: response.status, rateLimit: response.rateLimit ?? {} });
   }
 
-  async getRun(req: RunRequest): Promise<TrainRunSnapshot> {
+  /** A view with its own call count and responses; every call is still recorded in `calls`. */
+  fork(): TrainDataProvider {
+    const sink: ProviderResponseInfo[] = [];
+    let made = 0;
+    return {
+      name: this.name,
+      get callsMade() {
+        return made;
+      },
+      drainResponses: () => sink.splice(0, sink.length),
+      getRun: (req) => {
+        made++;
+        return this.getRun(req, sink);
+      },
+    };
+  }
+
+  async getRun(req: RunRequest, sink: ProviderResponseInfo[] = this.responses): Promise<TrainRunSnapshot> {
     this.calls.push(req);
     if (this.latencyMs) await new Promise((r) => setTimeout(r, this.latencyMs));
     const failure = this.failures.get(req.trainNumber);
@@ -66,11 +83,11 @@ export class MockTrainProvider implements TrainDataProvider {
       this.failures.delete(req.trainNumber);
       const info = this.failureInfo.get(req.trainNumber);
       this.failureInfo.delete(req.trainNumber);
-      if (info) this.responses.push({ status: info.status, at: this.clock(), rateLimit: info.rateLimit });
+      if (info) sink.push({ status: info.status, at: this.clock(), rateLimit: info.rateLimit });
       throw failure;
     }
     const now = this.clock();
-    this.responses.push({ status: 200, at: now, rateLimit: { ...this.rateLimit } });
+    sink.push({ status: 200, at: now, rateLimit: { ...this.rateLimit } });
     const delay = this.delays.get(req.trainNumber) ?? 0;
     const patch = this.patches.get(req.trainNumber) ?? {};
     this.patches.delete(req.trainNumber);

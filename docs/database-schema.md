@@ -120,3 +120,17 @@ and **anyone who has the API URL can list every journey, including the email
 addresses and phone numbers on them.** Keep the API URL private and don't put
 real contacts in until sign-in (Amazon Cognito) is added. The `byOwner` index
 is already in place, so adding sign-in only changes where `ownerId` comes from.
+
+
+## Train run refresh fields (v17e)
+
+The run item (`runKey = TRAINRUN#<train>#<serviceDate>`, `sk = RUN`, in FogMode-TrainObservations) gains, with no new table or index:
+
+| Attribute | Meaning |
+| --- | --- |
+| `lastRefreshAttemptAt` | Last time the refresh button went to RailRadar for this run |
+| `lastSuccessfulFetchAt` | Last fetch (automatic or refresh) that returned usable data |
+| `nextRefreshAllowedAt` | The refresh button may call RailRadar for this run again from here: 30 min after a good fetch, 5/10/20/30 min backoff after an error, the next minute after a per-minute 429 |
+| `lastResponse` | Evidence from the last RailRadar response: trigger, fetchedAt, httpStatus, providerUpdatedAt, cacheStatus (NEW / UNCHANGED / ERROR), errorCode, rate-limit headers, calls, and a request id or cache header only if the response carried one (RailRadar's docs name neither) |
+
+The refresh claim is one conditional `UpdateItem`: no live lease, `nextRefreshAllowedAt <= now`, and `lastSuccessAt <= now - 30 min`. It sets the lease (45 s), `lastAttemptAt` and `lastRefreshAttemptAt`. `completeFetch` releases the lease only for the holder (`leaseId = :id`).

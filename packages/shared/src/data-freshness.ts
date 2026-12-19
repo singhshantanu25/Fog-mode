@@ -74,6 +74,42 @@ export interface TrainDataStatus {
   runStatus?: string;
   /** Changes whenever RailRadar sends a new update; used to avoid repeating the same disclosure. */
   observationVersion?: string;
+  /** RailRadar's isLive flag on its last update for this run. */
+  isLive?: boolean;
+  /** Last fetch (automatic or refresh) that returned usable data. */
+  lastSuccessfulFetchAt?: string;
+  /** Last time someone pressed refresh and Fog Mode went to RailRadar for it. */
+  lastRefreshAttemptAt?: string;
+  /** The refresh button can ask RailRadar about this run again from this time. */
+  nextRefreshAllowedAt?: string;
+  /** The refresh button can't ask RailRadar about this run before this time (journey too far off). */
+  refreshOpensAt?: string;
+  /** Where the data came from: RAILRADAR, or STORED when only older stored observations exist. */
+  source?: "RAILRADAR" | "STORED";
+  /** What the page shows for this train. See trainDisplayState. */
+  display?: TrainDisplayState;
+}
+
+/**
+ * What one train's data is, as shown to the passenger:
+ * - LIVE: RailRadar update under 10 minutes old, and RailRadar says the run is live.
+ * - RECENT: RailRadar update 10-30 minutes old.
+ * - STALE: RailRadar update over 30 minutes old.
+ * - TIMETABLE: no RailRadar update yet; times are from the timetable.
+ * - UNAVAILABLE: Fog Mode tried and RailRadar gave no usable data, and there is nothing stored.
+ * Timetable data is never called LIVE.
+ */
+export type TrainDisplayState = "LIVE" | "RECENT" | "TIMETABLE" | "STALE" | "UNAVAILABLE";
+
+export function trainDisplayState(t: Pick<TrainDataStatus, "freshness" | "providerUpdatedAt" | "monitoringStatus" | "lastFetchedAt" | "isLive">): TrainDisplayState {
+  if (!t.providerUpdatedAt || t.freshness === "UNAVAILABLE") {
+    const tried = Boolean(t.lastFetchedAt);
+    const failing = t.monitoringStatus === "RETRYING" || t.monitoringStatus === "PAUSED_MINUTE_LIMIT" || t.monitoringStatus === "PAUSED_MONTHLY_QUOTA";
+    return tried && failing ? "UNAVAILABLE" : "TIMETABLE";
+  }
+  if (t.freshness === "FRESH") return t.isLive === false ? "RECENT" : "LIVE";
+  if (t.freshness === "RECENT") return "RECENT";
+  return "STALE";
 }
 
 /** "Last railway update received 12 minutes ago." */

@@ -117,9 +117,10 @@ export class RailRadarProvider implements TrainDataProvider {
   callsMade = 0;
   private responses: ProviderResponseInfo[] = [];
   private readonly fetchImpl: typeof fetch;
-  private readonly startDates = new Map<string, string>();
+  private readonly startDates: Map<string, string>;
 
-  constructor(private readonly opts: RailRadarOptions) {
+  constructor(private readonly opts: RailRadarOptions, shared?: { startDates: Map<string, string> }) {
+    this.startDates = shared?.startDates ?? new Map<string, string>();
     this.fetchImpl = opts.fetchImpl ?? fetch;
     if (!/^https:\/\//.test(opts.baseUrl)) throw new Error("RAIL_API_BASE_URL must be an https URL");
   }
@@ -158,6 +159,11 @@ export class RailRadarProvider implements TrainDataProvider {
     return this.toSnapshot(live);
   }
 
+  /** Same key and settings, its own call count and responses; shares the start-date memory. */
+  fork(): RailRadarProvider {
+    return new RailRadarProvider(this.opts, { startDates: this.startDates });
+  }
+
   drainResponses(): ProviderResponseInfo[] {
     const out = this.responses;
     this.responses = [];
@@ -183,7 +189,10 @@ export class RailRadarProvider implements TrainDataProvider {
       throw new ProviderError(timedOut ? "TIMEOUT" : "UPSTREAM_ERROR", `RailRadar request failed: ${(err as Error).message}`);
     }
     this.lastRateLimit = readRateLimit(res);
-    this.responses.push({ status: res.status, at: (this.opts.clock ?? (() => new Date().toISOString()))(), rateLimit: this.lastRateLimit });
+    this.responses.push({
+      status: res.status, at: (this.opts.clock ?? (() => new Date().toISOString()))(), rateLimit: this.lastRateLimit,
+      ...responseIds(res),
+    });
     const body: unknown = await res.json().catch(() => undefined);
     if (!res.ok) throw railRadarError(res, body);
     const parsed = liveResponseSchema.safeParse(body);
@@ -261,6 +270,24 @@ export function readRateLimit(res: Response): RateLimitInfo {
     limitMin: numberHeader(res, "x-ratelimit-limit-min"),
     remainingMin: numberHeader(res, "x-ratelimit-remaining-min"),
   };
+}
+
+/**
+ * Request id and cache headers, kept only if present. RailRadar's docs name
+ * neither, so nothing here is assumed to exist; they help match a log line
+ * to RailRadar's side if RailRadar ever asks.
+ */
+export function responseIds(res: Response): { traceId?: string; cacheHeader?: string } {
+  const pick = (names: string[]) => {
+    for (const n of names) {
+      const v = res.headers.get(n);
+      if (v) return v.slice(0, 120);
+    }
+    return undefined;
+  };
+  const traceId = pick(["x-request-id", "x-trace-id", "x-amzn-requestid", "cf-ray"]);
+  const cacheHeader = pick(["x-cache", "cf-cache-status", "x-cache-status"]);
+  return { ...(traceId ? { traceId } : {}), ...(cacheHeader ? { cacheHeader } : {}) };
 }
 
 function numberHeader(res: Response, name: string): number | undefined {
