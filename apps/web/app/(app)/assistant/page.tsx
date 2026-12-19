@@ -14,6 +14,7 @@ import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/form-controls";
 import { Skeleton } from "@/components/ui/misc";
 import { useJourneys } from "@/hooks/use-fog-mode";
+import { apiModeFromEnv } from "@/services/api";
 import { formatTime } from "@/lib/format";
 import { useUI } from "@/lib/ui-store";
 
@@ -53,8 +54,8 @@ function Assistant() {
 
   return (
     <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
-      <section aria-label="Conversation" className="panel flex min-h-[34rem] flex-col overflow-hidden lg:h-[calc(100dvh-13rem)]">
-        <div className="flex flex-col gap-2 border-b border-border p-3 sm:flex-row sm:items-center sm:justify-between">
+      <section aria-label="Conversation" className="panel flex h-[calc(100dvh-14rem)] min-h-[26rem] flex-col overflow-hidden lg:h-[calc(100dvh-13rem)]">
+        <div className="flex shrink-0 flex-col gap-2 border-b border-border p-3 sm:flex-row sm:items-center sm:justify-between">
           <Select
             value={journeyId}
             onValueChange={(id) => {
@@ -62,10 +63,12 @@ function Assistant() {
               router.replace(`/assistant/?journey=${id}`);
             }}
           >
-            <SelectTrigger aria-label="Journey to ask about" className="h-10 text-sm sm:w-80">
+            <SelectTrigger aria-label="Journey to ask about" className="h-10 min-w-0 text-sm sm:w-80">
               <span className="flex min-w-0 items-center gap-2">
-                <SignalDots state={a.state} />
-                <SelectValue />
+                <SignalDots state={a.state} className="shrink-0" />
+                <span className="min-w-0 truncate">
+                  <SelectValue />
+                </span>
               </span>
             </SelectTrigger>
             <SelectContent>
@@ -77,7 +80,7 @@ function Assistant() {
             </SelectContent>
           </Select>
           <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
-            <Info className="size-3.5" /> Mock answers built from Fog Mode&apos;s own data
+            <Info className="size-3.5 shrink-0" /> {j.isDemo || apiModeFromEnv() === "demo" ? "Demo journey: mock answers, not AI" : "Answers use Fog Mode\u2019s own risk estimate"}
           </p>
         </div>
         <Chat journeyId={journeyId} />

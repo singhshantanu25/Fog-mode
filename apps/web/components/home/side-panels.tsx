@@ -80,7 +80,7 @@ export function ActiveAlerts({ alerts, journeys, now, className }: { alerts: Ale
                 <div className="min-w-0 flex-1">
                   <div className="flex items-baseline justify-between gap-2">
                     <p className={cn("text-[1rem] font-semibold", tone.title)}>{meta.label}</p>
-                    <time dateTime={a.createdAt} className="shrink-0 text-[0.85rem] text-charcoal-600 transition-opacity group-focus-within:opacity-0 group-hover:opacity-0">
+                    <time dateTime={a.createdAt} className="shrink-0 text-[0.85rem] text-charcoal-600 transition-opacity group-focus-within:opacity-0 group-hover:opacity-0 [@media(hover:none)]:mr-6">
                       {formatRelative(a.createdAt, now)}
                     </time>
                   </div>
@@ -130,7 +130,7 @@ export function AskPanel({ journey, className }: { journey?: Journey; className?
             About {journey.firstTrain.number} to {journey.secondTrain.number} at {journey.transferStation.name}. Answers use Fog Mode&apos;s own risk estimate.
           </p>
           <div className="flex min-h-0 flex-col">
-            <Chat journeyId={journey.id} compact />
+            <Chat journeyId={journey.id} inline />
           </div>
         </>
       ) : (

@@ -11,6 +11,7 @@ import { Chat } from "@/components/assistant/chat";
 import { RISK_META, SignalDots } from "@/components/signal/signal";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/form-controls";
 import { useJourneys } from "@/hooks/use-fog-mode";
+import { apiModeFromEnv } from "@/services/api";
 import { useUI } from "@/lib/ui-store";
 
 /** Chooses the journey the assistant talks about: the one in view first. */
@@ -68,38 +69,42 @@ export function AssistantPanel() {
                 transition={{ type: "spring", stiffness: 420, damping: 34 }}
                 style={{ transformOrigin: "bottom right" }}
                 data-assistant=""
-                className="fixed inset-x-0 bottom-0 top-12 z-50 flex flex-col overflow-hidden rounded-t-2xl border border-border-strong bg-navy-850 shadow-float outline-none lg:inset-auto lg:bottom-6 lg:right-6 lg:h-[min(680px,calc(100dvh-6rem))] lg:w-[420px] lg:rounded-2xl"
+                className="fixed inset-x-0 bottom-0 top-12 z-50 flex min-h-0 flex-col overflow-hidden pb-[env(safe-area-inset-bottom)] rounded-t-2xl border border-border-strong bg-navy-850 shadow-float outline-none lg:inset-auto lg:bottom-6 lg:right-6 lg:h-[min(680px,calc(100dvh-6rem))] lg:w-[420px] lg:rounded-2xl"
               >
-                <div className="flex items-center gap-3 border-b border-border px-4 py-3">
-                  <span className="grid size-9 place-items-center rounded-xl bg-volt/15 text-volt">
+                <div className="flex shrink-0 items-center gap-3 border-b border-border px-4 py-3">
+                  <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-volt/15 text-volt">
                     <Bot className="size-5" />
                   </span>
                   <div className="min-w-0 flex-1">
                     <DialogPrimitive.Title className="text-base font-bold leading-tight">Travel assistant</DialogPrimitive.Title>
-                    <p className="text-xs text-muted-foreground">Mock answers until Gemini is connected</p>
+                    <p className="truncate text-xs text-muted-foreground">
+                      {current?.journey.isDemo || apiModeFromEnv() === "demo" ? "Demo journey: mock answers, not AI" : "Answers use Fog Mode's own risk estimate"}
+                    </p>
                   </div>
                   <Link
                     href={id ? `/assistant/?journey=${id}` : "/assistant/"}
                     aria-label="Open the full assistant page"
-                    className="grid size-9 place-items-center rounded-lg text-muted-foreground transition hover:bg-surface-hover hover:text-foreground active:scale-95"
+                    className="grid size-9 shrink-0 place-items-center rounded-lg text-muted-foreground transition hover:bg-surface-hover hover:text-foreground active:scale-95"
                   >
                     <Maximize2 className="size-4" />
                   </Link>
                   <DialogPrimitive.Close
                     aria-label="Close assistant"
-                    className="grid size-9 cursor-pointer place-items-center rounded-lg text-muted-foreground transition hover:bg-surface-hover hover:text-foreground active:scale-95"
+                    className="grid size-9 shrink-0 cursor-pointer place-items-center rounded-lg text-muted-foreground transition hover:bg-surface-hover hover:text-foreground active:scale-95"
                   >
                     <X className="size-4" />
                   </DialogPrimitive.Close>
                 </div>
                 {id && current ? (
                   <>
-                    <div className="border-b border-border bg-navy-900/60 px-4 py-2.5">
+                    <div className="shrink-0 border-b border-border bg-navy-900/60 px-4 py-2.5">
                       <Select value={id} onValueChange={(v) => ui.setFocusJourneyId(v)}>
-                        <SelectTrigger aria-label="Journey to ask about" className="h-10 text-sm">
+                        <SelectTrigger aria-label="Journey to ask about" className="h-10 min-w-0 text-sm">
                           <span className="flex min-w-0 items-center gap-2">
-                            <SignalDots state={current.assessment.state} />
-                            <SelectValue />
+                            <SignalDots state={current.assessment.state} className="shrink-0" />
+                            <span className="min-w-0 truncate">
+                              <SelectValue />
+                            </span>
                           </span>
                         </SelectTrigger>
                         <SelectContent>
@@ -110,7 +115,7 @@ export function AssistantPanel() {
                           ))}
                         </SelectContent>
                       </Select>
-                      <p className="mt-1.5 text-xs text-muted-foreground">
+                      <p className="mt-1.5 truncate text-xs leading-normal text-muted-foreground">
                         Now: <span className={RISK_META[current.assessment.state].text}>{RISK_META[current.assessment.state].label}</span>,{" "}
                         {current.assessment.bufferMinutes < 0
                           ? `${Math.abs(current.assessment.bufferMinutes)} min short`

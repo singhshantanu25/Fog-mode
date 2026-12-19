@@ -77,3 +77,18 @@ Built on v17 (quota-aware monitoring). Status: implemented and tested locally; n
 - The sidebar tagline "Rail Connection Intelligence" now fits on one line, as on the reference.
 - The bell over the hero has a soft white backing so it reads against the forest.
 - On tablet-width sign-in pages the scenery behind the headline is lighter.
+
+### v17d: AI Travel Assistant panel layout fix
+
+Root cause: in v17b the Ask Fog Mode card on Plan Journey was given a "quiet" mode by changing the shared `compact` setting of the chat component. The floating Travel assistant panel also uses `compact`, so it inherited the card's behaviour: the message list was hidden when empty (leaving a large blank area), and its one-line text box with a long placeholder wrapped into a box too short for it, which showed native scrollbar arrows.
+
+Fixed in `components/assistant/chat.tsx`, `assistant-panel.tsx`, the full assistant page and the card:
+- The card now uses its own `inline` setting; the panel and the full page are back to a message area that fills the space between the header and the composer, with a centred empty state and suggestion chips.
+- One composer for all three: send button inside the box, 46 px minimum, grows with the text (placeholder included) up to 160 px, and only then scrolls, with a thin scrollbar and no arrow buttons.
+- The list stays on the newest message while answers stream in and their figure cards appear, and while the composer grows; scrolling up to read earlier messages unpins it.
+- Header and journey selector no longer shrink, long journey names truncate, and the risk line can't be clipped. The subtitle said "Mock answers until Gemini is connected" even on the live site; it now says "Demo journey: mock answers, not AI" on the demo and "Answers use Fog Mode's own risk estimate" for real journeys.
+- On phones, the Active Alerts time no longer sits under the dismiss button.
+
+Not changed: Gemini integration, prompts, answer logic, APIs, journey selection, risk calculations, sign-in and notifications.
+
+Checked in a headless Chromium against the built site at 1600, 820 and 420 px: empty state, three questions in a row, a four-line question, close and expand. 332 tests pass and the web build succeeds.

@@ -1,9 +1,8 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { ArrowUp, Bot, Clock, FlaskConical, RotateCcw, Send, Sparkles } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { Bot, Clock, FlaskConical, RotateCcw, Send, Sparkles } from "lucide-react";
 import { Textarea } from "@/components/ui/input";
 import { clearChat, finishStreaming, sendChat, useChat } from "@/lib/chat-store";
 import { cn } from "@/lib/utils";
@@ -160,11 +159,65 @@ function Typing() {
   );
 }
 
-/** The conversation body and composer, used by the panel and the page. */
-export function Chat({ journeyId, compact }: { journeyId: string; compact?: boolean }) {
+const COMPOSER_MIN = 46;
+
+/**
+ * Grows the composer with its text, from one line up to `max` pixels, and
+ * only then lets it scroll. An empty box is sized to its placeholder, so a
+ * placeholder that wraps on a narrow screen is never cut off.
+ */
+function useAutoResize(ref: React.RefObject<HTMLTextAreaElement | null>, value: string, max: number) {
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    el.style.height = "auto";
+    let content = el.scrollHeight;
+    if (!el.value && el.placeholder) {
+      el.value = el.placeholder;
+      content = el.scrollHeight;
+      el.value = "";
+    }
+    // scrollHeight leaves out the border; the box's height includes it.
+    const border = el.offsetHeight - el.clientHeight;
+    el.style.height = `${Math.max(COMPOSER_MIN, Math.min(content + border, max))}px`;
+    el.style.overflowY = content + border > max ? "auto" : "hidden";
+  }, [ref, value, max]);
+}
+
+/**
+ * The conversation body and composer.
+ * - Default (the full page) and `compact` (the floating panel): the messages
+ *   fill the space between the header and the composer and scroll, with an
+ *   empty state when there are none.
+ * - `inline` (the Ask Fog Mode card on Plan Journey): just the composer until
+ *   a conversation starts, then a short scrolling list above it.
+ */
+export function Chat({ journeyId, compact, inline }: { journeyId: string; compact?: boolean; inline?: boolean }) {
   const chat = useChat();
   const [draft, setDraft] = useState("");
   const listRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+  useAutoResize(inputRef, draft, inline ? 140 : 160);
+  // Keep the newest message in view while the composer grows, unless the
+  // reader has scrolled up to read earlier messages.
+  const atBottom = useRef(true);
+  const lastTop = useRef(0);
+  useLayoutEffect(() => {
+    const el = listRef.current;
+    if (el && atBottom.current) el.scrollTop = el.scrollHeight;
+  }, [draft]);
+  // Answers grow after they arrive (streamed text, then the figure cards):
+  // follow them while the list is pinned to the newest message.
+  useEffect(() => {
+    const el = listRef.current;
+    const body = el?.querySelector("ol");
+    if (!el || !body || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(() => {
+      if (atBottom.current) el.scrollTop = el.scrollHeight;
+    });
+    ro.observe(body);
+    return () => ro.disconnect();
+  }, []);
   const messages = chat.threads[journeyId] ?? [];
   const pending = Boolean(chat.pending[journeyId]);
   const error = chat.errors[journeyId];
@@ -188,16 +241,31 @@ export function Chat({ journeyId, compact }: { journeyId: string; compact?: bool
 
   const send = (text: string) => {
     if (!text.trim() || pending) return;
+    atBottom.current = true;
     setDraft("");
     void sendChat(journeyId, text);
   };
 
-  const quiet = compact && messages.length === 0 && !pending && !error;
+  const quiet = inline && messages.length === 0 && !pending && !error;
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div ref={listRef} className={cn("min-h-0 flex-1 overflow-y-auto scrollbar-thin px-4 py-4", compact && "max-h-[260px]", quiet && "hidden")}>
-        {messages.length === 0 ? (
-          <div className="mx-auto flex max-w-sm flex-col items-center py-6 text-center">
+      <div
+        ref={listRef}
+        onScroll={(e) => {
+          const el = e.currentTarget;
+          // Only the reader scrolling up unpins the list; our own scrolling only goes down.
+          if (el.scrollTop < lastTop.current - 4) atBottom.current = false;
+          if (el.scrollHeight - el.scrollTop - el.clientHeight < 24) atBottom.current = true;
+          lastTop.current = el.scrollTop;
+        }}
+        className={cn(
+          "overflow-y-auto overscroll-contain scrollbar-thin px-4 py-4",
+          inline ? "max-h-[260px]" : "flex min-h-0 flex-1 flex-col",
+          quiet && "hidden",
+        )}
+      >
+        {messages.length === 0 && !inline ? (
+          <div className="m-auto flex max-w-sm flex-col items-center py-6 text-center">
             <span className="grid size-12 place-items-center rounded-2xl bg-volt/15 text-volt">
               <Sparkles className="size-5" />
             </span>
@@ -220,8 +288,8 @@ export function Chat({ journeyId, compact }: { journeyId: string; compact?: bool
         ) : null}
       </div>
 
-      <div className={cn(compact ? "px-5 pb-5 pt-3" : "border-t border-border p-3")}>
-        <div className={cn("mb-2 flex gap-1.5 overflow-x-auto pb-1 scrollbar-thin", compact && "hidden")}>
+      <div className={cn("shrink-0", inline ? "px-5 pb-5 pt-3" : "border-t border-border p-3")}>
+        <div className={cn("mb-2 flex gap-1.5 overflow-x-auto pb-1 scrollbar-thin", (inline || (compact && messages.length > 0)) && "hidden")}>
           {SUGGESTIONS.map((s) => (
             <button
               key={s}
@@ -238,14 +306,16 @@ export function Chat({ journeyId, compact }: { journeyId: string; compact?: bool
           onSubmit={(e) => {
             e.preventDefault();
             send(draft);
+            inputRef.current?.focus();
           }}
-          className={cn("flex items-end gap-2", compact && "relative")}
+          className="relative"
         >
-          <label htmlFor={`ask-${compact ? "panel" : "page"}`} className="sr-only">
+          <label htmlFor={`ask-${inline ? "card" : compact ? "panel" : "page"}`} className="sr-only">
             Ask a question
           </label>
           <Textarea
-            id={`ask-${compact ? "panel" : "page"}`}
+            ref={inputRef}
+            id={`ask-${inline ? "card" : compact ? "panel" : "page"}`}
             rows={1}
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
@@ -255,23 +325,17 @@ export function Chat({ journeyId, compact }: { journeyId: string; compact?: bool
                 send(draft);
               }
             }}
-            placeholder={compact ? "Ask about your journey, delays, or connection..." : "Ask about timing, platforms or what to do"}
-            className={cn("max-h-32 resize-none", compact ? "min-h-[50px] rounded-lg bg-white py-3.5 pl-4 pr-12 text-[0.95rem]" : "min-h-10 py-2")}
+            placeholder={inline ? "Ask about your journey, delays, or connection..." : "Ask about delays, platforms or what to do"}
+            className="block min-h-[46px] resize-none overflow-y-hidden rounded-lg bg-white py-3 pl-4 pr-12 text-[0.95rem] leading-snug [scrollbar-width:thin] [&::-webkit-scrollbar-button]:hidden"
           />
-          {compact ? (
-            <button
-              type="submit"
-              disabled={!draft.trim() || pending}
-              aria-label="Send question"
-              className="absolute bottom-2.5 right-2.5 grid size-8 cursor-pointer place-items-center rounded-md text-charcoal-800 transition hover:bg-surface-hover disabled:cursor-default disabled:opacity-60"
-            >
-              <Send className="size-5" strokeWidth={1.6} />
-            </button>
-          ) : (
-            <Button type="submit" size="icon" disabled={!draft.trim() || pending} aria-label="Send question">
-              <ArrowUp />
-            </Button>
-          )}
+          <button
+            type="submit"
+            disabled={!draft.trim() || pending}
+            aria-label="Send question"
+            className="absolute bottom-[7px] right-2 grid size-8 cursor-pointer place-items-center rounded-md text-charcoal-800 transition hover:bg-surface-hover disabled:cursor-default disabled:opacity-50"
+          >
+            <Send className="size-[18px]" strokeWidth={1.7} />
+          </button>
         </form>
         {messages.length ? (
           <button
