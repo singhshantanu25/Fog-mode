@@ -9,8 +9,8 @@ journey planning, live train intelligence and complete dummy-data removal".
 | --- | --- |
 | Implemented locally | **Yes**: all four phases, committed |
 | Unit-tested | **Yes**: 247 tests pass (shared 117, backend 100, web 9, contracts 5, infra 16); typecheck clean; production web build passes |
-| Integration-tested | **Not yet**: `--schedule` check written, needs your terminal (2 RailRadar calls) |
-| Connected to the real RailRadar timetable API | **Not yet**: built from RailRadar's published docs; no live timetable response has been seen |
+| Integration-tested | **Timetables: yes** (19 Dec, 16:33 IST, your terminal): 12488 and 15484 parsed from RailRadar, 12 shared stations found by code |
+| Connected to the real RailRadar timetable API | **Yes, from the check script**; not yet through the deployed API |
 | Deployed to AWS | **No**: needs your approval and `cdk deploy` (no new billable resources) |
 | Verified against live train data | **Partly**: live status was verified on 19 Dec (v11); timetables and run status not yet |
 | Verified end to end in the frontend | **No**: after deploy, I check the live site in a browser |
@@ -281,12 +281,18 @@ Not deployed. Order proposed:
 
 ## 15. Remaining limitations and blockers
 
-- **Not yet seen live:** the timetable response, run-day format, and the
+- **Seen live on 19 Dec:** the timetable response matches the docs (run days
+  come as lowercase "mon".."sun"; day numbers start at 1). Not yet seen: the
   shape of a cancelled or diverted train's live response. The code is lenient
   and refuses to guess, but the matching words may need adjusting.
 - **Budget:** about 500 RailRadar calls a month cover roughly 7 monitored
   journeys plus their lookups. Lookups stop at 150 a month or when monitoring
   would be left with fewer than 150 calls; the form then says so.
+- **Call tally starts at deploy:** calls made before v13 (the 18–19 Dec
+  checks) aren't in the month's count, so the budget guard may allow a few
+  more lookups than the plan really has left this month.
+- **Shared stations far apart in time** (the connecting train leaves more
+  than 12 h after you arrive) are left out of the suggestions and counted.
 - **Station layouts:** none are surveyed, so every transfer is the cautious
   default unless both trains use the same platform.
 - **No station search:** RailRadar's docs have none, so stations come only from

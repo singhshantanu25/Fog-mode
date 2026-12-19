@@ -22,6 +22,7 @@ import {
   estimateTransfer,
   findInterchanges,
   findStop,
+  MAX_CONNECTION_GAP_MINUTES,
   planConnection,
   stopsAfter,
   type TrainSchedule,
@@ -113,7 +114,9 @@ export function JourneyForm({
 
   // Real suggestions only: every option below comes from a looked-up timetable.
   const boardingOptions = useMemo(() => (first ? stopOptions(boardingStops(first), "departure") : []), [first]);
-  const interchanges = useMemo(() => (first && second && v.boardingStationCode ? findInterchanges(first, second, v.boardingStationCode) : []), [first, second, v.boardingStationCode]);
+  const sharedStations = useMemo(() => (first && second && v.boardingStationCode ? findInterchanges(first, second, v.boardingStationCode) : []), [first, second, v.boardingStationCode]);
+  // Only stations where the connecting train leaves within 12 h of arriving are suggested.
+  const interchanges = sharedStations.filter((o) => o.clockGapMinutes <= MAX_CONNECTION_GAP_MINUTES);
   const destinationOptions = useMemo(() => (second && v.transferStationCode ? stopOptions(stopsAfter(second, v.transferStationCode), "arrival") : []), [second, v.transferStationCode]);
 
   // Show the station name once a timetable confirms the saved code (editing).
@@ -388,7 +391,12 @@ export function JourneyForm({
                         </p>
                       ) : (
                         <>
-                          <p className="mt-1 text-sm text-muted-foreground">Matched by station code. Times are from the timetables.</p>
+                          <p className="mt-1 text-sm text-muted-foreground">
+                            Matched by station code. Times are from the timetables.
+                            {sharedStations.length > interchanges.length
+                              ? ` ${sharedStations.length - interchanges.length} other shared station${sharedStations.length - interchanges.length === 1 ? " is" : "s are"} left out because train ${second.number} leaves there more than 12 hours after you'd arrive.`
+                              : ""}
+                          </p>
                           <Controller
                             control={control}
                             name="transferStationCode"

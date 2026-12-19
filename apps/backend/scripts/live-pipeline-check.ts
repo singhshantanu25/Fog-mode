@@ -101,10 +101,11 @@ async function main() {
   }
   record("look up both trains", true, `${FIRST} ${t1.data.schedule.name} (${t1.data.cached ? "cached" : "fetched"}), ${SECOND} ${t2.data.schedule.name} (${t2.data.cached ? "cached" : "fetched"})`);
   const boarding = t1.data.schedule.stops.find((x) => x.departure)?.code;
-  const conn = await call<{ interchanges: Array<{ code: string; name: string; firstArrival: string; secondDeparture: string }> }>(
+  const conn = await call<{ interchanges: Array<{ code: string; name: string; firstArrival: string; secondDeparture: string; clockGapMinutes: number }> }>(
     "GET", `/connections?first=${FIRST}&second=${SECOND}&boarding=${boarding}`,
   );
-  const change = conn.data?.interchanges[0];
+  // A station where the connecting train leaves 30 min to 12 h after the first arrives.
+  const change = conn.data?.interchanges.find((i) => i.clockGapMinutes >= 30 && i.clockGapMinutes <= 720);
   if (!boarding || !change) {
     record("find a shared station", false, `HTTP ${conn.status} ${conn.error ?? "no shared station"}`);
     return;
