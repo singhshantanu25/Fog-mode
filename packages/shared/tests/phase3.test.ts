@@ -319,3 +319,23 @@ describe("connecting train's own delay (decided 19 Dec after the live test)", ()
     for (const d of sent) expect(d.message).toMatch(/counts on train 15159/);
   });
 });
+
+describe("same platform needs no station map (live test, 19 Dec afternoon)", () => {
+  it("both trains at platform 5 with no layout: no crossing, only the crowd allowance", () => {
+    const r = estimateTransfer({ layout: undefined, arrivalPlatform: "5", departurePlatform: "5", stepFree: true, walkingPace: "relaxed" });
+    expect(r.walkingMinutes).toBe(0);
+    expect(r.minutes).toBe(CROWD);
+    expect(r.basis).toBe("platforms");
+    expect(r.uncertain).toBe(false);
+  });
+  it("different platforms with no layout still use the conservative default", () => {
+    const r = estimateTransfer({ layout: undefined, arrivalPlatform: "5", departurePlatform: "6", stepFree: false, walkingPace: "normal" });
+    expect(r.walkingMinutes).toBe(DEFAULT_STATION);
+    expect(r.uncertain).toBe(true);
+  });
+  it("the reason says there's no platform to cross", () => {
+    const now = "2026-12-20T03:00:00.000Z";
+    const a = assessAt(now, { arrival: 60, departure: 110, from: "5", to: "5" }, [fresh(now, 0)]);
+    expect(a.reasons.join(" ")).toMatch(/Both trains use platform 5/);
+  });
+});

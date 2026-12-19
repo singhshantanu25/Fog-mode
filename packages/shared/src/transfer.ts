@@ -162,6 +162,15 @@ export function estimateTransfer(
     };
   };
 
+  // Both trains reported at the same platform: there is nothing to cross,
+  // with or without a station map. Only the crowd allowance (and any
+  // reported station delay) applies. A platform change later re-runs this.
+  const arrivalPf = input.arrivalPlatform?.trim().toUpperCase();
+  const departurePf = input.departurePlatform?.trim().toUpperCase();
+  if (arrivalPf && departurePf && arrivalPf === departurePf) {
+    return finish(0, [], "platforms", false, arrivalPf, departurePf);
+  }
+
   const { layout } = input;
   if (!layout) {
     return finish(config.transfer.defaultStationTransferMinutes, [], "station-default", true);

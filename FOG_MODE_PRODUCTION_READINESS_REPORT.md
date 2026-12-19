@@ -274,11 +274,11 @@ All run in the audit sandbox on the final code:
 | Check | Command | Result |
 | --- | --- | --- |
 | Type check, all workspaces | `npm run typecheck` | clean |
-| Shared engine tests | `npm test -w packages/shared` | 84 passed |
+| Shared engine tests | `npm test -w packages/shared` | 87 passed |
 | Backend tests | `npm test -w apps/backend` | 74 passed |
 | Event contract tests | `npm test -w packages/event-contracts` | 5 passed |
 | Infrastructure assertions | `npm test -w infrastructure/cdk` | 16 passed |
-| **Total** | | **179 passed, 0 failed, 0 skipped** (95 before the audit) |
+| **Total** | | **182 passed, 0 failed, 0 skipped** (95 before the audit) |
 | Scenarios | `npm run scenarios -w apps/backend` | 10/10 pass |
 | CDK synth | `npm run synth` | succeeds |
 | Web build | `npm run build` | 8 static routes |
@@ -467,6 +467,31 @@ a key. It then publishes the site with a manual Amplify Hosting deploy (no
 Git connection, no build servers) and prints the site address plus the
 one-line backend redeploy that adds that address to the API's allowed
 origins. It has not run yet.
+
+### D.9 Afternoon connection (19 Dec 2026, from 14:58 IST)
+
+12488 Seemanchal Express into Prayagraj Jn (timetable 16:55), then 15484
+Mahananda Express out (timetable 17:45). The journey was created at
+14:58 IST. RailRadar at about 14:57:
+
+| Train | Running delay | PRYJ row |
+| --- | --- | --- |
+| 12488 | 29 min | status upcoming, provenance **predicted**, "actual" arrival 17:12 (future), platform 5 |
+| 15484 | 4 min | status upcoming, provenance predicted, departure delay 13 min, platform 5 |
+
+This confirms the explanation behind defect 16: for a stop the train hasn't
+reached, RailRadar's "actual" times are predictions, labelled `upcoming` /
+`predicted`. The audit build ignores them and uses the running delay
+(29 min), which is the later and safer figure.
+
+**Change 19: same platform means no crossing, even without a station
+map.** Both trains were reported at platform 5. With no surveyed layout,
+the engine still allowed the 12-minute station default, so it would have
+judged the change tighter than it is: buffer about 2 min (AT_RISK)
+instead of about 14 min (WATCH). Equal platforms now give a 0-minute walk
+plus the 2-minute crowd allowance. A platform change re-runs the
+calculation and raises its own alert. Three tests were added (182 in
+total).
 
 ### D.6 Live evidence still to collect
 

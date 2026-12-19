@@ -295,7 +295,11 @@ export function assessRisk(input: AssessInput): RiskAssessment {
       "Updates are not current, so the buffer is worked out from the latest likely arrival, not the expected one.",
     );
   }
-  if (transfer.basis === "platforms") {
+  if (transfer.basis === "platforms" && transfer.fromPlatform === transfer.toPlatform) {
+    reasons.push(
+      `Both trains use platform ${transfer.fromPlatform}, so there's no platform to cross; we allow ${transfer.minutes} min.`,
+    );
+  } else if (transfer.basis === "platforms") {
     reasons.push(
       `Changing from platform ${transfer.fromPlatform} to ${transfer.toPlatform} takes about ${transfer.minutes} min.`,
     );
