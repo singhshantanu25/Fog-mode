@@ -12,19 +12,29 @@
     "cli-telemetry": false,
     "geminiModel": "gemini-3.1-flash-lite,gemini-3.5-flash-lite",
     "railPollingPolicy": {
-      "windowStartMinutes": 240,
+      "windowStartMinutes": 720,
+      "thresholds": {
+        "far": 360,
+        "mid": 120,
+        "near": 30
+      },
       "firstTrain": {
-        "near": 10,
-        "imminent": 5
+        "far": 30,
+        "mid": 15,
+        "near": 5,
+        "imminent": 2
       },
       "secondTrain": {
-        "mid": 45,
-        "near": 15,
-        "imminent": 10
+        "far": 30,
+        "mid": 15,
+        "near": 5,
+        "imminent": 2
       },
       "highRisk": {
-        "everyMinutes": 5
-      }
+        "everyMinutes": 2,
+        "withinMinutes": 120
+      },
+      "comfortableBufferMinutes": 1440
     }
   }
 }

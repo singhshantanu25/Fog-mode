@@ -37,7 +37,7 @@ export default function LiveTrackingPage() {
         <EmptyState
           icon={Radio}
           title="Nothing is being tracked right now"
-          body="Live tracking starts 4 hours before a connecting train leaves. Plan a journey and it shows here when monitoring begins."
+          body="Live tracking starts 12 hours before a connecting train leaves. Plan a journey and it shows here when monitoring begins."
           action={
             <Button asChild>
               <Link href="/journeys/new/">Plan a journey</Link>

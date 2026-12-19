@@ -32,7 +32,7 @@ const FEATURES = [
   {
     icon: Radio,
     title: "Live running updates",
-    text: "Checks start 4 hours before your connecting train, using RailRadar, an independent train data service.",
+    text: "Automatic checks start 12 hours before your connecting train and speed up as it gets close, using RailRadar, an independent train data service.",
   },
   {
     icon: Bell,

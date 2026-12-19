@@ -36,7 +36,7 @@ const STEPS = [
   },
   {
     title: "We check more often as it gets close",
-    body: "Every 15 minutes when you're hours away, every 5 within four hours, and every minute in the last hour.",
+    body: "Every 30 minutes when you're more than 6 hours away, every 15 within 6 hours, every 5 within 2 hours, and every 2 in the last half hour.",
   },
   {
     title: "We estimate a window, not a single time",

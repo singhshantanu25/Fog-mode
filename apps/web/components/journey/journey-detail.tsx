@@ -332,7 +332,7 @@ function Detail({ data, now }: { data: JourneyDetail; now: number }) {
                 <p className="flex items-center gap-2 text-sm text-muted-foreground">
                   <FlaskConical className="size-4" />{" "}
                   {apiModeFromEnv() === "live"
-                    ? "No train updates yet. They start 4 hours before your connecting train leaves."
+                    ? "No train updates yet. They start 12 hours before your connecting train leaves."
                     : "Nothing simulated yet. Use the demo simulator to send an update."}
                 </p>
               )}

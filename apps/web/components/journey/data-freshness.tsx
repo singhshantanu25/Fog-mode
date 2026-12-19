@@ -302,12 +302,13 @@ export function RefreshArea({ dataStatus, now, arrived, className }: { dataStatu
             )}
             <span>{s.providerUpdatedAt ? <>RailRadar update {formatTime(s.providerUpdatedAt)} IST ({ageText(s.ageMinutes ?? 0)})</> : "No railway update yet"}</span>
             {fetched ? <span>Fetched {formatTime(fetched)} IST</span> : null}
-            {s.nextRefreshAllowedAt && Date.parse(s.nextRefreshAllowedAt) > now ? (
-              <span>Next refresh in {minsUntil(s.nextRefreshAllowedAt, now)} min</span>
-            ) : s.monitoringStatus !== "ENDED" ? (
-              <span>Refresh available now</span>
-            ) : null}
             <span>{STATE[s.monitoringStatus]}</span>
+            {s.monitoringStatus !== "ENDED" && s.nextCheckAt ? <span>Next automatic check {formatTime(s.nextCheckAt)} IST</span> : null}
+            {s.nextRefreshAllowedAt && Date.parse(s.nextRefreshAllowedAt) > now ? (
+              <span>Refresh button in {minsUntil(s.nextRefreshAllowedAt, now)} min</span>
+            ) : s.monitoringStatus !== "ENDED" ? (
+              <span>Refresh button available</span>
+            ) : null}
           </li>
         );
       })}
