@@ -27,6 +27,17 @@ if [ -n "$VID" ]; then
     ffmpeg -loglevel error -y -ss 2 -i "$DEST/hero.mp4" -frames:v 1 -q:v 3 "$DEST/hero-poster.jpg"
   else
     cp "$VID" "$DEST/hero.mp4"
+    # No ffmpeg: make the still that shows while the video loads with macOS's
+    # own Quick Look and sips (both built in).
+    if command -v qlmanage >/dev/null 2>&1 && command -v sips >/dev/null 2>&1; then
+      TMPD=$(mktemp -d)
+      qlmanage -t -s 1600 -o "$TMPD" "$DEST/hero.mp4" >/dev/null 2>&1 || true
+      if [ -f "$TMPD/hero.mp4.png" ]; then
+        sips -s format jpeg -s formatOptions 82 "$TMPD/hero.mp4.png" --out "$DEST/hero-poster.jpg" >/dev/null
+        echo "    hero-poster.jpg made (shown while the video loads)"
+      fi
+      rm -rf "$TMPD"
+    fi
   fi
   MB=$(( $(wc -c < "$DEST/hero.mp4") / 1048576 ))
   echo "    hero.mp4 from $(basename "$VID"), ${MB} MB"

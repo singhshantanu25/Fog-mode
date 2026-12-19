@@ -63,6 +63,8 @@ export function HeroFootage({ fallback, className, focus = "50% 55%" }: { fallba
   return (
     <div aria-hidden className={cn("absolute inset-0", className)}>
       {load === "missing" ? fallback : null}
+      {/* A still from the video, shown at once while the video itself loads. */}
+      {load === "missing" ? null : <Photo src={MEDIA.heroPoster} className="absolute inset-0" style={{ ...heroMask, objectPosition: focus }} />}
       {load === "missing" ? null : (
         <video
           ref={ref}
@@ -78,7 +80,7 @@ export function HeroFootage({ fallback, className, focus = "50% 55%" }: { fallba
           onLoadedData={() => setLoad("ready")}
           onError={() => setLoad("missing")}
           style={{ ...heroMask, objectPosition: focus }}
-          className={cn("h-full w-full object-cover transition-opacity duration-1000", load === "ready" ? "opacity-100" : "opacity-0")}
+          className={cn("relative h-full w-full object-cover transition-opacity duration-1000", load === "ready" ? "opacity-100" : "opacity-0")}
         />
       )}
     </div>
