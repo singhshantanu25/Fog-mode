@@ -2,10 +2,15 @@
  * Live pipeline check against the deployed API (run it after a redeploy).
  *
  *   npm run check:pipeline -w @fog-mode/backend -- --api https://<id>.execute-api.ap-south-1.amazonaws.com
- *   (add --no-ai to skip the five assistant questions)
+ *   (add --no-ai to skip the five assistant questions; --first/--second pick
+ *   the two trains, default 12488 and 15484)
  *
  * What it does, in order:
- *  1. Creates ONE test journey, labelled as a test, dated 3 days ahead. That is
+ *  0. Looks both trains up through the deployed API (GET /trains/{n}) and
+ *     asks GET /connections for the stations they share. Timetables are
+ *     cached for a week, so this costs at most two RailRadar calls a week.
+ *  1. Creates ONE test journey on those real timetables, labelled as a test,
+ *     boarding at the first train's origin, dated 3 days ahead. That is
  *     outside the 4-hour polling window, so the dispatcher makes NO RailRadar
  *     call for it. The email field is a reserved example.com address; with
  *     notifications disabled nothing is sent anywhere.
@@ -29,6 +34,8 @@ const value = (name: string) => {
 };
 const api = value("api")?.replace(/\/$/, "");
 const askAi = !args.includes("--no-ai");
+const FIRST = value("first") ?? "12488";
+const SECOND = value("second") ?? "15484";
 
 const QUESTIONS = [
   "Will I catch my next train?",
@@ -57,10 +64,9 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<{ 
   return { status: res.status, data: parsed.data, error: parsed.error?.message, ms: Date.now() - started };
 }
 
-/** "YYYY-MM-DDTHH:mm" in India Standard Time, n days from now. */
-function istDateTime(daysAhead: number, hhmm: string): string {
-  const d = new Date(Date.now() + daysAhead * 86_400_000 + 5.5 * 3_600_000);
-  return `${d.toISOString().slice(0, 10)}T${hhmm}`;
+/** "YYYY-MM-DD" in India Standard Time, n days from now. */
+function istDay(daysAhead: number): string {
+  return new Date(Date.now() + daysAhead * 86_400_000 + 5.5 * 3_600_000).toISOString().slice(0, 10);
 }
 
 /** Wrap at 76 columns ourselves, so copying from a terminal can't drop the
@@ -86,19 +92,43 @@ async function main() {
     return;
   }
 
-  const input = {
-    label: "Pipeline test, not a real trip (deleted by the check)",
-    firstTrainNumber: "12417", firstTrainName: "Prayagraj Express",
-    boardingStationCode: "NDLS", transferStationCode: "PRYJ",
-    firstTrainArrival: istDateTime(3, "11:00"),
-    secondTrainNumber: "15159", secondTrainName: "Sarnath Express",
-    destinationName: "Varanasi Jn", secondTrainDeparture: istDateTime(3, "11:50"),
-    expectedArrivalPlatform: "1", expectedDeparturePlatform: "2",
-    stepFree: false, walkingPace: "normal", safetyBufferMinutes: 5,
-    emailEnabled: true, email: "pipeline-test@example.com", smsEnabled: false, smsConsent: false,
-  };
+  // 0. Real timetables, through the deployed API.
+  const t1 = await call<{ schedule: { name: string; stops: Array<{ code: string; departure?: string }> }; cached: boolean }>("GET", `/trains/${FIRST}`);
+  const t2 = await call<{ schedule: { name: string }; cached: boolean }>("GET", `/trains/${SECOND}`);
+  if (t1.status !== 200 || t2.status !== 200 || !t1.data || !t2.data) {
+    record("look up both trains", false, `HTTP ${t1.status} ${t1.error ?? ""} / HTTP ${t2.status} ${t2.error ?? ""}`);
+    return;
+  }
+  record("look up both trains", true, `${FIRST} ${t1.data.schedule.name} (${t1.data.cached ? "cached" : "fetched"}), ${SECOND} ${t2.data.schedule.name} (${t2.data.cached ? "cached" : "fetched"})`);
+  const boarding = t1.data.schedule.stops.find((x) => x.departure)?.code;
+  const conn = await call<{ interchanges: Array<{ code: string; name: string; firstArrival: string; secondDeparture: string }> }>(
+    "GET", `/connections?first=${FIRST}&second=${SECOND}&boarding=${boarding}`,
+  );
+  const change = conn.data?.interchanges[0];
+  if (!boarding || !change) {
+    record("find a shared station", false, `HTTP ${conn.status} ${conn.error ?? "no shared station"}`);
+    return;
+  }
+  record("find a shared station", true, `${conn.data!.interchanges.map((i) => i.code).join(", ")}; using ${change.code} (${FIRST} arr ${change.firstArrival}, ${SECOND} dep ${change.secondDeparture})`);
 
-  const created = await call<{ id: string }>("POST", "/journeys", input);
+  // Try the next few days: a train may not run every day.
+  let created: Awaited<ReturnType<typeof call<{ id: string }>>> | undefined;
+  for (const days of [3, 4, 5, 6, 7, 8, 9]) {
+    const input = {
+      label: "Pipeline test, not a real trip (deleted by the check)",
+      firstTrainNumber: FIRST, secondTrainNumber: SECOND,
+      boardingStationCode: boarding, transferStationCode: change.code,
+      journeyDate: istDay(days),
+      // Required by the form schema; the server replaces them with timetable times.
+      firstTrainArrival: `${istDay(days)}T00:00`, secondTrainDeparture: `${istDay(days)}T00:01`,
+      destinationName: "Last stop",
+      stepFree: false, walkingPace: "normal", safetyBufferMinutes: 5,
+      emailEnabled: true, email: "pipeline-test@example.com", smsEnabled: false, smsConsent: false,
+    };
+    created = await call<{ id: string }>("POST", "/journeys", input);
+    if (created.status !== 422 || !/run/i.test(created.error ?? "")) break;
+  }
+  if (!created) return;
   if (created.status !== 201 || !created.data?.id) {
     record("create test journey", false, `HTTP ${created.status} ${created.error ?? ""}`);
     return;

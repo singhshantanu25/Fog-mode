@@ -64,6 +64,19 @@ the same provider update is never stored twice. Reads are
 Who touches it: the fetch worker writes; the evaluator, the journey API and
 the assistant read.
 
+The same table also holds two small kinds of item under their own keys
+(added 19 Dec 2026, no new table):
+
+| runKey | sk | What | TTL |
+| --- | --- | --- | --- |
+| `TIMETABLE#<train>` | `LATEST` | the train's RailRadar timetable (or a "not found" marker), with `cachedAt` and `freshUntil` | 30 days |
+| `USAGE#RAILRADAR#<YYYY-MM>` | `CALLS` | atomic counters `schedule` and `live`: RailRadar calls made this month (IST) | 90 days |
+
+Both are single-key `GetItem`/`PutItem`/`UpdateItem` calls. The journey API
+reads and writes them (it now has read/write on this table); the fetch
+worker adds its live calls to the tally. Run status (`RUN_STATUS`) facts use
+the normal station key `STN#<station>#RUN_STATUS#…`.
+
 ## FogMode-AlertLedger
 
 One item per alert a journey has produced.

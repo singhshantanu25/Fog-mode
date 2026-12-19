@@ -4,6 +4,7 @@
  *
  *   npm run test:integration -w @fog-mode/backend -- --secrets
  *   npm run test:integration -w @fog-mode/backend -- --rail 12417 --station PRYJ --at 2026-12-20T11:00:00+05:30
+ *   npm run test:integration -w @fog-mode/backend -- --schedule 12488,15484   (one RailRadar call per train)
  *   GEMINI_MODEL=<model id[,fallback id]> npm run test:integration -w @fog-mode/backend -- --gemini
  *   npm run test:integration -w @fog-mode/backend -- --api https://<id>.execute-api.ap-south-1.amazonaws.com
  *   ALERTS_TOPIC_ARN=<arn> npm run test:integration -w @fog-mode/backend -- --sns --confirm-send
@@ -15,6 +16,8 @@
 import { PublishCommand, SNSClient } from "@aws-sdk/client-sns";
 import { ParameterStoreReader } from "../src/lib/secrets";
 import { RailRadarProvider } from "../src/providers/railradar";
+import { RailRadarScheduleClient } from "../src/providers/railradar-schedule";
+import { findInterchanges } from "@fog-mode/shared";
 import { ProviderError } from "../src/providers/types";
 import { GeminiModel } from "../src/ai/gemini";
 
@@ -51,7 +54,7 @@ function need(name: string, v: string | undefined): string {
 }
 
 async function main() {
-  const wanted = ["secrets", "rail", "gemini", "api", "sns"].filter((c) => flag(c));
+  const wanted = ["secrets", "rail", "schedule", "gemini", "api", "sns"].filter((c) => flag(c));
   if (wanted.length === 0) {
     console.error("No check selected. Pass one or more of --secrets, --rail, --gemini, --api, --sns (see the header of this file).");
     process.exit(1);
@@ -83,6 +86,44 @@ async function main() {
         provider.lastRateLimit ? `rate limit: ${JSON.stringify(provider.lastRateLimit)}` : "",
       ].filter(Boolean).join("; ");
     });
+  }
+
+  if (flag("schedule")) {
+    const numbers = need("--schedule <train,train>", value("schedule")).split(",").map((n) => n.trim()).filter(Boolean);
+    const got: Awaited<ReturnType<RailRadarScheduleClient["getSchedule"]>>[] = [];
+    for (const n of numbers) {
+      await run(`RailRadar timetable for ${n}`, async () => {
+        // Keep the raw body too, so the documented field names can be checked against what really came back.
+        let raw: unknown;
+        const client = new RailRadarScheduleClient({
+          baseUrl: RAIL_BASE,
+          apiKey: () => secrets.apiKey(RAIL_SECRET),
+          fetchImpl: (async (url: URL | string, init?: RequestInit) => {
+            const res = await fetch(url, init);
+            raw = await res.clone().json().catch(() => undefined);
+            return res;
+          }) as typeof fetch,
+        });
+        const s = await client.getSchedule(n);
+        got.push(s);
+        const data = (raw as { data?: { train?: Record<string, unknown>; route?: Array<Record<string, unknown>> } })?.data;
+        const sample = s.stops.slice(0, 3).map((x) => `${x.code} ${x.name} arr ${x.arrival ?? "-"} (+${x.arrivalDayOffset ?? "-"}d) dep ${x.departure ?? "-"} (+${x.departureDayOffset ?? "-"}d) pf ${x.platform ?? "-"}`);
+        return [
+          `${s.number} ${s.name}, ${s.stops.length} halts, ${s.source?.code ?? "?"} to ${s.destination?.code ?? "?"}`,
+          `runDays raw ${JSON.stringify(data?.train?.runDays)} read as ${JSON.stringify(s.runDays ?? "not readable")}`,
+          `train fields: ${Object.keys(data?.train ?? {}).join(",")}`,
+          `stop fields: ${Object.keys(data?.route?.[0] ?? {}).join(",")}`,
+          ...sample,
+        ].join("\n    ");
+      });
+    }
+    if (got.length === 2) {
+      await run("Shared stations (by code)", async () => {
+        const options = findInterchanges(got[0]!, got[1]!);
+        if (!options.length) return `trains ${got[0]!.number} and ${got[1]!.number} share no station`;
+        return options.map((o) => `${o.code} ${o.name}: ${got[0]!.number} arr ${o.firstArrival}, ${got[1]!.number} dep ${o.secondDeparture}`).join("\n    ");
+      });
+    }
   }
 
   if (flag("gemini")) {

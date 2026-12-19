@@ -83,12 +83,19 @@ they come to fractions of a cent, which the sign-up credits cover.
 
 Outside AWS, both providers are used on their free plans:
 
-- **RailRadar** free plan: **500 requests a month, 30 a minute.** One
-  monitored journey uses very roughly 40–60 calls (train 1 is polled every 15
-  minutes from 4 hours out, then every 5 minutes; train 2 only in its last 90
-  minutes). Two journeys on the same train and day share calls. So the free
-  plan covers about 10 monitored journeys a month; save them for testing and
-  the demo.
+- **RailRadar** free plan: **500 requests a month, 30 a minute**, shared by
+  two uses (counted in DynamoDB, see database-schema.md):
+  - *Timetable lookups* (journey form, checks on save): one call per train
+    per week at most, thanks to the cache. Capped at 150 a month, and they
+    stop early if the month's total would leave fewer than 150 calls for
+    monitoring. Change with `LOOKUP_MONTHLY_CAP`, `RAIL_MONTHLY_LIMIT` and
+    `RAIL_MONITORING_RESERVE` on the journey API.
+  - *Live monitoring*: both trains are polled every 15 minutes from 4 hours
+    before the connection, then every 5 minutes in the last hour: roughly
+    24 calls per train, about 50 per journey. Journeys on the same train and
+    day share calls.
+  So the free plan covers about 7 monitored journeys a month plus the
+  lookups for them; save them for testing and the demo.
 - **Gemini** the default list is `gemini-3.1-flash-lite,gemini-3.5-flash-lite`.
   On 18 Dec, from this key: `gemini-3.8-flash` answered 503 "high demand",
   `gemini-3.6-flash` and `gemini-3.5-flash` gave no answer in 30 s, and
