@@ -84,3 +84,27 @@ None yet. Real RailRadar requests made while building this: **0**. After deploy,
 - The API Lambda times out at 15 s. A RailRadar call times out at 8 s, and a run with no known start date can take two calls. Journeys created from timetables carry the start date, so one call is the normal case.
 - The automatic dispatcher keeps its adaptive schedule (every 5 to 15 min near the change). Each automatic fetch also starts the 30-minute refresh cooldown for that run.
 - RailRadar's docs don't name a trace id or cache header; those fields stay empty unless RailRadar sends one.
+
+## 10. Live result after deploy (v17e, 19 Dec 2026, from her logs and screenshots)
+
+**Verified live** on her journey jrn_e3163c88adf74a25 (12424 → 14006):
+
+| Time (UTC) | Press | Actions | RailRadar calls | Evidence |
+| --- | --- | --- | --- | --- |
+| 19:32:06 | 1st | 12424 ENDED, 14006 FETCHED | 1 | HTTP 200, RailRadar's update 19:31:44Z, fetched 19:32:05Z, NEW, risk recalculated |
+| 19:32:20 | 2nd | 12424 ENDED, 14006 COOLDOWN | 0 | cached 19:31:44Z update |
+| 19:32:21 | 3rd | same | 0 | |
+| 19:32:24 | 4th | same | 0 | |
+
+The page showed "New railway update for 14006. Connection risk recalculated." and then "Last railway update: just now. Next refresh available in 30 minutes."
+
+A second journey (jrn_0315df317506456b, 15030 and 22490) also refreshed at 19:31:21Z with 2 calls, both HTTP 200. RailRadar's own update for 22490 was from 01:07Z, about 18 hours old. `cacheStatus` NEW only means it was newer than anything stored for that run; the data-state rule labels it Stale, never Live.
+
+## 11. v17f (web only): labels after the first train arrives
+
+Her screenshots showed three wrong labels:
+- 12424, confirmed at Prayagraj, read "33 min late · old data" and Stale. It now reads **Arrived**.
+- 14006, with a live RailRadar report, read Timetable because the delay was under the engine's make-up allowance. It now shows RailRadar's report (On Time, or N min late). The plan still uses the timetable departure, as before.
+- The header and status chip went by the first train's age after it arrived. They now go by the connecting train.
+
+Web: 49 tests pass, build OK.

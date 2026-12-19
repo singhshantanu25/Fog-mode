@@ -58,3 +58,22 @@ describe("the status chip goes by RailRadar's own update time", () => {
     expect(feedLabel(journey(), assess(), status({ monitoringStatus: "PAUSED_MONTHLY_QUOTA" })).text).toBe("UPDATES PAUSED");
   });
 });
+
+describe("after the first train is in (as on your 12424 to 14006 journey)", () => {
+  const T = "2026-12-19T19:31:44.000Z";
+  const data = [
+    { role: "FIRST", trainNumber: "12424", freshness: "STALE", ageMinutes: 69, providerUpdatedAt: "2026-12-19T18:22:00.000Z", monitoringStatus: "ENDED", display: "STALE" },
+    { role: "SECOND", trainNumber: "14006", freshness: "FRESH", ageMinutes: 0, providerUpdatedAt: T, monitoringStatus: "ACTIVE", display: "LIVE", delayMinutes: 8 },
+  ] as never;
+  it("the first train reads Arrived, not old data", () => {
+    expect(firstTrainStatus(journey(), assess({ arrivalConfirmed: true, freshness: "STALE", arrival: { basis: "observed", delayMinutes: 33 } }), data)).toEqual({ label: "Arrived", tone: "clear" });
+  });
+  it("the connecting train shows RailRadar's report when the engine counts no delay, never Timetable for live data", () => {
+    expect(secondTrainStatus(journey(), assess(), data)).toEqual({ label: "8 min late", tone: "watch" });
+    const onTime = [data[0], { ...(data as unknown as Array<Record<string, unknown>>)[1], delayMinutes: -30 }] as never;
+    expect(secondTrainStatus(journey(), assess(), onTime).label).toBe("On Time");
+  });
+  it("the status chip goes by the connecting train's data once the first train is in", () => {
+    expect(feedLabel(journey(), assess({ arrivalConfirmed: true, freshness: "STALE" }), data)).toEqual({ text: "LIVE", live: true });
+  });
+});

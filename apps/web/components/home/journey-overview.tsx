@@ -140,7 +140,7 @@ export function JourneyOverview({
           )}
         </div>
       </div>
-      {live ? <RefreshArea dataStatus={data} now={now} className="mt-2" /> : null}
+      {live ? <RefreshArea dataStatus={data} now={now} arrived={a.arrivalConfirmed} className="mt-2" /> : null}
       <RefreshStatusLine view={view} pending={pending} className="mt-1.5" />
 
       <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] sm:items-start">

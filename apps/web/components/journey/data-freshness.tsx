@@ -7,6 +7,7 @@ import { useRefreshJourney } from "@/hooks/use-fog-mode";
 import { formatTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { RefreshResult } from "@/types/api";
+import { activeTrain } from "@/lib/home-status";
 
 /**
  * How old each train's railway data is, kept apart from how recently Fog
@@ -134,7 +135,7 @@ export function DataFreshnessPanel({
 
 /** One line for headers: the first train's railway update age, never our own fetch time. */
 export function railwayUpdateLine(dataStatus?: TrainDataStatus[]): { text: string; freshness: DataFreshness; display: TrainDisplayState } | null {
-  const first = dataStatus?.find((s) => s.role === "FIRST");
+  const first = activeTrain(dataStatus);
   if (!first) return null;
   const age = first.ageMinutes;
   const text = age === null ? "No railway update yet" : `Last railway update ${ageText(age)}`;
@@ -285,7 +286,7 @@ export function RefreshButton({
  * time, when Fog Mode last fetched it, when the button can fetch it again,
  * and whether it's being checked automatically.
  */
-export function RefreshArea({ dataStatus, now, className }: { dataStatus?: TrainDataStatus[]; now: number; className?: string }) {
+export function RefreshArea({ dataStatus, now, arrived, className }: { dataStatus?: TrainDataStatus[]; now: number; arrived?: boolean; className?: string }) {
   if (!dataStatus?.length) return null;
   return (
     <ul className={cn("flex flex-col gap-1 text-xs text-muted-foreground", className)}>
@@ -294,7 +295,11 @@ export function RefreshArea({ dataStatus, now, className }: { dataStatus?: Train
         return (
           <li key={s.role} className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5">
             <span className="font-mono font-semibold text-foreground tabular">{s.trainNumber}</span>
-            <DataStateBadge state={displayOf(s)} />
+            {s.role === "FIRST" && arrived && s.monitoringStatus === "ENDED" ? (
+              <span className="inline-flex items-center rounded-full bg-clear-tint px-2 py-0.5 text-[11px] font-semibold text-clear">Arrived</span>
+            ) : (
+              <DataStateBadge state={displayOf(s)} />
+            )}
             <span>{s.providerUpdatedAt ? <>RailRadar update {formatTime(s.providerUpdatedAt)} IST ({ageText(s.ageMinutes ?? 0)})</> : "No railway update yet"}</span>
             {fetched ? <span>Fetched {formatTime(fetched)} IST</span> : null}
             {s.nextRefreshAllowedAt && Date.parse(s.nextRefreshAllowedAt) > now ? (

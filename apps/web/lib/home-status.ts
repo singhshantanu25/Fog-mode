@@ -13,18 +13,32 @@ export type StatusTone = "clear" | "watch" | "risk" | "neutral";
 export function feedLabel(j: Journey, a: RiskAssessment, data?: TrainDataStatus[]): { text: string; live: boolean } {
   if (j.isDemo) return { text: "DEMO", live: false };
   if (j.status !== "MONITORING") return { text: j.status === "COMPLETED" ? "FINISHED" : "NOT MONITORED", live: false };
-  const first = data?.find((s) => s.role === "FIRST");
+  // The train that still matters: once the first train is in, the connecting train's data counts.
+  const first = activeTrain(data);
   if (first?.monitoringStatus === "PAUSED_MONTHLY_QUOTA") return { text: "UPDATES PAUSED", live: false };
-  if (a.freshness === "STALE" || first?.freshness === "STALE") return { text: "DATA STALE", live: false };
-  if (a.arrival.basis !== "observed") return { text: "TIMETABLE", live: false };
+  if ((a.freshness === "STALE" && !a.arrivalConfirmed) || first?.freshness === "STALE") return { text: "DATA STALE", live: false };
+  if (a.arrival.basis !== "observed" && first?.role !== "SECOND") return { text: "TIMETABLE", live: false };
   // LIVE only for data RailRadar updated in the last few minutes; older data says how old it is.
   if (first && (first.display ?? trainDisplayState(first)) !== "LIVE") return { text: first.ageMinutes !== null ? `UPDATED ${first.ageMinutes} MIN AGO` : "TIMETABLE", live: false };
   return { text: "LIVE", live: true };
 }
 
+/**
+ * The train whose data matters now: the first train until it is confirmed at
+ * the change station (its run then ends), then the connecting train.
+ */
+export function activeTrain(data?: TrainDataStatus[]): TrainDataStatus | undefined {
+  const first = data?.find((s) => s.role === "FIRST");
+  const second = data?.find((s) => s.role === "SECOND");
+  if (first && first.monitoringStatus === "ENDED" && second && second.monitoringStatus !== "ENDED") return second;
+  return first;
+}
+
 /** First train's running status, from the engine's arrival estimate only. */
 export function firstTrainStatus(j: Journey, a: RiskAssessment, data?: TrainDataStatus[]): { label: string; tone: StatusTone } {
   if (j.status !== "MONITORING") return { label: j.status === "COMPLETED" ? "Finished" : "Not watched", tone: "neutral" };
+  // Confirmed at the change station: its old update is history, not a warning.
+  if (a.arrivalConfirmed) return { label: "Arrived", tone: "clear" };
   if (a.arrival.basis !== "observed") return { label: "Timetable", tone: "neutral" };
   const s = data?.find((x) => x.role === "FIRST");
   // RailRadar data over 30 minutes old: say so rather than "on time".
@@ -40,9 +54,15 @@ export function secondTrainStatus(j: Journey, a: RiskAssessment, data?: TrainDat
   if (j.status !== "MONITORING") return { label: j.status === "COMPLETED" ? "Finished" : "Not watched", tone: "neutral" };
   const dep = a.departure;
   if (!dep || dep.basis !== "live-delay") {
-    // RailRadar reports this run on time, recently: the timetable time holds, from live data.
+    // RailRadar has a recent report but no delay the engine counts on (on
+    // time, early, or within the make-up allowance): say what RailRadar
+    // reports; the plan still uses the timetable departure.
     const s = data?.find((x) => x.role === "SECOND");
-    if (s && (s.display === "LIVE" || s.display === "RECENT") && s.delayMinutes !== undefined && s.delayMinutes <= 2) return { label: "On Time", tone: "clear" };
+    const shown = s ? (s.display ?? trainDisplayState(s)) : undefined;
+    if (s && (shown === "LIVE" || shown === "RECENT") && s.delayMinutes !== undefined) {
+      if (s.delayMinutes <= 2) return { label: "On Time", tone: "clear" };
+      return { label: `${s.delayMinutes} min late`, tone: "watch" };
+    }
     return { label: "Timetable", tone: "neutral" };
   }
   const d = dep.reportedDelayMinutes;
