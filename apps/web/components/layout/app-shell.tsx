@@ -25,7 +25,7 @@ import {
 } from "lucide-react";
 import { SidebarScenery } from "@/components/home/scenery";
 import { MEDIA, Photo } from "@/components/home/real-media";
-import { LogoMark } from "@/components/layout/logo";
+import { BrandLockup, LogoMark } from "@/components/layout/logo";
 import { toast } from "sonner";
 import { RISK_ORDER, type AlertRecord } from "@fog-mode/shared";
 import { AssistantPanel } from "@/components/assistant/assistant-panel";
@@ -57,19 +57,9 @@ export const NAV = [
 
 export { LogoMark } from "@/components/layout/logo";
 
-export function Wordmark({ tone = "rail", compact, tagline, size = "md" }: { tone?: "rail" | "ink"; compact?: boolean; tagline?: boolean; size?: "md" | "lg" }) {
-  const lg = size === "lg";
-  return (
-    <span className={cn("inline-flex items-center", lg ? "gap-3 xl:gap-3.5" : "gap-2.5")}>
-      <LogoMark className={lg ? "h-[30px] w-[52px] xl:h-[32px] xl:w-[58px]" : undefined} />
-      {compact ? null : (
-        <span className="flex flex-col">
-          <span className={cn("font-bold leading-none tracking-[-0.02em]", lg ? "text-[1.85rem]/none" : "text-[1.3rem]/none", tone === "rail" ? "text-rail-foreground" : "text-foreground")}>Fog Mode</span>
-          {tagline ? <span className={cn("whitespace-nowrap leading-none text-charcoal-600", lg ? "mt-[7px] text-[12px]/none" : "mt-1 text-[11px]/none")}>Rail Connection Intelligence</span> : null}
-        </span>
-      )}
-    </span>
-  );
+export function Wordmark({ compact, tagline, size = "md" }: { tone?: "rail" | "ink"; compact?: boolean; tagline?: boolean; size?: "md" | "lg" }) {
+  if (compact) return <LogoMark className="h-8" />;
+  return <BrandLockup tagline={Boolean(tagline)} size={size === "lg" ? "lg" : "sm"} />;
 }
 
 function useUnreadCount(): number {
@@ -193,10 +183,10 @@ function Sidebar() {
   const live = apiModeFromEnv() === "live";
   return (
     <aside className="fixed inset-y-0 left-0 z-30 hidden w-[280px] flex-col overflow-hidden border-r border-rail-border bg-rail pt-6 lg:flex">
-      <Link href="/" className="mx-5 flex items-center rounded-lg xl:ml-[30px]" aria-label="Fog Mode home">
+      <Link href="/" className="mx-5 flex items-center rounded-lg xl:ml-[20px]" aria-label="Fog Mode home">
         <Wordmark tagline size="lg" />
       </Link>
-      <nav aria-label="Main" className="mt-14 px-4 xl:mt-[60px]">
+      <nav aria-label="Main" className="mt-14 px-4 xl:mt-[38px]">
         <ul className="flex flex-col gap-1.5">
           {NAV.map((item) => (
             <li key={item.href}>

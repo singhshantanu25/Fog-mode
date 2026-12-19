@@ -32,13 +32,31 @@ const heroMask: CSSProperties = {
   WebkitMaskComposite: "source-in",
   maskComposite: "intersect",
 };
+/** Only a soft fade at the bottom, for a band across the top of a narrow screen. */
+const BOTTOM_FADE = "linear-gradient(180deg, #000 70%, transparent 100%)";
+const MASKS: Record<"hero" | "bottom" | "none", CSSProperties> = {
+  hero: heroMask,
+  bottom: { WebkitMaskImage: BOTTOM_FADE, maskImage: BOTTOM_FADE },
+  none: {},
+};
 
 /**
  * A real video of a red train crossing a stone viaduct, muted and looping.
  * People who ask for reduced motion see a still frame. If the file isn't
  * there, `fallback` (the drawn landscape) is shown instead.
  */
-export function HeroFootage({ fallback, className, focus = "50% 55%" }: { fallback: ReactNode; className?: string; focus?: string }) {
+export function HeroFootage({
+  fallback,
+  className,
+  focus = "50% 55%",
+  mask = "hero",
+}: {
+  fallback: ReactNode;
+  className?: string;
+  focus?: string;
+  /** hero: fades into the page on the left and at the bottom; bottom: at the bottom only; none: a framed panel. */
+  mask?: "hero" | "bottom" | "none";
+}) {
   const reduce = useReducedMotion();
   const ref = useRef<HTMLVideoElement>(null);
   const [load, setLoad] = useState<Load>("loading");
@@ -64,7 +82,7 @@ export function HeroFootage({ fallback, className, focus = "50% 55%" }: { fallba
     <div aria-hidden className={cn("absolute inset-0", className)}>
       {load === "missing" ? fallback : null}
       {/* A still from the video, shown at once while the video itself loads. */}
-      {load === "missing" ? null : <Photo src={MEDIA.heroPoster} className="absolute inset-0" style={{ ...heroMask, objectPosition: focus }} />}
+      {load === "missing" ? null : <Photo src={MEDIA.heroPoster} className="absolute inset-0" style={{ ...MASKS[mask], objectPosition: focus }} />}
       {load === "missing" ? null : (
         <video
           ref={ref}
@@ -79,7 +97,7 @@ export function HeroFootage({ fallback, className, focus = "50% 55%" }: { fallba
           tabIndex={-1}
           onLoadedData={() => setLoad("ready")}
           onError={() => setLoad("missing")}
-          style={{ ...heroMask, objectPosition: focus }}
+          style={{ ...MASKS[mask], objectPosition: focus }}
           className={cn("relative h-full w-full object-cover transition-opacity duration-1000", load === "ready" ? "opacity-100" : "opacity-0")}
         />
       )}

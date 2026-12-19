@@ -5,7 +5,7 @@ import Link from "next/link";
 import { ArrowRight, Bell, Eye, EyeOff, Loader2, Radio, Sparkles, TrainFront } from "lucide-react";
 import { RailwayLandscape } from "@/components/home/scenery";
 import { HeroFootage } from "@/components/home/real-media";
-import { LogoMark } from "@/components/layout/logo";
+import { BrandLockup } from "@/components/layout/logo";
 import { cn } from "@/lib/utils";
 
 /*
@@ -76,42 +76,64 @@ function Overview({ className }: { className?: string }) {
   );
 }
 
+/**
+ * The real viaduct footage for the sign-in pages. On a wide screen it fills a
+ * framed panel on the right, cropped so the viaduct and the red train sit in
+ * the middle; on a phone it is a band across the top.
+ */
+function AuthFootage({ panel }: { panel?: boolean }) {
+  return (
+    <HeroFootage
+      fallback={<RailwayLandscape fade="none" />}
+      mask={panel ? "none" : "bottom"}
+      focus={panel ? "62% 50%" : "58% 64%"}
+    />
+  );
+}
+
 export function AuthFrame({ title, lead, children, footer }: { title: string; lead?: React.ReactNode; children: React.ReactNode; footer?: React.ReactNode }) {
   return (
-    <div className="relative min-h-dvh overflow-hidden bg-background text-foreground" style={{ colorScheme: "light" }}>
-      {/* Scenery across the top of the page, with the slow train */}
-      <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-[300px] opacity-30 sm:opacity-45 lg:left-[32%] lg:h-[330px] lg:opacity-100">
-        <HeroFootage fallback={<RailwayLandscape />} />
+    <div className="relative min-h-dvh bg-background text-foreground" style={{ colorScheme: "light" }}>
+      {/* Phones and tablets: the footage as a band across the top */}
+      <div aria-hidden className="pointer-events-none relative h-[200px] overflow-hidden sm:h-[260px] lg:hidden">
+        <AuthFootage />
       </div>
-      <div className="relative mx-auto grid w-full max-w-[1320px] grid-cols-1 gap-x-12 gap-y-8 px-5 pb-12 pt-7 sm:px-8 lg:grid-cols-[minmax(0,1fr)_minmax(24rem,30rem)] lg:px-12 lg:pt-9">
-        <header className="lg:col-start-1 lg:row-start-1">
-          <Link href="/" aria-label="Fog Mode home" className="inline-flex items-center gap-3.5 rounded-lg">
-            <LogoMark className="h-[32px] w-[56px]" />
-            <span className="flex flex-col">
-              <span className="text-[1.85rem] font-bold leading-none tracking-[-0.02em]">Fog Mode</span>
-              <span className="mt-1.5 text-[13px] leading-none text-charcoal-600">Rail Connection Intelligence</span>
-            </span>
-          </Link>
-          <p className="mt-10 font-display text-[2.3rem] font-bold leading-[1.04] tracking-[-0.012em] sm:text-[2.8rem] lg:mt-14 lg:text-[3.1rem]">
-            Never Miss
-            <br />
-            Your Next Train<span className="text-signal">.</span>
-          </p>
-          <p className="mt-3 max-w-[30rem] text-[1.04rem] leading-snug text-charcoal-700">
-            Fog Mode watches the two trains of your journey and tells you early when the change between them is at risk, so you can plan before you reach the station.
-          </p>
-        </header>
+      <div className="lg:grid lg:min-h-dvh lg:grid-cols-[minmax(0,1fr)_44%]">
+        <div className="mx-auto w-full max-w-[620px] px-5 pb-12 pt-6 sm:px-8 lg:px-12 lg:pt-9">
+          <header>
+            <Link href="/" aria-label="Fog Mode home" className="inline-flex rounded-lg">
+              <BrandLockup size="md" />
+            </Link>
+            <p className="mt-8 font-display text-[2.3rem] font-bold leading-[1.04] tracking-[-0.012em] sm:text-[2.7rem] lg:mt-10 lg:text-[2.9rem]">
+              Never Miss
+              <br />
+              Your Next Train<span className="text-signal">.</span>
+            </p>
+            <p className="mt-3 max-w-[32rem] text-[1.04rem] leading-snug text-charcoal-700">
+              Fog Mode watches the two trains of your journey and tells you early when the change between them is at risk, so you can plan before you reach the station.
+            </p>
+          </header>
 
-        <main className="lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:pt-24">
-          <div className="rounded-[14px] border border-border bg-white p-6 shadow-[0_1px_2px_rgb(28_29_31/0.06),0_20px_44px_-26px_rgb(28_29_31/0.35)] sm:p-8">
-            <h1 className="font-display text-[1.9rem] font-bold leading-tight tracking-[-0.01em]">{title}</h1>
-            {lead ? <p className="mt-2 text-[0.95rem] leading-relaxed text-charcoal-700">{lead}</p> : null}
-            <div className="mt-6">{children}</div>
+          <main className="mt-8">
+            <div className="rounded-[14px] border border-border bg-white p-6 shadow-[0_1px_2px_rgb(28_29_31/0.06),0_20px_44px_-26px_rgb(28_29_31/0.35)] sm:p-8">
+              <h1 className="font-display text-[1.9rem] font-bold leading-tight tracking-[-0.01em]">{title}</h1>
+              {lead ? <p className="mt-2 text-[0.95rem] leading-relaxed text-charcoal-700">{lead}</p> : null}
+              <div className="mt-6">{children}</div>
+            </div>
+            {footer ? <div className="mt-5 px-1 text-[0.92rem] leading-relaxed text-charcoal-700">{footer}</div> : null}
+          </main>
+
+          <Overview className="mt-10" />
+        </div>
+
+        {/* Wide screens: the footage in a framed panel that stays in view while the form scrolls */}
+        <aside aria-hidden className="relative hidden lg:block">
+          <div className="sticky top-0 h-dvh p-3 pl-0">
+            <div className="relative h-full overflow-hidden rounded-[22px] bg-charcoal-900 shadow-[0_24px_60px_-30px_rgb(28_29_31/0.55)]">
+              <AuthFootage panel />
+            </div>
           </div>
-          {footer ? <div className="mt-5 px-1 text-[0.92rem] leading-relaxed text-charcoal-700">{footer}</div> : null}
-        </main>
-
-        <Overview className="lg:col-start-1 lg:row-start-2" />
+        </aside>
       </div>
     </div>
   );
