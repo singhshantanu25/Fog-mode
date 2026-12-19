@@ -44,7 +44,13 @@ Changed: app/globals.css, app/layout.tsx, app/page.tsx, app/(app)/dashboard/page
 
 293 tests pass (web 34, backend 119, shared 117, contracts 5, infrastructure 18). Typecheck clean. Production build passes with all 18 pages.
 
-## 7. Not verified yet
+## 7. Live check (19 Dec, 22:48 IST, Amplify job 6)
 
-- I had no browser that could open a local build here, so nothing was compared on screen before release. After `deploy-web.sh` I check the public pages (landing, sign-in, `/demo/`) live at desktop, tablet and phone widths. The signed-in Plan Journey page needs your screenshots, since I don't sign in to your account.
-- Phone and tablet layouts are built (sidebar becomes the bottom bar, columns stack) but not yet seen on a device.
+- Checked in a browser without signing in: `/demo/` at 1440 px and 500 px, and the landing page at 1440 px and 500 px. The layout matches the reference; after Reset demo the red train moves along the overview route with "Train position estimated from the timetable, not GPS."
+- Found and fixed in v16b (commit 4169492): content wider than the screen on phones; dark grey loading placeholders; a finished journey still showing its last state (now "ENDED" with "last estimate"); a grey panel on the landing demo; the search label wrapping.
+- Re-checked after v16b went live (Amplify job 7, 22:55 IST): `/demo/` at 500 px and 820 px and the landing page at 500 px and 820 px. Loading placeholders are light, nothing is wider than the screen, the overview card, Connection Status panel and Active Alerts stack in one column on phones, the overview tabs and table scroll inside their card, and the bottom tab bar shows Plan, Journeys, Alerts, Ask and More.
+
+## 8. Not verified yet
+
+- The signed-in Plan Journey page (hero, planner, status panel) needs your screenshots, since I don't sign in to your account.
+- Phone and tablet layouts were checked at 500 px and 820 px in a browser window, not on a real phone.
