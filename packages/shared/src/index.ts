@@ -13,3 +13,4 @@ export * from "./account";
 export * from "./polling";
 export * from "./data-freshness";
 export * from "./assistant-policy";
+export * from "./recovery";

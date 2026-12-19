@@ -18,6 +18,7 @@ import {
   TriangleAlert,
   Accessibility,
   Hourglass,
+  Route,
 } from "lucide-react";
 import { FreshnessMark, RiskBadge, SignalDots } from "@/components/signal/signal";
 import { formatDay, formatRelative, formatTime, isSameDay, signed } from "@/lib/format";
@@ -212,6 +213,7 @@ export const ALERT_META: Record<AlertType, { label: string; icon: typeof BellRin
   DATA_STALE: { label: "Railway data stale", icon: CloudFog, tone: "text-mist-800 bg-mist-200" },
   CONNECTION_RECOVERED: { label: "Connection recovered", icon: CircleCheck, tone: "text-clear bg-clear-tint" },
   TRAIN_DELAYED: { label: "Train delayed", icon: Hourglass, tone: "text-watch bg-watch-tint" },
+  ALTERNATIVE_AVAILABLE: { label: "Alternative found", icon: Route, tone: "text-link bg-volt/15" },
 };
 
 export function AlertItem({

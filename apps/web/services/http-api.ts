@@ -1,4 +1,4 @@
-import type { AccountProfile, AlertRecord, Journey, NotificationCategoryPrefs } from "@fog-mode/shared";
+import type { AccountProfile, AlertRecord, Journey, NotificationCategoryPrefs, RecoveryResult } from "@fog-mode/shared";
 import { idToken, signOut } from "@/lib/auth/session";
 
 export type AccountView = AccountProfile & { emailAlertsAvailable: boolean };
@@ -106,6 +106,13 @@ export class HttpApi implements FogModeApi {
   refreshJourney(id: string) {
     // The backend answers within its own 15 s limit; this stops the button ever spinning forever.
     return this.request<RefreshResult>(`/journeys/${encodeURIComponent(id)}/refresh`, { method: "POST", signal: AbortSignal.timeout(30_000) });
+  }
+  getAlternatives(id: string) {
+    return this.request<{ result: RecoveryResult | null }>(`/journeys/${encodeURIComponent(id)}/alternatives`);
+  }
+  findAlternatives(id: string) {
+    // Up to 4 RailRadar calls on the server, within API Gateway's 30 s limit.
+    return this.request<{ result: RecoveryResult }>(`/journeys/${encodeURIComponent(id)}/alternatives`, { method: "POST", signal: AbortSignal.timeout(35_000) });
   }
   lookupTrain(trainNumber: string) {
     return this.request<TrainLookup>(`/trains/${encodeURIComponent(trainNumber)}`);

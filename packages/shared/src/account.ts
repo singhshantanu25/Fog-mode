@@ -45,6 +45,10 @@ export function alertCategory(alert: { alertType: AlertType; riskState: RiskStat
       return "trainDelay";
     case "CONNECTION_RECOVERED":
       return "recovery";
+    // Sent only while the connection is at risk or critical, so it follows the
+    // "critical" choice; a new category would be off for every existing account.
+    case "ALTERNATIVE_AVAILABLE":
+      return "critical";
     case "MONITORING_STARTED":
     case "PLATFORM_CHANGED":
     case "DATA_STALE":

@@ -242,6 +242,14 @@ export class MockApi implements FogModeApi {
   }
 
   /** The demo has no railway feed to ask: its updates come from the simulator. */
+  /** The demo has no railway feed, so it never has real alternatives to show. */
+  async getAlternatives(): Promise<{ result: null }> {
+    return { result: null };
+  }
+  async findAlternatives(): Promise<never> {
+    throw new ApiError("Demo journeys don't search real trains.", 409);
+  }
+
   async refreshJourney(): Promise<RefreshResult> {
     await latency();
     return {

@@ -1,5 +1,5 @@
 import { createEvent, type DomainEvent } from "@fog-mode/event-contracts";
-import type { EvaluationTrigger } from "@fog-mode/shared";
+import { recoveryTriggerFor, type EvaluationTrigger, type RiskAssessment } from "@fog-mode/shared";
 import { evaluateConnection } from "../domain/evaluate";
 import { journeyNextCheck, planJourney } from "../domain/run-plan";
 import { initialNextCheckAt } from "../domain/monitoring";
@@ -8,6 +8,7 @@ import { newId } from "../lib/ids";
 import { ConflictError, type JourneyRecord } from "../repositories/types";
 import type { Deps } from "./deps";
 import { journeyMonitoring, unregisterJourney } from "./runs";
+import { searchAlternatives } from "./recovery";
 
 const SOURCE = "fog-mode.risk" as const;
 /** A PENDING alert older than this is requested again on the next evaluation. */
@@ -38,7 +39,8 @@ export async function evaluateJourney(deps: Deps, journeyId: string, opts: Evalu
         await complete(deps, record, now);
         return "completed";
       }
-      await evaluateOnce(deps, record, now, opts);
+      const done = await evaluateOnce(deps, record, now, opts);
+      await recoverIfNeeded(deps, done.record, done.assessment);
       return "evaluated";
     } catch (err) {
       if (err instanceof ConflictError && attempt < 3) {
@@ -59,7 +61,23 @@ async function complete(deps: Deps, record: JourneyRecord, now: string) {
   ]);
 }
 
-async function evaluateOnce(deps: Deps, record: JourneyRecord, now: string, opts: EvaluateOptions) {
+/**
+ * Event-triggered connection recovery: only when this evaluation left the
+ * connection AT_RISK, CRITICAL or disrupted. The search reuses a fresh
+ * result for the same boarding window, so repeated evaluations cost nothing.
+ * A failed search never fails the evaluation.
+ */
+async function recoverIfNeeded(deps: Deps, record: JourneyRecord, assessment: RiskAssessment) {
+  const trigger = recoveryTriggerFor(assessment);
+  if (!trigger || record.journey.isDemo) return;
+  try {
+    await searchAlternatives(deps, { record, assessment, trigger });
+  } catch (err) {
+    deps.log.error("Recovery search failed", { journeyId: record.journey.id, error: err });
+  }
+}
+
+async function evaluateOnce(deps: Deps, record: JourneyRecord, now: string, opts: EvaluateOptions): Promise<{ record: JourneyRecord; assessment: RiskAssessment }> {
   const { journey } = record;
   const [observations, layout, monitoring] = await Promise.all([
     deps.observations.forJourney(journey),
@@ -145,4 +163,5 @@ async function evaluateOnce(deps: Deps, record: JourneyRecord, now: string, opts
     journeyId: journey.id, trigger: opts.trigger, state: a.state, bufferMinutes: a.bufferMinutes,
     freshness: a.freshness, alerts: result.alerts.length, notificationsRequested: pending.length, nextCheckAt,
   });
+  return { record: committed.record, assessment: a };
 }

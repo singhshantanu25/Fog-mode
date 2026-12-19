@@ -12,6 +12,7 @@ import { DEFAULT_LOOKUP_LIMITS } from "../src/services/train-lookup";
 import type { Deps } from "../src/services/deps";
 import { MemoryQuotaStore, MemoryTrainRunRepository } from "../src/repositories/monitoring";
 import { DEFAULT_QUOTA_CONFIG, QuotaManager } from "../src/services/quota";
+import { MemoryRecoveryStore } from "../src/repositories/recovery";
 
 export const T0 = "2026-12-20T03:00:00.000Z"; // 08:30 IST
 
@@ -115,6 +116,8 @@ export function testDeps(overrides: Partial<Deps> = {}) {
     cache,
     schedules: null,
     lookupLimits: DEFAULT_LOOKUP_LIMITS,
+    routes: null,
+    recovery: new MemoryRecoveryStore(),
     ...overrides,
   };
   return { deps, clock, events, provider, lines };

@@ -10,6 +10,8 @@ import { DynamoUserRepository, type UserRepository } from "../repositories/users
 import { MockTrainProvider } from "../providers/mock";
 import { RailRadarProvider } from "../providers/railradar";
 import { RailRadarScheduleClient, type ScheduleSource } from "../providers/railradar-schedule";
+import { RailRadarRouteClient, type RouteSource } from "../providers/railradar-routes";
+import { DynamoRecoveryStore, type RecoveryStore } from "../repositories/recovery";
 import { DEFAULT_LOOKUP_LIMITS, type LookupLimits } from "./train-lookup";
 import type { TrainDataProvider } from "../providers/types";
 import {
@@ -69,6 +71,10 @@ export interface Deps {
   quota: QuotaManager;
   /** Adaptive polling policy. */
   policy: PollingPolicy;
+  /** Route search for connection recovery; null with the local mock provider. */
+  routes: RouteSource | null;
+  /** Connection-recovery results. */
+  recovery: RecoveryStore;
 }
 
 /** Quota settings from the environment (all optional; defaults match RailRadar's free plan). */
@@ -123,6 +129,12 @@ export function awsDeps(service: string): Deps {
     const secretName = requireEnv("RAIL_API_KEY_PARAMETER");
     return new RailRadarScheduleClient({ baseUrl: requireEnv("RAIL_API_BASE_URL"), apiKey: () => secrets.apiKey(secretName) });
   });
+  const routes = lazy((): RouteSource | null => {
+    if (railProviderName() === "mock") return null;
+    const secretName = requireEnv("RAIL_API_KEY_PARAMETER");
+    return new RailRadarRouteClient({ baseUrl: requireEnv("RAIL_API_BASE_URL"), apiKey: () => secrets.apiKey(secretName) });
+  });
+  const recovery = lazy(() => new DynamoRecoveryStore(doc, requireEnv("OBSERVATIONS_TABLE")));
   const sns = lazy(() => (notificationsMode() === "sns" ? new SnsNotifier(requireEnv("ALERTS_TOPIC_ARN")) : null));
   const users = lazy(() => new DynamoUserRepository(doc, requireEnv("USERS_TABLE")));
   const runs = lazy(() => new DynamoTrainRunRepository(doc, requireEnv("OBSERVATIONS_TABLE")));
@@ -151,6 +163,8 @@ export function awsDeps(service: string): Deps {
     get schedules() { return schedules(); },
     get runs() { return runs(); },
     get quota() { return quota(); },
+    get routes() { return routes(); },
+    get recovery() { return recovery(); },
     policy: LIVE_POLLING_POLICY,
     lookupLimits: {
       monthlyLookupCap: Number(optionalEnv("LOOKUP_MONTHLY_CAP", String(DEFAULT_LOOKUP_LIMITS.monthlyLookupCap))),

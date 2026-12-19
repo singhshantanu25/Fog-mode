@@ -1,5 +1,6 @@
-import { GoogleGenAI, ThinkingLevel } from "@google/genai";
+import { FunctionCallingConfigMode, GoogleGenAI, ThinkingLevel } from "@google/genai";
 import type { LanguageModel } from "./assistant";
+import type { ToolCall, ToolDeclaration } from "./tools";
 
 type Generate = (args: {
   model: string;
@@ -71,6 +72,45 @@ export class GeminiModel implements LanguageModel {
       if (!isThinkingRejected(err)) throw err;
       return (await call(false)).text;
     }
+  }
+
+  /**
+   * Gemini function calling, one round: the model is offered the backend's
+   * tool declarations and returns the calls it wants. Fog Mode runs them
+   * itself (they are read-only) and sends the results with the answer
+   * request, so Gemini never gets to compute or decide anything the engine
+   * owns. Tried on each model in turn, like generateJson.
+   */
+  async chooseTools(
+    input: { system: string; user: string; tools: ToolDeclaration[]; signal?: AbortSignal },
+  ): Promise<ToolCall[]> {
+    const client = this.generate ? undefined : await this.ensureClient();
+    if (!client) return [];
+    const errors: string[] = [];
+    for (const model of this.models) {
+      try {
+        const res = await client.models.generateContent({
+          model,
+          contents: input.user,
+          config: {
+            systemInstruction: input.system,
+            tools: [{ functionDeclarations: input.tools.map((t) => ({ name: t.name, description: t.description, parametersJsonSchema: t.parametersJsonSchema })) }],
+            toolConfig: { functionCallingConfig: { mode: FunctionCallingConfigMode.AUTO } },
+            temperature: 0,
+            maxOutputTokens: 512,
+            abortSignal: input.signal,
+          },
+        });
+        const known = new Set(input.tools.map((t) => t.name));
+        return (res.functionCalls ?? [])
+          .filter((c): c is { name: string; args?: Record<string, unknown> } => typeof c.name === "string" && known.has(c.name))
+          .map((c) => ({ name: c.name, args: c.args }));
+      } catch (err) {
+        if (input.signal?.aborted || !isBusy(err)) throw err;
+        errors.push(`${model}: ${err instanceof Error ? err.message : String(err)}`);
+      }
+    }
+    throw new Error(`All Gemini models were busy choosing tools. ${errors.join(" | ")}`);
   }
 
   async generateJson(input: { system: string; user: string; schema: object; signal?: AbortSignal }): Promise<string> {

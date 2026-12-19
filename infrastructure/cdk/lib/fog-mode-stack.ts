@@ -320,7 +320,9 @@ export class FogModeStack extends Stack {
     // The journey API looks up timetables (train identification, station
     // suggestions, checks on save), so it reads the RailRadar key too.
     const snsEnv = { NOTIFICATIONS_MODE: cfg.notificationsMode, ...(topic ? { ALERTS_TOPIC_ARN: topic.topicArn } : {}) };
-    const journeyApi = fn("JourneyApi", "api", { timeout: 15, env: { ...railEnv, ...snsEnv } });
+    // 29 s: a passenger's "Find alternatives" can make up to 4 RailRadar calls;
+    // API Gateway's own limit is 30 s.
+    const journeyApi = fn("JourneyApi", "api", { timeout: 29, env: { ...railEnv, ...snsEnv } });
     const assistant = fn("AiAssistant", "ai-chat", {
       timeout: 30,
       env: {
@@ -334,7 +336,9 @@ export class FogModeStack extends Stack {
       async: true,
       env: railEnv,
     });
-    const evaluate = fn("EvaluateConnection", "evaluate-connection", { timeout: 20, async: true });
+    // Connection recovery runs here when an evaluation leaves a connection at
+    // risk, so it reads the RailRadar key (route search and live checks).
+    const evaluate = fn("EvaluateConnection", "evaluate-connection", { timeout: 45, async: true, env: railEnv });
     const notify = fn("SendNotification", "send-notification", {
       timeout: 15,
       async: true,
@@ -377,6 +381,7 @@ export class FogModeStack extends Stack {
     // Reads observations and the shared train-run state; deletes a finished journey's run watchers.
     observations.grantReadWriteData(evaluate);
     transfers.grantReadData(evaluate);
+    railKey.grantRead(evaluate);
     bus.grantPutEventsTo(evaluate);
 
     journeys.grantReadData(notify);
@@ -458,6 +463,8 @@ export class FogModeStack extends Stack {
     route(HttpMethod.POST, "/journeys/{journeyId}/refresh");
     route(HttpMethod.GET, "/journeys/{journeyId}/alerts");
     route(HttpMethod.GET, "/journeys/{journeyId}/history");
+    route(HttpMethod.GET, "/journeys/{journeyId}/alternatives");
+    route(HttpMethod.POST, "/journeys/{journeyId}/alternatives");
     route(HttpMethod.POST, "/alerts/read");
     route(HttpMethod.GET, "/trains/{trainNumber}");
     route(HttpMethod.GET, "/connections");

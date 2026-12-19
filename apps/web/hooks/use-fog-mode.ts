@@ -18,6 +18,7 @@ export const queryKeys = {
   alerts: (q: AlertQuery = {}) => [scope(), "alerts", q] as const,
   allJourneys: () => [scope(), "journeys"] as const,
   allAlerts: () => [scope(), "alerts"] as const,
+  alternatives: (id: string) => [scope(), "alternatives", id] as const,
 };
 
 /** Re-read data on this interval so freshness, ages and risk stay current. */
@@ -102,6 +103,32 @@ export function useRefreshJourney() {
         qc.invalidateQueries({ queryKey: queryKeys.journeys, exact: true }),
         qc.invalidateQueries({ queryKey: queryKeys.allAlerts() }),
       ]);
+    },
+  });
+}
+
+/**
+ * The stored alternative-connection result. Reading it never calls RailRadar
+ * (searches run on risk events or the button below), so it can follow the
+ * journey's own refresh interval.
+ */
+export function useAlternatives(id: string, enabled: boolean) {
+  return useQuery({
+    queryKey: queryKeys.alternatives(id),
+    queryFn: async () => (await getApi()).getAlternatives(id),
+    enabled,
+    refetchInterval: enabled ? LIVE_REFRESH_MS : false,
+  });
+}
+
+/** "Find alternatives": one search on the server, approved by its quota manager. */
+export function useFindAlternatives(id: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async () => (await getApi()).findAlternatives(id),
+    onSuccess: (r) => {
+      qc.setQueryData(queryKeys.alternatives(id), { result: r.result });
+      void qc.invalidateQueries({ queryKey: queryKeys.allAlerts() });
     },
   });
 }

@@ -24,6 +24,7 @@ import { awsDeps, type Deps } from "../services/deps";
 import { lookupTrain } from "../services/train-lookup";
 import { journeyMonitoring, unregisterJourney } from "../services/runs";
 import { refreshJourney } from "../services/refresh";
+import { searchAlternatives } from "../services/recovery";
 
 const SOURCE = "fog-mode.api" as const;
 
@@ -216,6 +217,22 @@ export function makeApiHandler(deps: Deps) {
           const fresh = (await deps.journeys.get(r.journey.id)) ?? r;
           const { summary } = await summarise(deps, fresh, deps.clock());
           return ok({ ...outcome, summary });
+        }
+        case "GET /journeys/{journeyId}/alternatives": {
+          // The stored result only: reading never calls RailRadar.
+          const r = await loadOwned(deps, id!, owner);
+          return ok({ result: (await deps.recovery.latest(r.journey.id)) ?? null });
+        }
+        case "POST /journeys/{journeyId}/alternatives": {
+          // "Find alternatives": a passenger-requested search. Reuses a fresh
+          // result for the same boarding window; otherwise 1 to 4 RailRadar
+          // calls, each approved by the quota manager at MANUAL priority.
+          const r = await loadOwned(deps, id!, owner);
+          if (r.journey.status !== "MONITORING") throw new HttpError(409, "This journey isn't being monitored any more.");
+          if (r.journey.isDemo) throw new HttpError(409, "Demo journeys don't search real trains.");
+          const { summary } = await summarise(deps, r, now);
+          const result = await searchAlternatives(deps, { record: r, assessment: summary.assessment, trigger: "PASSENGER_REQUEST" });
+          return ok({ result });
         }
         case "GET /journeys/{journeyId}/alerts": {
           await loadOwned(deps, id!, owner);

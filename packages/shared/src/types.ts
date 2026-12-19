@@ -298,7 +298,8 @@ export type AlertType =
   | "PLATFORM_CHANGED"
   | "DATA_STALE"
   | "CONNECTION_RECOVERED"
-  | "TRAIN_DELAYED";
+  | "TRAIN_DELAYED"
+  | "ALTERNATIVE_AVAILABLE";
 
 export type NotificationChannel = "EMAIL" | "SMS";
 

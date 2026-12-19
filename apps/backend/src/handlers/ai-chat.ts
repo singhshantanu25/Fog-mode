@@ -40,10 +40,12 @@ export function makeAiChatHandler(deps: Deps) {
       const record = await deps.journeys.get(parsed.data.journeyId);
       if (!record || record.ownerId !== me.userId) throw new HttpError(404, "We couldn't find that journey.");
       const now = deps.clock();
-      const [observations, layout, monitoring] = await Promise.all([
+      const [observations, layout, monitoring, recovery] = await Promise.all([
         deps.observations.forJourney(record.journey),
         deps.layouts.get(record.journey.transferStation.code),
         journeyMonitoring(deps, record.journey, record.lastAssessment, now),
+        // The stored recovery result only: an assistant message never starts a RailRadar search.
+        deps.recovery.latest(record.journey.id),
       ]);
       const firstPlan = monitoring.plans.find((p) => p.role === "FIRST");
       const assessment = assessRisk({
@@ -53,9 +55,10 @@ export function makeAiChatHandler(deps: Deps) {
       });
       const reply = await answerQuestion({
         journey: record.journey, assessment, question: parsed.data.message, model: deps.model, id: newId("msg"), now,
-        trains: monitoring.trains, context: parsed.data.context, config: LIVE_ENGINE_CONFIG,
+        trains: monitoring.trains, context: parsed.data.context, config: LIVE_ENGINE_CONFIG, recovery,
       });
-      log.info("Assistant answered", { journeyId: record.journey.id, model: deps.model.model, state: assessment.state, kind: reply.questionKind, disclosed: Boolean(reply.freshnessDisclosure) });
+      log.info("Assistant answered", { journeyId: record.journey.id, model: deps.model.model, state: assessment.state, kind: reply.questionKind, disclosed: Boolean(reply.freshnessDisclosure),
+        toolSelection: reply.toolSelection, toolCalls: reply.toolCalls, recoveryOutcome: recovery?.outcome ?? null });
       return ok(reply);
     } catch (err) {
       if (err instanceof HttpError) return fail(err);

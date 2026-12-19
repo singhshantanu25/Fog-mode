@@ -5,6 +5,7 @@
  * handlers with in-memory tables. Train data here is SCRIPTED test input,
  * not live railway data, and nothing is sent: SNS is never called.
  */
+import { MemoryRecoveryStore } from "../repositories/recovery";
 import {
   addMinutes,
   emptyAlertMemory,
@@ -200,6 +201,8 @@ async function duplicateDelivery(): Promise<{ sends: number; outcomes: string[] 
     runs: new MemoryTrainRunRepository(),
     quota: new QuotaManager(new MemoryQuotaStore(), cache, DEFAULT_QUOTA_CONFIG),
     policy: DEFAULT_POLLING_POLICY,
+    routes: null,
+    recovery: new MemoryRecoveryStore(),
   };
   const j = journey();
   await journeys.create({ journey: j, ownerId: SCENARIO_OWNER, itemVersion: 0 });

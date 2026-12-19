@@ -1,5 +1,5 @@
 import { isDemoRoute } from "./demo/demo-journey";
-import type { AlertRecord, DisclosureContext, Journey } from "@fog-mode/shared";
+import type { AlertRecord, DisclosureContext, Journey, RecoveryResult } from "@fog-mode/shared";
 import type { JourneyInput } from "@/lib/journey-schema";
 import type {
   AlertQuery,
@@ -32,6 +32,10 @@ export interface FogModeApi {
   chat(journeyId: string, message: string, context?: DisclosureContext): Promise<ChatMessage>;
   /** Ask for a fresh railway update now, if the quota allows. */
   refreshJourney(id: string): Promise<RefreshResult>;
+  /** The stored result of the last alternative-connection search. Never calls RailRadar. */
+  getAlternatives(id: string): Promise<{ result: RecoveryResult | null }>;
+  /** "Find alternatives": a search, approved by the backend's quota manager. */
+  findAlternatives(id: string): Promise<{ result: RecoveryResult }>;
   /** Identify a train from RailRadar's timetable, through the backend. */
   lookupTrain(trainNumber: string): Promise<TrainLookup>;
   /** Demo-only controls. */
