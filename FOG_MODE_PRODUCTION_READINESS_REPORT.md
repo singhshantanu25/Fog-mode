@@ -548,9 +548,13 @@ wording: no Simulate button, "Email alerts are switched off for now",
 "For email (not sent: alerts are off)" and "We don't have a map of
 Prayagraj Jn yet". The afternoon journey has since moved from At risk to
 Watch with 14 min spare. RailRadar now reports 15484 as 29 min late, and
-the engine counts 14 of those (the cautious credit). No recovery alert was
-sent, because recovery alerts fire only on a return to Clear. One small
-leftover: the "Why is my connection at risk?" button still shows at Watch.
+the engine counts 14 of those (the cautious credit). The improvement was
+held, not sent: a recovery notice goes out only once the better state has
+held for 3 minutes on fresh data, which is checked at the next update.
+(Correction: an earlier version of this note said recovery notices go out
+only on a return to Clear. That was wrong; a move to Watch is announced
+too, once confirmed.) One small leftover: the "Why is my connection at
+risk?" button still shows at Watch (fixed in v13).
 
 ### D.6 Live evidence still to collect
 
