@@ -30,7 +30,7 @@ type Filter = "monitoring" | "attention" | "finished" | "all";
 
 const FILTERS: Array<{ id: Filter; label: string }> = [
   { id: "monitoring", label: "Monitoring" },
-  { id: "attention", label: "Needs attention" },
+  { id: "attention", label: "At risk" },
   { id: "finished", label: "Finished" },
   { id: "all", label: "All" },
 ];
@@ -261,7 +261,7 @@ export default function MyJourneysPage() {
                     aria-selected={on}
                     onClick={() => setFilter(f.id)}
                     className={cn(
-                      "relative inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-3 text-sm font-medium transition-colors active:scale-95",
+                      "relative inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-3 text-sm font-medium whitespace-nowrap transition-colors active:scale-95",
                       on ? "text-white" : "text-muted-foreground hover:text-foreground",
                     )}
                   >

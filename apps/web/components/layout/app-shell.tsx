@@ -79,6 +79,15 @@ function useUnreadCount(): number {
 
 /* Sidebar ------------------------------------------------------------- */
 
+// The scenery fades in from the top and out towards the sidebar's right edge, so it never ends in a hard line.
+const SIDEBAR_FADE = "linear-gradient(180deg, transparent 0%, #000 45%), linear-gradient(90deg, #000 0%, #000 55%, transparent 100%)";
+const SIDEBAR_PHOTO_MASK: React.CSSProperties = {
+  WebkitMaskImage: SIDEBAR_FADE,
+  maskImage: SIDEBAR_FADE,
+  WebkitMaskComposite: "source-in",
+  maskComposite: "intersect",
+};
+
 function MonitoringList({ collapsed }: { collapsed: boolean }) {
   const { data, isPending } = useJourneys();
   const params = useSearchParams();
@@ -207,7 +216,7 @@ function Sidebar() {
         </div>
       )}
       <div className="relative mt-auto">
-        <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 h-[170px] [mask-image:linear-gradient(180deg,transparent_0%,#000_45%)]">
+        <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 h-[170px]" style={SIDEBAR_PHOTO_MASK}>
           <Photo src={MEDIA.viaduct} fallback={<SidebarScenery />} className="object-[50%_58%] grayscale-[0.35] !opacity-80" />
         </div>
         <ul className="relative flex flex-col gap-0.5 px-4 pb-[150px] xl:pb-[115px]">

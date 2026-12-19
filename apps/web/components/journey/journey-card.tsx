@@ -12,6 +12,8 @@ import { JourneyActionsMenu } from "@/components/journey/journey-actions";
 import { formatDay, formatRelative, formatTime } from "@/lib/format";
 import { useUI } from "@/lib/ui-store";
 import { cn } from "@/lib/utils";
+import { DataStateBadge, displayOf } from "@/components/journey/data-freshness";
+import { activeTrain } from "@/lib/home-status";
 import type { JourneySummary } from "@/types/api";
 
 const STATUS_LABEL = { MONITORING: "Monitoring", SCHEDULED: "Scheduled", COMPLETED: "Completed", CANCELLED: "Cancelled" };
@@ -38,6 +40,9 @@ export function JourneyCard({
   const active = j.status === "MONITORING";
   const meta = RISK_META[a.state];
   const observed = a.arrival.basis === "observed";
+  // Same rule as the overview: once the first train is in, the connecting train's data is what counts.
+  const arrived = Boolean(a.arrivalConfirmed);
+  const feed = activeTrain(summary.dataStatus);
 
   return (
     <motion.li
@@ -71,7 +76,13 @@ export function JourneyCard({
             </span>
           )}
           <span className="flex items-center gap-1 text-xs text-muted-foreground">
-            {active ? <FreshnessMark freshness={a.freshness} ageMinutes={a.dataAgeMinutes} compact className="text-xs" /> : formatDay(j.secondTrain.scheduledDeparture)}
+            {!active ? (
+              formatDay(j.secondTrain.scheduledDeparture)
+            ) : feed ? (
+              <DataStateBadge state={displayOf(feed)} />
+            ) : (
+              <FreshnessMark freshness={a.freshness} ageMinutes={a.dataAgeMinutes} compact className="text-xs" />
+            )}
             <ChevronDown className={cn("size-4 transition-transform duration-300", expanded && "rotate-180")} />
           </span>
         </div>
@@ -89,13 +100,17 @@ export function JourneyCard({
         {active ? (
           <dl className="mt-3 grid grid-cols-4 gap-2 text-xs">
             <div className="min-w-0">
-              <dt className="text-muted-foreground">Delay</dt>
-              <dd className={cn("font-mono text-sm font-bold tabular", a.arrival.delayMinutes > 15 ? "text-risk" : a.arrival.delayMinutes > 0 ? "text-watch" : "text-clear")}>
-                {observed ? <AnimatedNumber value={a.arrival.delayMinutes} format={signedMinutes} /> : "--"}
-              </dd>
+              <dt className="text-muted-foreground">{arrived ? "First train" : "Delay"}</dt>
+              {arrived ? (
+                <dd className="text-sm font-bold text-clear">Arrived</dd>
+              ) : (
+                <dd className={cn("font-mono text-sm font-bold tabular", a.arrival.delayMinutes > 15 ? "text-risk" : a.arrival.delayMinutes > 0 ? "text-watch" : "text-clear")}>
+                  {observed ? <AnimatedNumber value={a.arrival.delayMinutes} format={signedMinutes} /> : "--"}
+                </dd>
+              )}
             </div>
             <div className="min-w-0">
-              <dt className="text-muted-foreground">Arrives</dt>
+              <dt className="text-muted-foreground">{arrived ? "Arrived" : "Arrives"}</dt>
               <dd className="font-mono text-sm font-bold tabular">{formatTime(a.arrival.expected)}</dd>
             </div>
             <div className="min-w-0">
