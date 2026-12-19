@@ -3,15 +3,11 @@ import {
   buildRoute,
   locateTrain,
   type RouteStop,
-  DEMO_BOARDING_STATIONS,
-  DEMO_STATIONS,
   findStation,
   latestObservation,
   type AlertRecord,
   type Journey,
 } from "@fog-mode/shared";
-import { fromLocalInputValue } from "@/lib/format";
-import { journeyInputSchema, type JourneyInput } from "@/lib/journey-schema";
 import type {
   ActivityEntry,
   ActivityKind,
@@ -99,70 +95,11 @@ function findJourney(state: DemoState, id: string): Journey {
   return journey;
 }
 
-/** Every station the demo knows by name: boarding stations and junctions. */
-const KNOWN_STATIONS = [...DEMO_BOARDING_STATIONS, ...DEMO_STATIONS.map((s) => ({ code: s.code, name: s.name }))];
 
-function destinationRef(name: string) {
-  const known = KNOWN_STATIONS.find((s) => s.name.toLowerCase() === name.trim().toLowerCase() || s.code.toLowerCase() === name.trim().toLowerCase());
-  return known ?? { code: name.replace(/[^A-Za-z]/g, "").slice(0, 4).toUpperCase(), name };
-}
 
-function buildFromInput(input: JourneyInput, base?: Journey): Journey {
-  const now = nowIso();
-  const station = findStation(input.transferStationCode);
-  const boarding = input.boardingStationCode.toUpperCase();
-  return {
-    id: base?.id ?? newId("jrn"),
-    label: input.label || undefined,
-    firstTrain: {
-      number: input.firstTrainNumber,
-      name: input.firstTrainName || `Train ${input.firstTrainNumber}`,
-      boardingStation: {
-        code: boarding,
-        name:
-          KNOWN_STATIONS.find((s) => s.code === boarding)?.name ??
-          (base?.firstTrain.boardingStation.code === boarding ? base.firstTrain.boardingStation.name : boarding),
-      },
-      scheduledArrival: fromLocalInputValue(input.firstTrainArrival),
-    },
-    transferStation: { code: input.transferStationCode, name: station?.name ?? input.transferStationCode },
-    secondTrain: {
-      number: input.secondTrainNumber,
-      name: input.secondTrainName || `Train ${input.secondTrainNumber}`,
-      destination: destinationRef(input.destinationName),
-      scheduledDeparture: fromLocalInputValue(input.secondTrainDeparture),
-    },
-    expectedArrivalPlatform: input.expectedArrivalPlatform,
-    expectedDeparturePlatform: input.expectedDeparturePlatform,
-    preferences: {
-      stepFree: input.stepFree,
-      walkingPace: input.walkingPace,
-      safetyBufferMinutes: input.safetyBufferMinutes,
-      notifications: {
-        emailEnabled: input.emailEnabled,
-        email: input.emailEnabled ? input.email : undefined,
-        smsEnabled: input.smsEnabled,
-        phone: input.smsEnabled ? input.phone : undefined,
-        smsConsent: input.smsEnabled && input.smsConsent,
-      },
-    },
-    status: base?.status === "CANCELLED" || base?.status === "COMPLETED" ? base.status : "MONITORING",
-    createdAt: base?.createdAt ?? now,
-    updatedAt: now,
-    isDemo: true,
-    transferDelayMinutes: base?.transferDelayMinutes,
-  };
-}
 
-function validate(input: JourneyInput): JourneyInput {
-  const parsed = journeyInputSchema.safeParse(input);
-  if (!parsed.success) {
-    const fieldErrors: Record<string, string> = {};
-    for (const issue of parsed.error.issues) fieldErrors[issue.path.join(".")] = issue.message;
-    throw new ApiError("Some details need fixing.", 422, fieldErrors);
-  }
-  return parsed.data;
-}
+
+
 
 export class MockApi implements FogModeApi {
   readonly mode = "demo" as const;
@@ -191,27 +128,13 @@ export class MockApi implements FogModeApi {
     };
   }
 
-  async createJourney(input: JourneyInput): Promise<Journey> {
-    await latency();
-    const data = validate(input);
-    const state = readState();
-    const journey = buildFromInput(data);
-    state.journeys.unshift(journey);
-    evaluate(state, journey, nowIso(), "journey-change");
-    writeState(state);
-    return journey;
+  /** Exactly one demo journey exists; new journeys are real and use the live app. */
+  async createJourney(): Promise<Journey> {
+    throw new ApiError("The demo has one invented journey and can't add more. Plan a real journey from the live app.", 400);
   }
 
-  async updateJourney(id: string, input: JourneyInput): Promise<Journey> {
-    await latency();
-    const data = validate(input);
-    const state = readState();
-    const existing = findJourney(state, id);
-    const updated = buildFromInput(data, existing);
-    state.journeys = state.journeys.map((j) => (j.id === id ? updated : j));
-    if (updated.status === "MONITORING") evaluate(state, updated, nowIso(), "journey-change");
-    writeState(state);
-    return updated;
+  async updateJourney(): Promise<Journey> {
+    throw new ApiError("The demo journey can't be edited. Plan a real journey from the live app.", 400);
   }
 
   async cancelJourney(id: string): Promise<Journey> {

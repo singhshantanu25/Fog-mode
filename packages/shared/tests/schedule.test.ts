@@ -4,7 +4,7 @@
  * real trains or stations and are never shown in the product.
  */
 import { describe, expect, it } from "vitest";
-import { findInterchanges, parseRunDays, planConnection, type TrainSchedule } from "../src";
+import { buildRoute, findInterchanges, parseRunDays, planConnection, type TrainSchedule } from "../src";
 
 const first: TrainSchedule = {
   number: "90001",
@@ -122,5 +122,32 @@ describe("planConnection", () => {
     const noTimes: TrainSchedule = { ...second, stops: second.stops.map((s) => ({ ...s, departure: undefined })) };
     const r = planConnection({ first, second: noTimes, boardingCode: "XA", transferCode: "XC", journeyDate: "2026-12-23" });
     expect(r.issues.map((i) => i.code)).toContain("TRANSFER_NOT_ON_SECOND_ROUTE");
+  });
+});
+
+describe("buildRoute from timetables", () => {
+  const journey = {
+    id: "j", status: "MONITORING", isDemo: false, createdAt: "", updatedAt: "",
+    firstTrain: { number: "90001", name: "One", boardingStation: { code: "XA", name: "Alpha Jn" }, scheduledArrival: "2026-12-23T21:00:00.000Z", startDate: "2026-12-23" },
+    transferStation: { code: "XC", name: "Charlie Jn" },
+    secondTrain: { number: "90002", name: "Two", destination: { code: "XF", name: "Foxtrot" }, scheduledDeparture: "2026-12-23T21:45:00.000Z", startDate: "2026-12-23" },
+    preferences: { stepFree: false, walkingPace: "normal", safetyBufferMinutes: 5, notifications: { emailEnabled: false, smsEnabled: false, smsConsent: false } },
+  } as const;
+
+  it("draws every timetable halt with its real time, and no demo stops", () => {
+    const r = buildRoute(structuredClone(journey) as never, 0, { first, second });
+    expect(r.basis).toBe("timetable");
+    expect(r.stops.map((s) => [s.code, s.role])).toEqual([
+      ["XA", "origin"], ["XB", "intermediate"], ["XC", "transfer"], ["XCR", "intermediate"], ["XF", "destination"],
+    ]);
+    expect(r.firstDeparture).toBe("2026-12-23T14:30:00.000Z"); // 20:00 IST
+    expect(r.stops[1]!.scheduled).toBe("2026-12-23T17:40:00.000Z"); // Bravo 23:10 IST
+    expect(r.secondArrival).toBe("2026-12-24T03:30:00.000Z"); // Foxtrot 09:00 IST
+  });
+
+  it("a live journey with no timetable shows only its own stations", () => {
+    const r = buildRoute({ ...structuredClone(journey), firstTrain: { ...journey.firstTrain, boardingStation: { code: "NDLS", name: "New Delhi" } }, transferStation: { code: "PRYJ", name: "Prayagraj Jn" } } as never);
+    expect(r.basis).toBe("unknown");
+    expect(r.stops.filter((s) => s.role === "intermediate")).toEqual([]);
   });
 });

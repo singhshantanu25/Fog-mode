@@ -1,6 +1,4 @@
 import {
-  DEMO_BOARDING_STATIONS,
-  DEMO_STATIONS,
   istLocalToIso,
   type ConnectionPlan,
   type TrainSchedule,
@@ -10,25 +8,22 @@ import {
 } from "@fog-mode/shared";
 import { HttpError } from "../lib/http";
 
-/** Station names we can show without a lookup. Unknown codes show as the code. */
-const KNOWN_STATIONS = [
-  ...DEMO_BOARDING_STATIONS,
-  ...DEMO_STATIONS.map((s) => ({ code: s.code, name: s.name })),
-];
-
+/**
+ * Without a timetable (local mock provider only) we know just the code the
+ * passenger chose, so the code is shown as the name. With a timetable,
+ * applyTimetable replaces it with the real station name.
+ */
 function stationName(code: string): string {
-  return KNOWN_STATIONS.find((s) => s.code === code)?.name ?? code;
+  return code;
 }
 
 /**
  * A destination typed by hand (journeys saved without timetable checks).
  * We don't know its station code, so none is made up: the code is left
- * empty unless the name matches a station we know.
+ * empty.
  */
 function destinationRef(name: string) {
-  const n = name.trim().toLowerCase();
-  const known = KNOWN_STATIONS.find((s) => s.name.toLowerCase() === n || s.code.toLowerCase() === n);
-  return known ?? { code: "", name: name.trim() };
+  return { code: "", name: name.trim() };
 }
 
 /**

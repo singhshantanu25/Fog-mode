@@ -106,30 +106,3 @@ export function findStation(code: string | undefined): StationLayout | undefined
   if (!code) return undefined;
   return DEMO_STATIONS.find((s) => s.code === code.toUpperCase());
 }
-
-/** A small DEMO catalogue so the journey form can suggest names. */
-export const DEMO_TRAINS: Array<{ number: string; name: string }> = [
-  { number: "12417", name: "Prayagraj Express" },
-  { number: "15159", name: "Sarnath Express" },
-  { number: "12034", name: "Kanpur Shatabdi" },
-  { number: "15004", name: "Chauri Chaura Express" },
-  { number: "12381", name: "Poorva Express" },
-  { number: "13009", name: "Doon Express" },
-  { number: "12230", name: "Lucknow Mail" },
-  { number: "15707", name: "Amrapali Express" },
-  { number: "12553", name: "Vaishali Express" },
-  { number: "14005", name: "Lichchavi Express" },
-];
-
-export const DEMO_BOARDING_STATIONS: Array<{ code: string; name: string }> = [
-  { code: "NDLS", name: "New Delhi" },
-  { code: "ANVT", name: "Anand Vihar Terminal" },
-  { code: "HWH", name: "Howrah Jn" },
-  { code: "BSB", name: "Varanasi Jn" },
-  { code: "GKP", name: "Gorakhpur Jn" },
-  { code: "PNBE", name: "Patna Jn" },
-  { code: "JP", name: "Jaipur Jn" },
-  { code: "ASR", name: "Amritsar Jn" },
-  { code: "DDN", name: "Dehradun" },
-  { code: "MFP", name: "Muzaffarpur Jn" },
-];

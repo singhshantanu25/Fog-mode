@@ -247,6 +247,13 @@ describe("API: train lookup, interchanges and checked journeys", () => {
     expect(j.timetable).toMatchObject({ provider: "TEST", runDaysChecked: true });
   });
 
+  it("POST /journeys never stores a demo journey, whatever the request says", async () => {
+    const res = await makeApiHandler(deps())(route("POST /journeys", { body: { ...timetableInput(), isDemo: true, id: "jrn_demo" } }));
+    const j = body(res).data;
+    expect(j.isDemo).toBe(false);
+    expect(j.id).not.toBe("jrn_demo");
+  });
+
   it("POST /journeys refuses a station that isn't on the route, naming the field", async () => {
     const res = await makeApiHandler(deps())(route("POST /journeys", { body: timetableInput({ transferStationCode: "XCR" }) }));
     expect(res.statusCode).toBe(422);

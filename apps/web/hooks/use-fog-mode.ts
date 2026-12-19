@@ -2,14 +2,22 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { getApi, type FogModeApi } from "@/services/api";
+import { apiModeFromEnv, getApi, type FogModeApi } from "@/services/api";
+import { isDemoRoute } from "@/services/demo/demo-journey";
 import type { JourneyInput } from "@/lib/journey-schema";
 import type { AlertQuery, SimulationAction, SimulationSource } from "@/types/api";
 
+/** Demo and live data never share a cache entry. */
+const scope = () => (isDemoRoute() ? "demo" : "live");
+
 export const queryKeys = {
-  journeys: ["journeys"] as const,
-  journey: (id: string) => ["journeys", id] as const,
-  alerts: (q: AlertQuery = {}) => ["alerts", q] as const,
+  get journeys() {
+    return [scope(), "journeys"] as const;
+  },
+  journey: (id: string) => [scope(), "journeys", id] as const,
+  alerts: (q: AlertQuery = {}) => [scope(), "alerts", q] as const,
+  allJourneys: () => [scope(), "journeys"] as const,
+  allAlerts: () => [scope(), "alerts"] as const,
 };
 
 /** Re-read data on this interval so freshness, ages and risk stay current. */
@@ -45,8 +53,8 @@ function useInvalidateAll() {
   const qc = useQueryClient();
   return () =>
     Promise.all([
-      qc.invalidateQueries({ queryKey: ["journeys"] }),
-      qc.invalidateQueries({ queryKey: ["alerts"] }),
+      qc.invalidateQueries({ queryKey: queryKeys.allJourneys() }),
+      qc.invalidateQueries({ queryKey: queryKeys.allAlerts() }),
     ]);
 }
 
@@ -81,8 +89,8 @@ export function useDeleteJourney() {
     onSuccess: (_d, id) => {
       qc.removeQueries({ queryKey: queryKeys.journey(id) });
       return Promise.all([
-        qc.invalidateQueries({ queryKey: ["journeys"] }),
-        qc.invalidateQueries({ queryKey: ["alerts"] }),
+        qc.invalidateQueries({ queryKey: queryKeys.allJourneys() }),
+        qc.invalidateQueries({ queryKey: queryKeys.allAlerts() }),
       ]);
     },
   });
@@ -100,7 +108,7 @@ export function useMarkAlertsRead() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async (ids?: string[]) => (await getApi()).markAlertsRead(ids),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["alerts"] }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: queryKeys.allAlerts() }),
   });
 }
 
@@ -135,8 +143,8 @@ export function useDemoFeed(enabled: boolean, everyMs = 20_000) {
       await api.simulate(pick.journey.id, delta === 0 ? { type: "CONFIRM_UPDATE" } : { type: "DELAY_CHANGE", deltaMinutes: delta }, "DEMO_FEED");
       if (cancelled) return;
       await Promise.all([
-        qc.invalidateQueries({ queryKey: ["journeys"] }),
-        qc.invalidateQueries({ queryKey: ["alerts"] }),
+        qc.invalidateQueries({ queryKey: queryKeys.allJourneys() }),
+        qc.invalidateQueries({ queryKey: queryKeys.allAlerts() }),
       ]);
     };
     const first = window.setTimeout(step, 6_000);
@@ -184,8 +192,8 @@ export function useMonitoringTicker() {
       if (cancelled || !api.supportsSimulation) return;
       await api.monitoringTick();
       await Promise.all([
-        qc.invalidateQueries({ queryKey: ["journeys"] }),
-        qc.invalidateQueries({ queryKey: ["alerts"] }),
+        qc.invalidateQueries({ queryKey: queryKeys.allJourneys() }),
+        qc.invalidateQueries({ queryKey: queryKeys.allAlerts() }),
       ]);
     };
     void tick();
@@ -227,4 +235,24 @@ export function useTrainLookup(trainNumber: string | undefined) {
     gcTime: 60 * 60_000,
     retry: false,
   });
+}
+
+/**
+ * Both trains' timetables for drawing a journey's route. Live journeys only:
+ * the backend serves them from its cache, so a page view rarely costs a
+ * RailRadar call. Undefined until both are loaded (or if either fails).
+ */
+export function useRouteTimetables(journey: { isDemo: boolean; firstTrain: { number: string }; secondTrain: { number: string } }) {
+  const enabled = !journey.isDemo && apiModeFromEnv() === "live";
+  const opts = (n: string) => ({
+    queryKey: ["train", n],
+    queryFn: async () => (await getApi()).lookupTrain(n),
+    enabled,
+    staleTime: Infinity,
+    gcTime: 60 * 60_000,
+    retry: 1,
+  });
+  const a = useQuery(opts(journey.firstTrain.number));
+  const b = useQuery(opts(journey.secondTrain.number));
+  return a.data && b.data ? { first: a.data.schedule, second: b.data.schedule } : undefined;
 }

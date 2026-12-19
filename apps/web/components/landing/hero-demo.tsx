@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { BellRing, PauseCircle } from "lucide-react";
 import {
+  addMinutes,
   assessRisk,
   emptyAlertMemory,
   evaluateAlerts,
@@ -11,41 +12,15 @@ import {
   type Journey,
   type TrainObservation,
 } from "@fog-mode/shared";
+import { DEMO_SPEC, demoJourney } from "@/services/demo/demo-journey";
 import { ConnectionGap, RiskIndicator } from "@/components/journey/connection-summary";
 import { RISK_COLOR, SignalHead } from "@/components/signal/signal";
 import { formatTime } from "@/lib/format";
 import { PASSENGER_STATUS, connectionVerdict } from "@/lib/passenger";
 
-/* A fixed, simulated example: 06:10 IST, 35 min before arrival. */
+/* The demo journey (invented trains 00001/00002), frozen 35 min before arrival. */
 const NOW = "2026-12-18T00:40:00.000Z";
-const JOURNEY: Journey = {
-  id: "landing_demo",
-  firstTrain: {
-    number: "12417",
-    name: "Prayagraj Express",
-    boardingStation: { code: "NDLS", name: "New Delhi" },
-    scheduledArrival: "2026-12-18T01:15:00.000Z",
-  },
-  transferStation: { code: "PRYJ", name: "Prayagraj Jn" },
-  secondTrain: {
-    number: "15159",
-    name: "Sarnath Express",
-    destination: { code: "BSB", name: "Varanasi Jn" },
-    scheduledDeparture: "2026-12-18T02:05:00.000Z",
-  },
-  expectedArrivalPlatform: "4",
-  expectedDeparturePlatform: "7",
-  preferences: {
-    stepFree: false,
-    walkingPace: "normal",
-    safetyBufferMinutes: 5,
-    notifications: { emailEnabled: true, email: "demo@example.com", smsEnabled: false, smsConsent: false },
-  },
-  status: "MONITORING",
-  createdAt: NOW,
-  updatedAt: NOW,
-  isDemo: true,
-};
+const JOURNEY: Journey = demoJourney(addMinutes(NOW, -DEMO_SPEC.t1.arrive + 35));
 const LAYOUT = findStation("PRYJ");
 
 function observation(delay: number, age: number): TrainObservation {
@@ -54,7 +29,7 @@ function observation(delay: number, age: number): TrainObservation {
     observationId: `demo_${delay}_${age}`,
     journeyId: JOURNEY.id,
     kind: "ARRIVAL_STATUS",
-    trainNumber: "12417",
+    trainNumber: JOURNEY.firstTrain.number,
     stationCode: "PRYJ",
     delayMinutes: delay,
     observedAt: at,
@@ -112,9 +87,10 @@ export function HeroDemo() {
     <div className="overflow-hidden rounded-2xl border border-white/10 bg-navy-850/80 text-rail-foreground shadow-float backdrop-blur-xl">
       <div className="flex items-center justify-between border-b border-rail-border px-5 py-3 text-sm">
         <span className="font-semibold">
-          <span className="font-mono tabular">12417</span> into Prayagraj Jn, then <span className="font-mono tabular">15159</span>
+          <span className="font-mono tabular">{JOURNEY.firstTrain.number}</span> into {JOURNEY.transferStation.name}, then{" "}
+          <span className="font-mono tabular">{JOURNEY.secondTrain.number}</span>
         </span>
-        <span className="rounded-full bg-[#2b2550] px-2.5 py-0.5 text-xs font-semibold text-[#cfc4ff]">Simulated example</span>
+        <span className="rounded-full bg-[#2b2550] px-2.5 py-0.5 text-xs font-semibold text-[#cfc4ff]">DEMO: invented trains</span>
       </div>
 
       <div className="px-5 pb-2 pt-5" aria-live="polite">

@@ -1,11 +1,12 @@
-import { addMinutes, toMs } from "./time";
+import { addMinutes, istDate, toMs } from "./time";
+import { addDays, istInstant, type ScheduleStop, type TrainSchedule } from "./schedule";
 import type { Journey, LocationStatus } from "./types";
 
 /**
- * DEMO route geometry for the strip map. Station names are real places on
- * these lines, but the run times and the order shown are illustrative: they
- * are not timetable data and the UI labels them as demo data. A real
- * timetable provider replaces this table in a later phase.
+ * Route model for the strip map. Live journeys are drawn from the
+ * provider's timetables (timetableRoute). The DEMO geometry below is only
+ * used for the single demo journey: its station names are real places on
+ * these lines, but its run times are illustrative, not timetable data.
  */
 
 export interface DemoLeg {
@@ -169,8 +170,15 @@ export interface RouteModel {
   stops: RouteStop[];
   /** Position of the transfer station, 0 to 1. */
   transferAt: number;
-  /** True when no demo geometry exists for a leg and stops are omitted. */
+  /** True when intermediate stops are omitted (no timetable for a leg). */
   approximate: boolean;
+  /**
+   * Where the stops and times come from. "timetable": the provider's
+   * timetables for both trains. "demo": the illustrative demo legs (demo
+   * journeys only). "unknown": no timetable could be loaded, so only the
+   * journey's own stations are shown and no position is estimated.
+   */
+  basis: "timetable" | "demo" | "unknown";
   firstDeparture: string;
   secondArrival: string;
 }
@@ -180,11 +188,16 @@ export interface RouteModel {
  * the part being monitored gets the room. Times for intermediate stops are
  * interpolated from the demo run time, so they are illustrative only.
  */
-export function buildRoute(journey: Journey, delayMinutes = 0): RouteModel {
+export function buildRoute(journey: Journey, delayMinutes = 0, timetables?: { first: TrainSchedule; second: TrainSchedule }): RouteModel {
+  if (timetables) {
+    const real = timetableRoute(journey, delayMinutes, timetables.first, timetables.second);
+    if (real) return real;
+  }
   const t1 = journey.firstTrain;
   const t2 = journey.secondTrain;
-  const leg1 = findDemoLeg(t1.boardingStation.code, journey.transferStation.code);
-  const leg2 = findDemoLeg(journey.transferStation.code, t2.destination.code);
+  // Demo geometry is only ever drawn for demo journeys.
+  const leg1 = journey.isDemo ? findDemoLeg(t1.boardingStation.code, journey.transferStation.code) : undefined;
+  const leg2 = journey.isDemo ? findDemoLeg(journey.transferStation.code, t2.destination.code) : undefined;
   const leg1Minutes = leg1?.minutes ?? DEFAULT_LEG_MINUTES;
   const leg2Minutes = leg2?.minutes ?? DEFAULT_LEG_MINUTES;
   const firstDeparture = t1.scheduledDeparture ?? addMinutes(t1.scheduledArrival, -leg1Minutes);
@@ -244,7 +257,58 @@ export function buildRoute(journey: Journey, delayMinutes = 0): RouteModel {
     },
   ];
 
-  return { stops, transferAt: split, approximate: !leg1 || !leg2, firstDeparture, secondArrival };
+  return { stops, transferAt: split, approximate: !leg1 || !leg2, basis: journey.isDemo ? "demo" : "unknown", firstDeparture, secondArrival };
+}
+
+/**
+ * The route from both trains' timetables: every halt between boarding and
+ * the change, and between the change and the destination, at its timetable
+ * time. Positions follow timetable time, so the drawing is to scale in time.
+ * Returns undefined if a station isn't on its train's timetable.
+ */
+export function timetableRoute(journey: Journey, delayMinutes: number, first: TrainSchedule, second: TrainSchedule): RouteModel | undefined {
+  const idx = (s: TrainSchedule, code: string) => s.stops.findIndex((x) => x.code === code.toUpperCase());
+  const b = idx(first, journey.firstTrain.boardingStation.code);
+  const x1 = idx(first, journey.transferStation.code);
+  const x2 = idx(second, journey.transferStation.code);
+  const d = journey.secondTrain.destination.code ? idx(second, journey.secondTrain.destination.code) : second.stops.length - 1;
+  if (b < 0 || x1 <= b || x2 < 0 || d <= x2) return undefined;
+  const transferStop = first.stops[x1]!;
+  const start1 =
+    journey.firstTrain.startDate ?? addDays(istDate(journey.firstTrain.scheduledArrival), -(transferStop.arrivalDayOffset ?? 0));
+  const start2 =
+    journey.secondTrain.startDate ?? addDays(istDate(journey.secondTrain.scheduledDeparture), -(second.stops[x2]!.departureDayOffset ?? 0));
+  const at = (start: string, st: ScheduleStop, which: "arrival" | "departure") => {
+    const time = st[which] ?? st[which === "arrival" ? "departure" : "arrival"];
+    const off = (which === "arrival" ? st.arrivalDayOffset : st.departureDayOffset) ?? st.arrivalDayOffset ?? st.departureDayOffset ?? 0;
+    return time ? istInstant(addDays(start, off), time) : undefined;
+  };
+  const firstDeparture = at(start1, first.stops[b]!, "departure");
+  const secondArrival = at(start2, second.stops[d]!, "arrival");
+  if (!firstDeparture || !secondArrival) return undefined;
+  const t1Arr = journey.firstTrain.scheduledArrival;
+  const t2Dep = journey.secondTrain.scheduledDeparture;
+  const split = 0.62;
+  const share = (t: string, from: string, to: string) => Math.min(1, Math.max(0, (toMs(t) - toMs(from)) / Math.max(1, toMs(to) - toMs(from))));
+  const leg1 = first.stops.slice(b + 1, x1).flatMap((st): RouteStop[] => {
+    const scheduled = at(start1, st, "arrival");
+    if (!scheduled) return [];
+    const f = share(scheduled, firstDeparture, t1Arr);
+    return [{ code: st.code, name: st.name, role: "intermediate", leg: 1, position: Number((f * split).toFixed(4)), scheduled, expected: addMinutes(scheduled, Math.round(delayMinutes * f)) }];
+  });
+  const leg2 = second.stops.slice(x2 + 1, d).flatMap((st): RouteStop[] => {
+    const scheduled = at(start2, st, "arrival");
+    if (!scheduled) return [];
+    return [{ code: st.code, name: st.name, role: "intermediate", leg: 2, position: Number((split + share(scheduled, t2Dep, secondArrival) * (1 - split)).toFixed(4)), scheduled }];
+  });
+  const stops: RouteStop[] = [
+    { code: first.stops[b]!.code, name: first.stops[b]!.name, role: "origin", leg: 1, position: 0, scheduled: firstDeparture },
+    ...leg1,
+    { code: journey.transferStation.code, name: journey.transferStation.name, role: "transfer", leg: 1, position: split, scheduled: t1Arr, expected: addMinutes(t1Arr, delayMinutes) },
+    ...leg2,
+    { code: second.stops[d]!.code, name: second.stops[d]!.name, role: "destination", leg: 2, position: 1, scheduled: secondArrival },
+  ];
+  return { stops, transferAt: split, approximate: false, basis: "timetable", firstDeparture, secondArrival };
 }
 
 /**

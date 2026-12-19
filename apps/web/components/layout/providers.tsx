@@ -1,11 +1,31 @@
 "use client";
 
-import { useState } from "react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { useEffect, useRef, useState } from "react";
+import { usePathname } from "next/navigation";
+import { QueryClient, QueryClientProvider, useQueryClient } from "@tanstack/react-query";
 import { MotionConfig } from "motion/react";
 import { Toaster } from "sonner";
 import { TooltipProvider } from "@/components/ui/misc";
 import { UIProvider } from "@/lib/ui-store";
+
+/**
+ * The demo page and the live app keep separate data. Moving between them
+ * empties the cache, so the demo journey can never show up as a real one
+ * (or a real one inside the demo) for even a moment.
+ */
+function DemoScopeGuard() {
+  const pathname = usePathname();
+  const client = useQueryClient();
+  const scope = pathname?.startsWith("/demo") ? "demo" : "live";
+  const last = useRef(scope);
+  useEffect(() => {
+    if (last.current !== scope) {
+      client.clear();
+      last.current = scope;
+    }
+  }, [scope, client]);
+  return null;
+}
 
 export function Providers({ children }: { children: React.ReactNode }) {
   const [client] = useState(
@@ -18,6 +38,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
   );
   return (
     <QueryClientProvider client={client}>
+      <DemoScopeGuard />
       {/* "user" follows the operating system's reduced-motion setting. */}
       <MotionConfig reducedMotion="user">
         <UIProvider>

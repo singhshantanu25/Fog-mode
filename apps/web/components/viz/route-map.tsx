@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { ArrowLeftRight, Clock4, MapPin, TrainFront, X } from "lucide-react";
+import { useRouteTimetables } from "@/hooks/use-fog-mode";
 import { buildRoute, trainProgress, type Journey, type RiskAssessment, type RouteStop } from "@fog-mode/shared";
 import { RISK_COLOR, RISK_META } from "@/components/signal/signal";
 import { formatRelative, formatTime } from "@/lib/format";
@@ -41,7 +42,8 @@ const ROLE_LABEL = {
 export function RouteMap({ journey: j, assessment: a, now, className }: Props) {
   const reduce = useReducedMotion();
   const active = j.status === "MONITORING";
-  const route = useMemo(() => buildRoute(j, a.arrival.delayMinutes), [j, a.arrival.delayMinutes]);
+  const timetables = useRouteTimetables(j);
+  const route = useMemo(() => buildRoute(j, a.arrival.delayMinutes, timetables), [j, a.arrival.delayMinutes, timetables]);
   const expectedMs = Date.parse(a.arrival.expected);
   const arrived = active && now >= expectedMs;
   const progress = active ? trainProgress(route, a.arrival.expected, now) : j.status === "COMPLETED" ? 1 : 0;

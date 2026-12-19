@@ -63,8 +63,11 @@ export default function LandingPage() {
           <a href="#signals" className="hidden rounded-md px-3 py-2 text-sm font-medium hover:bg-surface-hover sm:block">
             Risk states
           </a>
+          <a href="/demo/" className="hidden rounded-md px-3 py-2 text-sm font-medium hover:bg-surface-hover sm:block">
+            Demo journey
+          </a>
           <Button asChild variant="secondary" size="sm">
-            <Link href="/dashboard/">Open the demo</Link>
+            <Link href="/dashboard/">Your journeys</Link>
           </Button>
         </nav>
       </header>
@@ -84,13 +87,12 @@ export default function LandingPage() {
                 <Link href="/journeys/new/">Plan a journey</Link>
               </Button>
               <Button asChild size="lg" variant="secondary">
-                <Link href="/dashboard/">{apiModeFromEnv() === "live" ? "Open your journeys" : "Explore the demo journeys"}</Link>
+                <a href="/demo/">See the demo journey</a>
               </Button>
             </div>
             <p className="mt-6 text-sm text-muted-foreground">
-              {apiModeFromEnv() === "live"
-                ? "The preview above uses demo data. Journeys you add are watched with live updates from RailRadar, an independent service, not Indian Railways."
-                : "Everything on this site uses simulated train data. Nothing shown is live railway information."}
+              The example here is Fog Mode&apos;s one demo journey, with invented trains 00001 and 00002. Journeys you add are watched with live updates
+              from RailRadar, an independent service, not Indian Railways.
             </p>
           </Reveal>
           <Reveal delay={0.15}>

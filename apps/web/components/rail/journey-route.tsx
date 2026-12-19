@@ -18,6 +18,7 @@ import { formatDuration, formatRelative, formatTime } from "@/lib/format";
 import { expand } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import { apiModeFromEnv } from "@/services/api";
+import { useRouteTimetables } from "@/hooks/use-fog-mode";
 
 /* Generic line -------------------------------------------------------------- */
 
@@ -167,9 +168,11 @@ const PHASE_TEXT = {
 } as const;
 
 export function useTrainLocation(journey: Journey, a: RiskAssessment, now: number, location?: TrainObservation) {
-  const route = useMemo(() => buildRoute(journey, a.arrival.delayMinutes), [journey, a.arrival.delayMinutes]);
+  const timetables = useRouteTimetables(journey);
+  const route = useMemo(() => buildRoute(journey, a.arrival.delayMinutes, timetables), [journey, a.arrival.delayMinutes, timetables]);
   const loc: TrainLocation | null = useMemo(() => {
-    if (journey.status !== "MONITORING") return null;
+    // No position without the timetable: we'd only be guessing.
+    if (journey.status !== "MONITORING" || route.basis === "unknown") return null;
     return locateTrain(route, a.arrival.expected, now, location?.stationCode ? { stationCode: location.stationCode, locationStatus: location.locationStatus, observedAt: location.observedAt } : undefined);
     // `now` ticks every second; position is cheap to compute.
   }, [route, a.arrival.expected, now, location, journey.status]);
@@ -178,7 +181,10 @@ export function useTrainLocation(journey: Journey, a: RiskAssessment, now: numbe
 
 /** One plain sentence about where the first train is. */
 export function trainStatusText(loc: TrainLocation | null, journey: Journey, a: RiskAssessment): string {
-  if (!loc) return journey.status === "COMPLETED" ? "Journey finished" : "Not being monitored";
+  if (!loc) {
+    if (journey.status === "MONITORING") return "Position not shown until the timetable loads";
+    return journey.status === "COMPLETED" ? "Journey finished" : "Not being monitored";
+  }
   const late =
     a.arrival.basis !== "observed"
       ? "no running status yet"
@@ -246,12 +252,15 @@ export function JourneyRoute({
   const label = (s: LineStop, vertical = false) => {
     if (s.kind === "origin") {
       const left = now >= Date.parse(firstDep.scheduled);
+      const known = route.basis !== "unknown" || Boolean(j.firstTrain.scheduledDeparture);
       return (
         <>
           <p className="max-w-[11rem] truncate text-sm font-bold sm:max-w-none">{s.name}</p>
-          <p className="text-xs text-muted-foreground">
-            {left ? "Departed" : "Departs"} <span className="font-mono tabular text-foreground">{formatTime(firstDep.scheduled)}</span>
-          </p>
+          {known ? (
+            <p className="text-xs text-muted-foreground">
+              {left ? "Departed" : "Departs"} <span className="font-mono tabular text-foreground">{formatTime(firstDep.scheduled)}</span>
+            </p>
+          ) : null}
         </>
       );
     }
@@ -280,9 +289,11 @@ export function JourneyRoute({
     return (
       <>
         <p className="max-w-[11rem] truncate text-sm font-bold sm:max-w-none">{s.name}</p>
-        <p className="text-xs text-muted-foreground">
-          Arrives <span className="font-mono tabular text-foreground">{formatTime(dest.scheduled)}</span>
-        </p>
+        {route.basis !== "unknown" || j.secondTrain.scheduledArrival ? (
+          <p className="text-xs text-muted-foreground">
+            Arrives <span className="font-mono tabular text-foreground">{formatTime(dest.scheduled)}</span>
+          </p>
+        ) : null}
       </>
     );
   };
@@ -392,7 +403,7 @@ export function JourneyRoute({
       <AnimatePresence initial={false}>
         {showAll ? (
           <motion.div key="stops" variants={expand} initial="collapsed" animate="open" exit="collapsed" className="overflow-hidden">
-            <AllStops stops={route.stops} loc={loc} now={now} journey={j} />
+            <AllStops stops={route.stops} basis={route.basis} loc={loc} now={now} journey={j} />
           </motion.div>
         ) : null}
       </AnimatePresence>
@@ -400,14 +411,16 @@ export function JourneyRoute({
       <p className="mt-2 flex items-start gap-1.5 text-[11px] text-subtle-foreground">
         <Info className="mt-px size-3 shrink-0" />
         {apiModeFromEnv() === "live"
-          ? "The train's position is estimated from the timetable and the latest RailRadar update. It is not GPS tracking."
+          ? route.basis === "unknown"
+            ? "No position is shown because the timetable couldn't be loaded."
+            : "The train's position is estimated from the timetable and the latest RailRadar update. It is not GPS tracking."
           : "Demo data: the train's position is estimated from the timetable and simulated updates. It is not live tracking."}
       </p>
     </section>
   );
 }
 
-function AllStops({ stops, loc, now, journey: j }: { stops: RouteStop[]; loc: TrainLocation | null; now: number; journey: Journey }) {
+function AllStops({ stops, basis, loc, journey: j }: { stops: RouteStop[]; basis: "timetable" | "demo" | "unknown"; loc: TrainLocation | null; now: number; journey: Journey }) {
   return (
     <div className="mt-3 grid gap-4 rounded-xl border border-border bg-navy-950/40 p-4 sm:grid-cols-2">
       {[1, 2].map((leg) => (
@@ -448,7 +461,11 @@ function AllStops({ stops, loc, now, journey: j }: { stops: RouteStop[]; loc: Tr
         </div>
       ))}
       <p className="text-[11px] text-subtle-foreground sm:col-span-2">
-        Times at stops on the way are illustrative demo estimates, not a timetable. {now ? "" : ""}
+        {basis === "timetable"
+          ? "Stops and times are RailRadar's timetable, with the first train's reported delay added where it is running late."
+          : basis === "demo"
+            ? "Demo data: times at stops on the way are illustrative, not a timetable."
+            : "The timetable couldn't be loaded, so only your own stations are shown."}
       </p>
     </div>
   );

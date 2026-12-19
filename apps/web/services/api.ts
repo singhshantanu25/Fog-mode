@@ -1,3 +1,4 @@
+import { isDemoRoute } from "./demo/demo-journey";
 import type { AlertRecord, Journey } from "@fog-mode/shared";
 import type { JourneyInput } from "@/lib/journey-schema";
 import type {
@@ -48,8 +49,18 @@ export class ApiError extends Error {
 }
 
 let instance: FogModeApi | null = null;
+let demoInstance: FogModeApi | null = null;
 
 export async function getApi(): Promise<FogModeApi> {
+  // The demo page uses its own browser-only API, never the live one, so the
+  // demo journey can't reach the backend and live data can't reach the demo.
+  if (isDemoRoute()) {
+    if (!demoInstance) {
+      const { MockApi } = await import("./mock/mock-api");
+      demoInstance = new MockApi();
+    }
+    return demoInstance;
+  }
   if (instance) return instance;
   const base = process.env.NEXT_PUBLIC_API_BASE_URL?.trim();
   const forceMocks = process.env.NEXT_PUBLIC_USE_MOCKS !== "false";
@@ -64,6 +75,7 @@ export async function getApi(): Promise<FogModeApi> {
 }
 
 export function apiModeFromEnv(): "demo" | "live" {
+  if (isDemoRoute()) return "demo";
   const base = process.env.NEXT_PUBLIC_API_BASE_URL?.trim();
   return base && process.env.NEXT_PUBLIC_USE_MOCKS === "false" ? "live" : "demo";
 }

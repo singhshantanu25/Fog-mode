@@ -22,7 +22,8 @@ describe("buildJourney", () => {
     expect(j.isDemo).toBe(false);
     expect(j.firstTrain.scheduledArrival).toBe("2026-12-20T05:30:00.000Z");
     expect(j.secondTrain.scheduledDeparture).toBe("2026-12-20T06:20:00.000Z");
-    expect(j.transferStation.name).toBe("Prayagraj Jn");
+    // Without a timetable (mock provider only) the code is shown; no name is made up.
+    expect(j.transferStation).toEqual({ code: "PRYJ", name: "PRYJ" });
     expect(j.status).toBe("MONITORING");
   });
   it("accepts a plain 10-digit mobile number (fixed regex)", () => {

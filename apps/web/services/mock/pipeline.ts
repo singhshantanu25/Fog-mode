@@ -32,7 +32,7 @@ export interface DemoState {
   activity: ActivityEntry[];
 }
 
-export const STATE_VERSION = 5;
+export const STATE_VERSION = 6; // 6: one demo journey only
 
 export function newId(prefix: string): string {
   const raw =
