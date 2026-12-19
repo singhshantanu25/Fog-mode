@@ -56,11 +56,11 @@ export function AuthFrame({ title, lead, children, footer }: { title: string; le
           <BrandLockup size="sm" />
         </Link>
         <Link
-          href="/demo/"
+          href="/replay/"
           className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-[0.92rem] font-semibold text-charcoal-800 outline-none hover:text-foreground focus-visible:shadow-[0_0_0_2px_var(--signal-500)]"
         >
-          <span className="hidden sm:inline">See the demo journey</span>
-          <span className="sm:hidden">Demo</span>
+          <span className="hidden sm:inline">See it in action</span>
+          <span className="sm:hidden">See it work</span>
           <ArrowRight className="size-4" aria-hidden />
         </Link>
       </header>

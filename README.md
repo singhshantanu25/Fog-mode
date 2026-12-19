@@ -7,14 +7,28 @@ at the interchange station, and alerts you while there's still time to act,
 even when railway updates are patchy, platforms change and the walk between
 platforms varies.
 
-> **Status: Phase 1 complete (frontend on demo data), redesigned in December
-> 2026 as a dark, interactive operations-centre UI.** Phase 2 (Amplify
-> deployment) is configured and waiting on AWS access. Backend phases have not
-> started, per the build plan.
+> **Status (20 Dec 2026): deployed and running on AWS (ap-south-1).** The
+> website is on Amplify Hosting; sign-in, journeys, automatic monitoring,
+> the risk engine, the later-train search, the Gemini assistant and email
+> alerts run on the serverless backend shown below.
 >
-> **All train data in this app is simulated.** Train numbers and names are used
-> for realism only; times, delays, platforms and station layouts are demo data
-> and are labelled as such on every screen.
+> **Where the data comes from.** Live running updates come from RailRadar, an
+> independent service, not Indian Railways. The demo journey (trains 00001 and
+> 00002) is simulated and labelled as such on every screen. The "See it in
+> action" page (`/replay/`) replays real data Fog Mode recorded for one journey
+> on 20 Dec 2026; it is saved in the website and makes no live calls.
+
+## Architecture
+
+![Fog Mode architecture on AWS](docs/images/architecture.png)
+
+Every 2 minutes EventBridge Scheduler starts a dispatcher that picks only the
+journeys due for a check. Each step (fetch the RailRadar update, run the risk
+engine and, when a connection is at risk, the later-train search, then send
+the alert) is its own Lambda, joined by an EventBridge bus. Failed events land
+in an SQS dead-letter queue with a CloudWatch alarm. API keys live in SSM
+Parameter Store. Gemini only words explanations; it never predicts trains or
+risk. The diagram is also in [docs/images/architecture.svg](docs/images/architecture.svg).
 
 ## What's in Phase 1
 

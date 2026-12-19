@@ -8,6 +8,7 @@ import { formatTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { RefreshResult } from "@/types/api";
 import { activeTrain } from "@/lib/home-status";
+import { staleConsequence, trainStatusLine } from "@/lib/train-line";
 
 /**
  * How old each train's railway data is, kept apart from how recently Fog
@@ -77,6 +78,7 @@ function TrainRow({ s, now }: { s: TrainDataStatus; now: number }) {
       <p className="text-sm">
         {describeAge(s.ageMinutes)}
         {s.providerUpdatedAt ? <span className="text-muted-foreground"> RailRadar&apos;s time: {formatTime(s.providerUpdatedAt)} IST.</span> : null}
+        {staleConsequence(s, displayOf(s)) ? <span className="font-medium text-critical"> {staleConsequence(s, displayOf(s))}</span> : null}
       </p>
       <p className="flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-muted-foreground">
         <span className="inline-flex items-center gap-1">
@@ -282,9 +284,10 @@ export function RefreshButton({
 }
 
 /**
- * The refresh area: for each train, its data state, RailRadar's own update
- * time, when Fog Mode last fetched it, when the button can fetch it again,
- * and whether it's being checked automatically.
+ * The refresh area: one short line per train with its data label, delay and
+ * how old RailRadar's last update is, saying plainly when it's old and what
+ * that means for the risk. When Fog Mode last fetched it, the next automatic
+ * check and the monitoring state are in the row's tooltip.
  */
 export function RefreshArea({ dataStatus, now, arrived, className }: { dataStatus?: TrainDataStatus[]; now: number; arrived?: boolean; className?: string }) {
   if (!dataStatus?.length) return null;
@@ -293,35 +296,28 @@ export function RefreshArea({ dataStatus, now, arrived, className }: { dataStatu
       {dataStatus.map((s) => {
         const fetched = s.lastSuccessfulFetchAt ?? s.lastSuccessAt;
         const ended = s.monitoringStatus === "ENDED";
+        const display = displayOf(s);
+        const isArrived = s.role === "FIRST" && Boolean(arrived) && ended;
+        const tip = [
+          s.providerUpdatedAt ? `RailRadar's update: ${formatTime(s.providerUpdatedAt)} IST.` : "No RailRadar update yet.",
+          fetched ? `Fog Mode last fetched it at ${formatTime(fetched)} IST.` : "",
+          ended ? "Monitoring ended." : s.nextCheckAt ? `Next automatic check about ${formatTime(s.nextCheckAt)} IST.` : `${STATE[s.monitoringStatus]}.`,
+        ]
+          .filter(Boolean)
+          .join(" ");
+        const refreshIn = s.nextRefreshAllowedAt && Date.parse(s.nextRefreshAllowedAt) > now ? minsUntil(s.nextRefreshAllowedAt, now) : null;
         return (
-          <li
-            key={s.role}
-            title={fetched ? `Fog Mode last fetched this train's data at ${formatTime(fetched)} IST. ${STATE[s.monitoringStatus]}.` : STATE[s.monitoringStatus]}
-            className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-0.5 px-3 py-1.5 sm:grid-cols-[8.5rem_minmax(0,1fr)_auto_auto]"
-          >
-            <span className="flex items-center gap-2">
-              <span className="font-mono font-semibold text-foreground tabular">{s.trainNumber}</span>
-              {s.role === "FIRST" && arrived && ended ? (
-                <span className="inline-flex items-center rounded-full bg-clear-tint px-2 py-0.5 text-[11px] font-semibold text-clear">Arrived</span>
-              ) : (
-                <DataStateBadge state={displayOf(s)} />
-              )}
-            </span>
-            <span className="min-w-0 truncate">
-              {s.providerUpdatedAt ? (
-                <>
-                  RailRadar <span className="font-mono tabular text-foreground">{formatTime(s.providerUpdatedAt)}</span> IST · {ageText(s.ageMinutes ?? 0)}
-                </>
-              ) : (
-                "No railway update yet"
-              )}
-            </span>
-            <span className="col-start-2 whitespace-nowrap sm:col-start-auto">
-              {ended ? "Monitoring ended" : s.nextCheckAt ? <>Next check <span className="font-mono tabular text-foreground">{formatTime(s.nextCheckAt)}</span></> : STATE[s.monitoringStatus]}
-            </span>
-            <span className="col-start-2 whitespace-nowrap sm:col-start-auto sm:text-right">
-              {s.nextRefreshAllowedAt && Date.parse(s.nextRefreshAllowedAt) > now ? `Refresh in ${minsUntil(s.nextRefreshAllowedAt, now)} min` : ended ? "" : "Refresh ready"}
-            </span>
+          <li key={s.role} title={tip} className="flex items-center gap-x-2 px-3 py-1.5">
+            <span className="font-mono font-semibold text-foreground tabular">{s.trainNumber}</span>
+            {isArrived ? (
+              <span className="inline-flex shrink-0 items-center rounded-full bg-clear-tint px-2 py-0.5 text-[11px] font-semibold text-clear">Arrived</span>
+            ) : (
+              <DataStateBadge state={display} className="shrink-0" />
+            )}
+            <span className={cn("min-w-0 flex-1 first-letter:uppercase", display === "STALE" && !isArrived && "text-critical")}>{trainStatusLine(s, display, { arrived: isArrived })}</span>
+            {refreshIn !== null && !ended ? (
+              <span className="hidden shrink-0 whitespace-nowrap text-[0.74rem] text-muted-foreground sm:inline">Refresh in {refreshIn} min</span>
+            ) : null}
           </li>
         );
       })}

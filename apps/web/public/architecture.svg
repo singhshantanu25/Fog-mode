@@ -1,0 +1,178 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1220 680" width="1220" height="680" role="img" aria-labelledby="t d" font-family="Inter, 'Helvetica Neue', Arial, sans-serif">
+  <title id="t">Fog Mode architecture on AWS</title>
+  <desc id="d">The website on Amplify calls an API Gateway HTTP API checked by Cognito. Lambda functions store journeys in DynamoDB and ask Gemini for explanations. Every 2 minutes EventBridge Scheduler starts a dispatcher, which puts due checks on an EventBridge bus. Lambda functions fetch RailRadar running updates, run the risk engine and later-train search, and send email alerts through SNS. Keys are in SSM Parameter Store; failed events go to an SQS dead-letter queue.</desc>
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="#5b5e63"/>
+    </marker>
+    <style>
+      .box{fill:#fff;stroke:#d6d0c4;stroke-width:1.2}
+      .ext{fill:#faf8f4;stroke:#9a9ca1;stroke-width:1.2;stroke-dasharray:5 4}
+      .cap{font-size:10.5px;letter-spacing:.08em;fill:#7d8086;font-weight:600}
+      .name{font-size:14px;fill:#1c1d1f;font-weight:650}
+      .sub{font-size:11.5px;fill:#5b5e63}
+      .ln{fill:none;stroke:#5b5e63;stroke-width:1.4}
+      .lbl{font-size:11px;fill:#5b5e63}
+      .lane{font-size:12px;font-weight:700;fill:#d3261e;letter-spacing:.06em}
+      .red{fill:#d3261e}
+    </style>
+  </defs>
+
+  <rect x="0" y="0" width="1220" height="680" fill="#f6f4ef"/>
+
+  <!-- AWS region -->
+  <rect x="210" y="16" width="770" height="648" rx="16" fill="#fdfcf9" stroke="#e3ddd1" stroke-width="1.2"/>
+  <text x="230" y="40" class="cap" style="font-size:11.5px">AWS · ap-south-1 (Mumbai) · stack FogMode</text>
+
+  <text x="230" y="72" class="lane">USING THE SITE</text>
+  <text x="230" y="404" class="lane">MONITORING, EVERY 2 MINUTES</text>
+
+  <!-- Externals column label -->
+  <text x="1010" y="40" class="cap" style="font-size:11.5px">OUTSIDE AWS</text>
+
+  <!-- Browser -->
+  <rect class="ext" x="20" y="150" width="170" height="64" rx="10"/>
+  <text x="34" y="172" class="cap">YOU</text>
+  <text x="34" y="192" class="name">Browser or phone</text>
+  <text x="34" y="207" class="sub">signed-in passenger</text>
+
+  <!-- Cognito -->
+  <rect class="box" x="420" y="84" width="170" height="58" rx="10"/>
+  <text x="434" y="104" class="cap">AMAZON COGNITO</text>
+  <text x="434" y="123" class="name">User pool</text>
+  <text x="434" y="136" class="sub">sign-up, sign-in</text>
+
+  <!-- Amplify -->
+  <rect class="box" x="230" y="196" width="170" height="64" rx="10"/>
+  <text x="244" y="216" class="cap">AWS AMPLIFY</text>
+  <text x="244" y="235" class="name">Hosting</text>
+  <text x="244" y="250" class="sub">Next.js static site</text>
+
+  <!-- API Gateway -->
+  <rect class="box" x="420" y="196" width="170" height="64" rx="10"/>
+  <text x="434" y="216" class="cap">API GATEWAY</text>
+  <text x="434" y="235" class="name">HTTP API</text>
+  <text x="434" y="250" class="sub">JWT check per request</text>
+
+  <!-- journey-api -->
+  <rect class="box" x="610" y="150" width="170" height="58" rx="10"/>
+  <text x="624" y="170" class="cap">LAMBDA</text>
+  <text x="624" y="189" class="name">fog-mode-api</text>
+  <text x="624" y="202" class="sub">journeys, refresh, search</text>
+
+  <!-- ai -->
+  <rect class="box" x="610" y="238" width="170" height="58" rx="10"/>
+  <text x="624" y="258" class="cap">LAMBDA</text>
+  <text x="624" y="277" class="name">ai-assistant</text>
+  <text x="624" y="290" class="sub">explains the result</text>
+
+  <!-- DynamoDB -->
+  <rect class="box" x="800" y="84" width="160" height="150" rx="10"/>
+  <text x="814" y="104" class="cap">DYNAMODB</text>
+  <text x="814" y="123" class="name">5 tables</text>
+  <text x="814" y="143" class="sub">Journeys</text>
+  <text x="814" y="160" class="sub">TrainObservations</text>
+  <text x="814" y="177" class="sub">AlertLedger</text>
+  <text x="814" y="194" class="sub">Users</text>
+  <text x="814" y="211" class="sub">StationTransfers</text>
+
+  <!-- Gemini -->
+  <rect class="ext" x="1010" y="238" width="190" height="58" rx="10"/>
+  <text x="1024" y="258" class="cap">GOOGLE</text>
+  <text x="1024" y="277" class="name">Gemini API</text>
+  <text x="1024" y="290" class="sub">wording only, no predictions</text>
+
+  <!-- Safety row -->
+  <rect class="box" x="230" y="318" width="170" height="58" rx="10"/>
+  <text x="244" y="338" class="cap">SSM PARAMETER STORE</text>
+  <text x="244" y="357" class="name">API keys</text>
+  <text x="244" y="370" class="sub">RailRadar, Gemini</text>
+
+  <rect class="box" x="420" y="318" width="170" height="58" rx="10"/>
+  <text x="434" y="338" class="cap">SQS + CLOUDWATCH</text>
+  <text x="434" y="357" class="name">Dead-letter queue</text>
+  <text x="434" y="370" class="sub">failed events, alarms</text>
+
+  <!-- Scheduler -->
+  <rect class="box" x="230" y="440" width="170" height="64" rx="10"/>
+  <text x="244" y="460" class="cap">EVENTBRIDGE</text>
+  <text x="244" y="479" class="name">Scheduler</text>
+  <text x="244" y="494" class="sub">every 2 minutes</text>
+
+  <!-- dispatcher -->
+  <rect class="box" x="420" y="440" width="170" height="64" rx="10"/>
+  <text x="434" y="460" class="cap">LAMBDA</text>
+  <text x="434" y="479" class="name">dispatcher</text>
+  <text x="434" y="494" class="sub">only journeys due now</text>
+
+  <!-- bus -->
+  <rect class="box" x="610" y="440" width="170" height="64" rx="10" style="stroke:#d3261e"/>
+  <text x="624" y="460" class="cap">EVENTBRIDGE</text>
+  <text x="624" y="479" class="name">FogModeEventBus</text>
+  <text x="624" y="494" class="sub">each step's result</text>
+
+  <!-- fetch -->
+  <rect class="box" x="800" y="360" width="160" height="58" rx="10"/>
+  <text x="814" y="380" class="cap">LAMBDA</text>
+  <text x="814" y="399" class="name">fetch-train-status</text>
+  <text x="814" y="412" class="sub">quota-checked calls</text>
+
+  <!-- evaluate -->
+  <rect class="box" x="800" y="444" width="160" height="58" rx="10"/>
+  <text x="814" y="464" class="cap">LAMBDA</text>
+  <text x="814" y="483" class="name">evaluate-connection</text>
+  <text x="814" y="496" class="sub">risk engine, later trains</text>
+
+  <!-- notify -->
+  <rect class="box" x="800" y="528" width="160" height="58" rx="10"/>
+  <text x="814" y="548" class="cap">LAMBDA</text>
+  <text x="814" y="567" class="name">send-notification</text>
+  <text x="814" y="580" class="sub">once per change</text>
+
+  <!-- SNS -->
+  <rect class="box" x="610" y="584" width="170" height="58" rx="10"/>
+  <text x="624" y="604" class="cap">AMAZON SNS</text>
+  <text x="624" y="623" class="name">FogMode-UserAlerts</text>
+  <text x="624" y="636" class="sub">filtered per user</text>
+
+  <!-- RailRadar -->
+  <rect class="ext" x="1010" y="400" width="190" height="64" rx="10"/>
+  <text x="1024" y="420" class="cap">RAILRADAR (INDEPENDENT)</text>
+  <text x="1024" y="439" class="name">Running status</text>
+  <text x="1024" y="454" class="sub">and journey planner</text>
+
+  <!-- Email -->
+  <rect class="ext" x="1010" y="584" width="190" height="58" rx="10"/>
+  <text x="1024" y="604" class="cap">YOU</text>
+  <text x="1024" y="623" class="name">Email inbox</text>
+  <text x="1024" y="636" class="sub">alert emails</text>
+
+  <!-- Lines: site -->
+  <path class="ln" d="M190 205 H228" marker-end="url(#a)"/>
+  <text x="194" y="198" class="lbl">loads</text>
+  <path class="ln" d="M105 214 V288 H505 V262" marker-end="url(#a)"/>
+  <text x="300" y="282" class="lbl">API calls with a sign-in token</text>
+  <path class="ln" d="M105 150 V113 H418" marker-end="url(#a)"/>
+  <text x="250" y="107" class="lbl">signs in</text>
+  <path class="ln" d="M505 142 V194" marker-end="url(#a)"/>
+  <path class="ln" d="M590 220 H600 V179 H608" marker-end="url(#a)"/>
+  <path class="ln" d="M600 220 V267 H608" marker-end="url(#a)"/>
+  <path class="ln" d="M780 172 H798" marker-end="url(#a)"/>
+  <path class="ln" d="M780 262 H790 V226 H798" marker-end="url(#a)"/>
+  <path class="ln" d="M780 280 H1008" marker-end="url(#a)"/>
+
+  <!-- Lines: monitoring -->
+  <path class="ln" d="M400 472 H418" marker-end="url(#a)"/>
+  <path class="ln" d="M590 472 H608" marker-end="url(#a)"/>
+  <path class="ln" d="M780 462 H790 V389 H798" marker-end="url(#a)"/>
+  <path class="ln" d="M780 472 H798" marker-end="url(#a)"/>
+  <path class="ln" d="M780 482 H790 V557 H798" marker-end="url(#a)"/>
+  <path class="ln" d="M960 389 H985 V420 H1008" marker-end="url(#a)"/>
+  <path class="ln" d="M960 473 H985 V444 H1008" marker-end="url(#a)"/>
+  <path class="ln" d="M880 360 V236" marker-end="url(#a)"/>
+  <text x="886" y="300" class="lbl">observations,</text>
+  <text x="886" y="314" class="lbl">risk, alerts</text>
+  <path class="ln" d="M800 572 H790 V613 H782" marker-end="url(#a)"/>
+  <path class="ln" d="M780 630 H995 V620 H1008" marker-end="url(#a)"/>
+  <text x="840" y="624" class="lbl">email</text>
+</svg>

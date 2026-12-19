@@ -64,8 +64,11 @@ export default function LandingPage() {
           <a href="#signals" className="hidden rounded-md px-3 py-2 text-sm font-medium hover:bg-surface-hover sm:block">
             Risk states
           </a>
-          <a href="/demo/" className="hidden rounded-md px-3 py-2 text-sm font-medium hover:bg-surface-hover sm:block">
-            Demo journey
+          <a href="#architecture" className="hidden rounded-md px-3 py-2 text-sm font-medium hover:bg-surface-hover md:block">
+            Architecture
+          </a>
+          <a href="/replay/" className="hidden rounded-md px-3 py-2 text-sm font-medium hover:bg-surface-hover sm:block">
+            See it in action
           </a>
           <LandingAccountLink />
         </nav>
@@ -88,12 +91,15 @@ export default function LandingPage() {
                 <Link href="/journeys/new/">Plan a journey</Link>
               </Button>
               <Button asChild size="lg" variant="secondary">
-                <a href="/demo/">See the demo journey</a>
+                <a href="/replay/">See it in action</a>
               </Button>
             </div>
             <p className="mt-6 text-sm text-muted-foreground">
-              The example here is Fog Mode&apos;s one demo journey, with invented trains 00001 and 00002. Journeys you add are watched with live updates
-              from RailRadar, an independent service, not Indian Railways.
+              &quot;See it in action&quot; replays one real journey Fog Mode watched on 20 Dec 2026. The example on this page is the{" "}
+              <a href="/demo/" className="font-medium text-foreground underline underline-offset-2">
+                demo journey
+              </a>
+              , with invented trains 00001 and 00002. Journeys you add are watched with live updates from RailRadar, an independent service, not Indian Railways.
             </p>
           </Reveal>
           <Reveal delay={0.15}>
@@ -163,6 +169,44 @@ export default function LandingPage() {
                   </li>
                 ))}
               </ul>
+            </div>
+          </div>
+        </section>
+
+        <section id="architecture" aria-labelledby="arch-title" className="scroll-mt-8 border-b border-border bg-surface">
+          <div className="mx-auto max-w-[1240px] px-5 py-16 sm:px-8 lg:py-20">
+            <div className="flex flex-col gap-8">
+              <div className="max-w-3xl">
+                <h2 id="arch-title" className="text-3xl font-extrabold leading-tight tracking-[-0.02em]">
+                  Built serverless on AWS
+                </h2>
+                <p className="mt-3 text-base leading-relaxed text-muted-foreground">
+                  Every 2 minutes a scheduler picks only the journeys due for a check. Each step, from fetching the running update to sending the email,
+                  is its own Lambda joined by an EventBridge bus, so one slow step never blocks the rest.
+                </p>
+                <ul className="mt-5 grid gap-2 text-sm leading-relaxed text-muted-foreground md:grid-cols-3 md:gap-6">
+                  <li>
+                    <span className="font-semibold text-foreground">Quota-aware:</span> RailRadar calls are counted before they&apos;re made.
+                  </li>
+                  <li>
+                    <span className="font-semibold text-foreground">Safe failures:</span> failed events wait in an SQS dead-letter queue with an alarm.
+                  </li>
+                  <li>
+                    <span className="font-semibold text-foreground">Gemini explains, never decides:</span> risk comes from the rules engine.
+                  </li>
+                </ul>
+              </div>
+              <div className="overflow-x-auto rounded-2xl border border-border bg-white p-2">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src="/architecture.svg"
+                  alt="Fog Mode on AWS: Amplify, API Gateway with Cognito, Lambda, DynamoDB, EventBridge Scheduler and bus, SNS email, SQS dead-letter queue, SSM, Gemini and RailRadar"
+                  width={1220}
+                  height={680}
+                  loading="lazy"
+                  className="h-auto w-full min-w-[720px]"
+                />
+              </div>
             </div>
           </div>
         </section>

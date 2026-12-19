@@ -16,7 +16,10 @@ The demo pipeline mirrors the planned backend flow
 (normalise → calculate risk → evaluate alert → record notification) using the
 shared engine, so behaviour carries over unchanged.
 
-## Backend (implemented and tested, not deployed yet)
+## Backend (deployed on AWS, ap-south-1)
+
+![Fog Mode architecture on AWS](images/architecture.png)
+
 
 ```mermaid
 flowchart LR
