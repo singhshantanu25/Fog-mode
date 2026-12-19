@@ -6,6 +6,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { Plus } from "lucide-react";
 import { RISK_ORDER } from "@fog-mode/shared";
 import { Hero } from "@/components/home/hero";
+import { HomeActions } from "@/components/layout/app-shell";
 import { JourneyOverview } from "@/components/home/journey-overview";
 import { PlannerCard } from "@/components/home/planner-card";
 import { ActiveAlerts, AskPanel } from "@/components/home/side-panels";
@@ -42,9 +43,9 @@ export default function PlanJourneyHome() {
   }, [selectedId, ui]);
 
   return (
-    <div className="flex flex-col gap-5">
-      <Hero />
-      <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(22rem,26rem)]">
+    <div className="flex flex-col gap-4">
+      <Hero actions={<HomeActions />} />
+      <div className="relative -mt-4 grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]">
         <PlannerCard />
         {journeys.isPending ? <Skeleton className="h-[290px] rounded-[14px]" /> : <StatusPanel journey={selected?.journey} assessment={selected?.assessment} dataStatus={selected?.dataStatus} />}
       </div>
@@ -53,7 +54,7 @@ export default function PlanJourneyHome() {
           Journeys couldn&apos;t be loaded. {(journeys.error as Error).message}
         </div>
       ) : null}
-      <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(22rem,26rem)]">
+      <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]">
         <div className="flex min-w-0 flex-col gap-3">
           {all.length > 1 ? <JourneySwitch list={[...ranked, ...all.filter((s) => s.journey.status !== "MONITORING")]} selectedId={selectedId} onPick={ui.setFocusJourneyId} /> : null}
           {journeys.isPending ? (
@@ -72,7 +73,7 @@ export default function PlanJourneyHome() {
             </section>
           )}
         </div>
-        <div className="flex min-w-0 flex-col gap-5">
+        <div className="flex min-w-0 flex-col gap-4">
           <ActiveAlerts alerts={alerts.data ?? []} journeys={all.map((s) => s.journey)} now={now} />
           <AskPanel journey={selected?.journey} />
         </div>

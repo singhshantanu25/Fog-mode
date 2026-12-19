@@ -10,6 +10,21 @@
     "allowedOrigins": "https://main.dvqdxng66jjjf.amplifyapp.com,http://localhost:3000",
     "monitorShards": "4",
     "cli-telemetry": false,
-    "geminiModel": "gemini-3.1-flash-lite,gemini-3.5-flash-lite"
+    "geminiModel": "gemini-3.1-flash-lite,gemini-3.5-flash-lite",
+    "railPollingPolicy": {
+      "windowStartMinutes": 240,
+      "firstTrain": {
+        "near": 10,
+        "imminent": 5
+      },
+      "secondTrain": {
+        "mid": 45,
+        "near": 15,
+        "imminent": 10
+      },
+      "highRisk": {
+        "everyMinutes": 5
+      }
+    }
   }
 }

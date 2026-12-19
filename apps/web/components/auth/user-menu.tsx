@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { LogOut, UserRound } from "lucide-react";
+import { ChevronDown, LogOut, UserRound } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown";
 import { signOut } from "@/lib/auth/session";
 import { useSession } from "@/lib/auth/use-session";
@@ -23,7 +23,7 @@ export function useSignOut() {
 }
 
 /** Header avatar with the signed-in person's initials. */
-export function UserMenu() {
+export function UserMenu({ variant = "bar" }: { variant?: "bar" | "hero" }) {
   const session = useSession();
   const doSignOut = useSignOut();
   if (session.status !== "signedIn") return null;
@@ -31,13 +31,26 @@ export function UserMenu() {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <button
-          type="button"
-          aria-label={`Account: ${name || email}`}
-          className="grid size-9 cursor-pointer place-items-center rounded-full bg-volt/20 text-xs font-bold text-foreground ring-1 ring-volt/40 transition hover:bg-volt/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        >
-          {initials(name, email)}
-        </button>
+        {variant === "hero" ? (
+          <button
+            type="button"
+            aria-label={`Account: ${name || email}`}
+            className="flex cursor-pointer items-center gap-1.5 rounded-full p-0.5 pr-1 text-charcoal-800 outline-none transition focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <span className="grid size-12 place-items-center rounded-full bg-white text-[1.05rem] font-bold text-charcoal-900 shadow-[0_2px_10px_-3px_rgb(28_29_31/0.25)] ring-1 ring-black/5">
+              {initials(name, email)}
+            </span>
+            <ChevronDown className="size-5" strokeWidth={1.8} />
+          </button>
+        ) : (
+          <button
+            type="button"
+            aria-label={`Account: ${name || email}`}
+            className="grid size-9 cursor-pointer place-items-center rounded-full bg-volt/20 text-xs font-bold text-foreground ring-1 ring-volt/40 transition hover:bg-volt/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            {initials(name, email)}
+          </button>
+        )}
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
         <DropdownMenuLabel>

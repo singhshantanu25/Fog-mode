@@ -29,18 +29,20 @@ const TONE: Record<Tone, string> = {
 export { firstTrainStatus, secondTrainStatus };
 
 function Pill({ s }: { s: { label: string; tone: Tone } }) {
-  return <span className={cn("inline-flex h-6 shrink-0 items-center rounded-md px-2 text-xs font-semibold ring-1", TONE[s.tone])}>{s.label}</span>;
+  return <span className={cn("inline-flex h-[26px] shrink-0 items-center rounded-md px-2.5 text-[0.82rem] font-semibold", TONE[s.tone])}>{s.label}</span>;
 }
 
 function TrainHead({ number, name, status, align = "left" }: { number: string; name: string; status: { label: string; tone: Tone }; align?: "left" | "right" }) {
   return (
-    <div className={cn("flex min-w-0 items-start gap-3", align === "right" && "sm:justify-end")}>
-      {align === "left" ? <TrainFront className="mt-1 size-7 shrink-0 text-charcoal-700" strokeWidth={1.6} /> : null}
+    <div className={cn("flex min-w-0 items-start gap-3.5", align === "right" && "sm:justify-end")}>
+      {align === "left" ? <TrainFront className="mt-1 size-8 shrink-0 text-charcoal-700" strokeWidth={1.5} /> : null}
       <div className="min-w-0">
-        <p className="font-mono text-xl font-semibold leading-tight tabular">{number}</p>
-        <p className="truncate text-sm text-muted-foreground">{name}</p>
+        <p className="text-[1.3rem] font-bold leading-tight tabular">{number}</p>
+        <p className="truncate text-[0.88rem] text-charcoal-700">{name}</p>
       </div>
-      <Pill s={status} />
+      <span className="mt-1">
+        <Pill s={status} />
+      </span>
     </div>
   );
 }
@@ -83,10 +85,10 @@ export function JourneyOverview({
       initial={reduce ? false : { opacity: 0, y: 12 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.45, ease: EASE_OUT, delay: 0.08 }}
-      className={cn("stage min-w-0 p-5 sm:p-6", className)}
+      className={cn("stage min-w-0 px-5 pb-3 pt-4 sm:px-6 sm:pt-5", className)}
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 id="overview-title" className="text-[1.3rem] font-bold tracking-[-0.01em]">
+        <h2 id="overview-title" className="text-[1.45rem] font-bold tracking-[-0.012em]">
           Journey Overview
         </h2>
         <div className="flex items-center gap-2 text-xs text-muted-foreground">
@@ -108,27 +110,27 @@ export function JourneyOverview({
             title={refresh.error instanceof Error ? refresh.error.message : refresh.data?.message}
             className="grid size-8 cursor-pointer place-items-center rounded-lg text-muted-foreground transition hover:bg-surface-hover hover:text-foreground active:scale-95"
           >
-            <RotateCw className={cn("size-4", (detail.isFetching || refresh.isPending) && "animate-spin")} />
+            <RotateCw className={cn("size-[18px]", (detail.isFetching || refresh.isPending) && "animate-spin")} strokeWidth={1.8} />
           </button>
         </div>
       </div>
 
       <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] sm:items-start">
         <TrainHead number={j.firstTrain.number} name={j.firstTrain.name} status={firstTrainStatus(j, a)} />
-        <div className="hidden pt-3 text-center sm:block">
-          <p className="font-mono text-lg font-semibold leading-tight">{code}</p>
-          <p className="max-w-[12rem] truncate text-sm text-muted-foreground">{j.transferStation.name}</p>
+        <div className="hidden pt-4 text-center sm:block">
+          <p className="text-[1.2rem] font-bold leading-tight">{code}</p>
+          <p className="max-w-[12rem] truncate text-[0.88rem] text-charcoal-700">{j.transferStation.name}</p>
         </div>
         <TrainHead number={j.secondTrain.number} name={j.secondTrain.name} status={secondTrainStatus(j, a)} align="right" />
       </div>
 
-      <div className="mt-3 grid grid-cols-1 items-center gap-4 sm:grid-cols-[9.5rem_minmax(0,1fr)_9.5rem]">
-        <div>
-          <p className="text-sm text-muted-foreground">Arrives {code}</p>
-          <p className="font-mono text-[1.7rem] font-medium leading-tight tabular">{formatTime(a.arrival.expected)}</p>
-          <p className="font-mono text-xs text-muted-foreground tabular">(Sch. {formatTime(j.firstTrain.scheduledArrival)})</p>
+      <div className="mt-2 grid grid-cols-1 items-start gap-4 sm:grid-cols-[10.5rem_minmax(0,1fr)_10.5rem]">
+        <div className="sm:pl-10 sm:text-center">
+          <p className="text-[0.88rem] text-charcoal-800">Arrives {code}</p>
+          <p className="font-mono text-[1.65rem] font-medium leading-tight tabular">{formatTime(a.arrival.expected)}</p>
+          <p className="font-mono text-[0.8rem] text-charcoal-600 tabular">(Sch. {formatTime(j.firstTrain.scheduledArrival)})</p>
         </div>
-        <div className="min-w-0">
+        <div className="min-w-0 pt-3" title={loc ? (loc.source === "reported" ? "Train position from the latest running update." : "Train position estimated from the timetable, not GPS.") : undefined}>
           <RouteLine
             stops={stops}
             progress={progress}
@@ -144,18 +146,18 @@ export function JourneyOverview({
             }}
             className="h-8"
           />
-          <div className="mx-auto mt-2 w-fit rounded-lg border border-border bg-paper-50 px-4 py-1.5 text-center">
-            <p className="text-xs text-muted-foreground">Transfer Time</p>
-            <p className="font-mono text-base font-semibold tabular">{clockDuration(a.transfer.minutes)} h</p>
+          <div className="mx-auto mt-1.5 w-fit rounded-md border border-border bg-paper-50 px-5 py-1 text-center">
+            <p className="text-[0.82rem] text-charcoal-700">Transfer Time</p>
+            <p className="font-mono text-[0.98rem] font-semibold tabular">{clockDuration(a.transfer.minutes)} h</p>
           </div>
-          <p className="mt-2 text-center text-xs text-muted-foreground">
+          <p className="sr-only">
             {loc ? (loc.source === "reported" ? "Train position from the latest running update." : "Train position estimated from the timetable, not GPS.") : trainStatusText(loc, j, a)}
           </p>
         </div>
-        <div className="sm:text-right">
-          <p className="text-sm text-muted-foreground">Departs {code}</p>
-          <p className="font-mono text-[1.7rem] font-medium leading-tight tabular">{formatTime(departure)}</p>
-          <p className="font-mono text-xs text-muted-foreground tabular">(Sch. {formatTime(j.secondTrain.scheduledDeparture)})</p>
+        <div className="sm:text-left">
+          <p className="text-[0.88rem] text-charcoal-800">Departs {code}</p>
+          <p className="font-mono text-[1.65rem] font-medium leading-tight tabular">{formatTime(departure)}</p>
+          <p className="font-mono text-[0.8rem] text-charcoal-600 tabular">(Sch. {formatTime(j.secondTrain.scheduledDeparture)})</p>
         </div>
       </div>
 
@@ -184,7 +186,7 @@ function OverviewTabs({
   const active = j.status === "MONITORING";
   const reasons = explainConnection(j, a);
   return (
-    <Tabs defaultValue="details" className="mt-5">
+    <Tabs defaultValue="details" className="mt-4">
       <TabsList className="w-full justify-start gap-0 overflow-x-auto rounded-none border-0 border-b border-border bg-transparent p-0 scrollbar-thin">
         {[
           ["details", "Journey Details"],
@@ -195,7 +197,7 @@ function OverviewTabs({
           <TabsTrigger
             key={v}
             value={v!}
-            className="relative h-10 rounded-none px-4 text-[0.9rem] data-[state=active]:bg-transparent data-[state=active]:font-semibold data-[state=active]:shadow-[inset_0_-2px_0_var(--signal-500)]"
+            className="relative h-11 shrink-0 rounded-none px-4 text-[0.95rem] text-charcoal-700 sm:min-w-[9.5rem] data-[state=active]:bg-transparent data-[state=active]:font-semibold data-[state=active]:text-foreground data-[state=active]:shadow-[inset_0_-3px_0_var(--signal-500)]"
           >
             {label}
           </TabsTrigger>
@@ -206,7 +208,7 @@ function OverviewTabs({
         <div className="overflow-x-auto scrollbar-thin">
           <table className="w-full min-w-[34rem] text-sm">
             <thead>
-              <tr className="text-left text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground">
+              <tr className="text-left text-[10.5px] font-semibold uppercase tracking-[0.1em] text-charcoal-600">
                 <th className="py-2 pr-3 font-semibold">Train</th>
                 <th className="py-2 pr-3 font-semibold">Route (selected segment)</th>
                 <th className="py-2 pr-3 font-semibold">Arrival / Departure</th>
@@ -215,30 +217,30 @@ function OverviewTabs({
             </thead>
             <tbody className="divide-y divide-border border-t border-border">
               <tr>
-                <td className="py-2.5 pr-3">
+                <td className="py-2 pr-3">
                   <span className="inline-flex items-center gap-2 font-mono font-medium tabular">
                     <TrainFront className="size-4 text-muted-foreground" /> {j.firstTrain.number}
                   </span>
                 </td>
-                <td className="py-2.5 pr-3 font-mono text-[0.82rem]">
+                <td className="py-2 pr-3 font-mono text-[0.82rem]">
                   {j.firstTrain.boardingStation.code} <ArrowRight className="inline size-3" /> … <ArrowRight className="inline size-3" /> {j.transferStation.code}
                 </td>
-                <td className="py-2.5 pr-3 font-mono tabular">Arr. {formatTime(a.arrival.expected)}</td>
-                <td className="py-2.5">
+                <td className="py-2 pr-3 font-mono tabular">Arr. {formatTime(a.arrival.expected)}</td>
+                <td className="py-2">
                   <Pill s={firstTrainStatus(j, a)} />
                 </td>
               </tr>
               <tr>
-                <td className="py-2.5 pr-3">
+                <td className="py-2 pr-3">
                   <span className="inline-flex items-center gap-2 font-mono font-medium tabular">
                     <TrainFront className="size-4 text-muted-foreground" /> {j.secondTrain.number}
                   </span>
                 </td>
-                <td className="py-2.5 pr-3 font-mono text-[0.82rem]">
+                <td className="py-2 pr-3 font-mono text-[0.82rem]">
                   {j.transferStation.code} <ArrowRight className="inline size-3" /> … <ArrowRight className="inline size-3" /> {j.secondTrain.destination.code}
                 </td>
-                <td className="py-2.5 pr-3 font-mono tabular">Dep. {formatTime(a.departure?.planned ?? j.secondTrain.scheduledDeparture)}</td>
-                <td className="py-2.5">
+                <td className="py-2 pr-3 font-mono tabular">Dep. {formatTime(a.departure?.planned ?? j.secondTrain.scheduledDeparture)}</td>
+                <td className="py-2">
                   <Pill s={secondTrainStatus(j, a)} />
                 </td>
               </tr>
@@ -252,6 +254,9 @@ function OverviewTabs({
       </TabsContent>
 
       <TabsContent value="tracking" className="pt-4">
+        <p className="mb-2 text-xs text-muted-foreground">
+          The train is placed from its latest running update where there is one, and estimated from the timetable otherwise. It isn&apos;t GPS.
+        </p>
         <div className="rounded-xl border border-border bg-paper-50 px-3 pb-3 pt-4 sm:px-5">
           <JourneyRoute journey={j} assessment={a} now={now} location={location} />
         </div>

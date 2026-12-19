@@ -2,52 +2,115 @@
 
 import { forwardRef, useId, useState } from "react";
 import Link from "next/link";
-import { Eye, EyeOff, Loader2 } from "lucide-react";
+import { ArrowRight, Bell, Eye, EyeOff, Loader2, Radio, Sparkles, TrainFront } from "lucide-react";
+import { RailwayLandscape } from "@/components/home/scenery";
+import { LogoMark } from "@/components/layout/logo";
 import { cn } from "@/lib/utils";
 
 /*
- * "Swiss Precision" palette for the sign-in pages, as specified:
- *   #F6F6F3 background, #FFFFFF form surface, #181A1B text, #686D73
- *   secondary text, #E2E2DC borders, #D91E18 only for the main action
- *   and for validation. The rest of the app keeps its dark theme.
+ * The sign-in pages use the same warm railway look as the app: a warm
+ * off-white page, white cards, charcoal text, a serif headline and the
+ * railway scenery, with red kept for focus, links in context and errors.
+ * The names below are kept so the pages that import them stay unchanged.
  */
 export const SWISS = {
-  bg: "#F6F6F3",
+  bg: "#f5f3ee",
   surface: "#FFFFFF",
-  ink: "#181A1B",
-  muted: "#686D73",
-  line: "#E2E2DC",
-  red: "#D91E18",
+  ink: "#1c1d1f",
+  muted: "#63676d",
+  line: "#e2ded5",
+  red: "#d3261e",
 };
 
-const font = '"Helvetica Neue", Helvetica, Arial, system-ui, sans-serif';
+const FEATURES = [
+  {
+    icon: TrainFront,
+    title: "Two-train connection check",
+    text: "Enter both trains and where you change. The risk engine works out whether the change still fits.",
+  },
+  {
+    icon: Radio,
+    title: "Live running updates",
+    text: "Checks start 4 hours before your connecting train, using RailRadar, an independent train data service.",
+  },
+  {
+    icon: Bell,
+    title: "Alerts when it matters",
+    text: "An email when the risk changes, a platform moves or a train runs late. You choose when alerts are on.",
+  },
+  {
+    icon: Sparkles,
+    title: "Ask Fog Mode",
+    text: "An AI assistant explains the estimate in plain words. It never decides the risk itself.",
+  },
+];
+
+/** What Fog Mode is, beside the sign-in form. */
+function Overview({ className }: { className?: string }) {
+  return (
+    <section aria-labelledby="overview-heading" className={className}>
+      <h2 id="overview-heading" className="text-[0.8rem] font-semibold uppercase tracking-[0.12em] text-charcoal-600">
+        What Fog Mode does
+      </h2>
+      <ul className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+        {FEATURES.map((f) => (
+          <li key={f.title} className="flex gap-3 rounded-[12px] border border-border bg-white/80 p-4 shadow-[0_1px_2px_rgb(28_29_31/0.04)] backdrop-blur-sm">
+            <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-[#fbe1df] text-signal">
+              <f.icon className="size-[18px]" strokeWidth={1.9} />
+            </span>
+            <span className="min-w-0">
+              <span className="block text-[0.98rem] font-semibold text-foreground">{f.title}</span>
+              <span className="mt-0.5 block text-[0.88rem] leading-snug text-charcoal-700">{f.text}</span>
+            </span>
+          </li>
+        ))}
+      </ul>
+      <p className="mt-4 flex flex-wrap items-center gap-x-2 text-[0.9rem] text-charcoal-700">
+        Fog Mode isn&apos;t an Indian Railways service. Always check NTES or the station before you act.
+        <Link href="/demo/" className="inline-flex items-center gap-1 font-semibold text-foreground underline underline-offset-4 hover:no-underline">
+          See the demo journey <ArrowRight className="size-4" />
+        </Link>
+      </p>
+    </section>
+  );
+}
 
 export function AuthFrame({ title, lead, children, footer }: { title: string; lead?: React.ReactNode; children: React.ReactNode; footer?: React.ReactNode }) {
   return (
-    <div className="min-h-dvh" style={{ background: SWISS.bg, color: SWISS.ink, fontFamily: font, colorScheme: "light" }}>
-      <div className="mx-auto grid min-h-dvh w-full max-w-[1120px] grid-cols-1 gap-10 px-5 py-8 sm:px-8 md:grid-cols-12 md:py-16">
-        <header className="md:col-span-5 md:pt-2">
-          <Link href="/" className="inline-flex items-center gap-2 text-sm font-bold tracking-tight" style={{ color: SWISS.ink }}>
-            <span aria-hidden className="inline-block size-2.5" style={{ background: SWISS.red }} />
-            Fog Mode
+    <div className="relative min-h-dvh overflow-hidden bg-background text-foreground" style={{ colorScheme: "light" }}>
+      {/* Scenery across the top of the page, with the slow train */}
+      <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-[300px] opacity-30 sm:opacity-60 lg:left-[32%] lg:h-[330px] lg:opacity-100">
+        <RailwayLandscape />
+      </div>
+      <div className="relative mx-auto grid w-full max-w-[1320px] grid-cols-1 gap-x-12 gap-y-8 px-5 pb-12 pt-7 sm:px-8 lg:grid-cols-[minmax(0,1fr)_minmax(24rem,30rem)] lg:px-12 lg:pt-9">
+        <header className="lg:col-start-1 lg:row-start-1">
+          <Link href="/" aria-label="Fog Mode home" className="inline-flex items-center gap-3.5 rounded-lg">
+            <LogoMark className="h-[32px] w-[56px]" />
+            <span className="flex flex-col">
+              <span className="text-[1.85rem] font-bold leading-none tracking-[-0.02em]">Fog Mode</span>
+              <span className="mt-1.5 text-[13px] leading-none text-charcoal-600">Rail Connection Intelligence</span>
+            </span>
           </Link>
-          <h1 className="mt-10 text-[2.25rem] font-bold leading-[1.05] tracking-[-0.02em] md:mt-24 md:text-[3rem]">{title}</h1>
-          {lead ? (
-            <p className="mt-4 max-w-sm text-base leading-relaxed" style={{ color: SWISS.muted }}>
-              {lead}
-            </p>
-          ) : null}
+          <p className="mt-10 font-display text-[2.3rem] font-bold leading-[1.04] tracking-[-0.012em] sm:text-[2.8rem] lg:mt-14 lg:text-[3.1rem]">
+            Never Miss
+            <br />
+            Your Next Train<span className="text-signal">.</span>
+          </p>
+          <p className="mt-3 max-w-[30rem] text-[1.04rem] leading-snug text-charcoal-700">
+            Fog Mode watches the two trains of your journey and tells you early when the change between them is at risk, so you can plan before you reach the station.
+          </p>
         </header>
-        <main className="md:col-span-6 md:col-start-7 md:pt-2">
-          <div className="border p-6 sm:p-8" style={{ background: SWISS.surface, borderColor: SWISS.line }}>
-            {children}
+
+        <main className="lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:pt-24">
+          <div className="rounded-[14px] border border-border bg-white p-6 shadow-[0_1px_2px_rgb(28_29_31/0.06),0_20px_44px_-26px_rgb(28_29_31/0.35)] sm:p-8">
+            <h1 className="font-display text-[1.9rem] font-bold leading-tight tracking-[-0.01em]">{title}</h1>
+            {lead ? <p className="mt-2 text-[0.95rem] leading-relaxed text-charcoal-700">{lead}</p> : null}
+            <div className="mt-6">{children}</div>
           </div>
-          {footer ? (
-            <div className="mt-5 text-sm" style={{ color: SWISS.muted }}>
-              {footer}
-            </div>
-          ) : null}
+          {footer ? <div className="mt-5 px-1 text-[0.92rem] leading-relaxed text-charcoal-700">{footer}</div> : null}
         </main>
+
+        <Overview className="lg:col-start-1 lg:row-start-2" />
       </div>
     </div>
   );
@@ -55,7 +118,7 @@ export function AuthFrame({ title, lead, children, footer }: { title: string; le
 
 export function SwissLink({ href, children }: { href: string; children: React.ReactNode }) {
   return (
-    <Link href={href} className="font-semibold underline underline-offset-4 hover:no-underline focus-visible:outline-2 focus-visible:outline-offset-2" style={{ color: SWISS.ink, outlineColor: SWISS.ink }}>
+    <Link href={href} className="font-semibold text-foreground underline underline-offset-4 hover:text-signal-600 hover:no-underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-signal">
       {children}
     </Link>
   );
@@ -64,17 +127,17 @@ export function SwissLink({ href, children }: { href: string; children: React.Re
 export function FieldShell({ id, label, hint, error, children, optional }: { id: string; label: string; hint?: React.ReactNode; error?: string; children: React.ReactNode; optional?: boolean }) {
   return (
     <div className="flex flex-col gap-1.5">
-      <label htmlFor={id} className="text-[13px] font-bold uppercase tracking-[0.06em]">
+      <label htmlFor={id} className="text-[0.95rem] font-medium text-charcoal-800">
         {label}
-        {optional ? <span className="ml-2 font-normal normal-case tracking-normal" style={{ color: SWISS.muted }}>optional</span> : null}
+        {optional ? <span className="ml-2 font-normal text-charcoal-600">optional</span> : null}
       </label>
       {children}
       {error ? (
-        <p id={`${id}-error`} role="alert" className="text-sm font-medium" style={{ color: SWISS.red }}>
+        <p id={`${id}-error`} role="alert" className="text-sm font-medium text-signal-600">
           {error}
         </p>
       ) : hint ? (
-        <p id={`${id}-hint`} className="text-sm" style={{ color: SWISS.muted }}>
+        <p id={`${id}-hint`} className="text-sm text-charcoal-600">
           {hint}
         </p>
       ) : null}
@@ -82,15 +145,16 @@ export function FieldShell({ id, label, hint, error, children, optional }: { id:
   );
 }
 
-const inputClass = "h-12 w-full min-w-0 border bg-white px-3.5 text-base outline-none transition-[border-color,box-shadow] focus-visible:shadow-[0_0_0_2px_#181A1B]";
+const inputClass =
+  "h-11 w-full min-w-0 rounded-lg border bg-white px-3.5 text-[0.98rem] text-foreground outline-none transition-[border-color,box-shadow] placeholder:text-muted-foreground focus-visible:border-charcoal-500 focus-visible:shadow-[0_0_0_3px_rgb(211_38_30/0.15)]";
 
 export const SwissInput = forwardRef<HTMLInputElement, React.ComponentProps<"input"> & { invalid?: boolean }>(function SwissInput({ invalid, className, style, ...props }, ref) {
   return (
     <input
       ref={ref}
       aria-invalid={invalid || undefined}
-      className={cn(inputClass, className)}
-      style={{ borderColor: invalid ? SWISS.red : SWISS.line, color: SWISS.ink, ...style }}
+      className={cn(inputClass, invalid ? "border-signal" : "border-[#d3cec3]", className)}
+      style={style}
       {...props}
     />
   );
@@ -106,8 +170,7 @@ export const PasswordInput = forwardRef<HTMLInputElement, React.ComponentProps<"
         onClick={() => setShow((v) => !v)}
         aria-label={show ? "Hide password" : "Show password"}
         aria-pressed={show}
-        className="absolute right-1 top-1 grid size-10 cursor-pointer place-items-center outline-none focus-visible:shadow-[0_0_0_2px_#181A1B]"
-        style={{ color: SWISS.muted }}
+        className="absolute right-1 top-0.5 grid size-10 cursor-pointer place-items-center rounded-md text-charcoal-600 outline-none hover:text-foreground focus-visible:shadow-[0_0_0_2px_var(--signal-500)]"
       >
         {show ? <EyeOff className="size-4" aria-hidden /> : <Eye className="size-4" aria-hidden />}
       </button>
@@ -120,12 +183,12 @@ export function PrimaryButton({ busy, children, ...props }: React.ComponentProps
     <button
       type="submit"
       disabled={busy || props.disabled}
-      className="inline-flex h-12 w-full cursor-pointer items-center justify-center gap-2 text-base font-bold text-white outline-none transition-opacity hover:opacity-90 focus-visible:shadow-[0_0_0_2px_#FFFFFF,0_0_0_4px_#D91E18] disabled:cursor-default disabled:opacity-60"
-      style={{ background: SWISS.red }}
+      className="inline-flex h-12 w-full cursor-pointer items-center justify-center gap-2.5 rounded-lg bg-primary text-[1.02rem] font-semibold text-white shadow-[0_1px_2px_rgb(28_29_31/0.2),0_8px_18px_-10px_rgb(28_29_31/0.6)] outline-none transition hover:bg-primary-hover active:scale-[0.99] focus-visible:shadow-[0_0_0_2px_#fff,0_0_0_4px_var(--signal-500)] disabled:cursor-default disabled:opacity-55"
       {...props}
     >
       {busy ? <Loader2 className="size-4 animate-spin" aria-hidden /> : null}
       {children}
+      {busy ? null : <ArrowRight className="size-5" aria-hidden />}
     </button>
   );
 }
@@ -134,8 +197,7 @@ export function QuietButton({ children, ...props }: React.ComponentProps<"button
   return (
     <button
       type="button"
-      className="inline-flex h-11 cursor-pointer items-center justify-center border px-4 text-sm font-bold outline-none hover:bg-[#F6F6F3] focus-visible:shadow-[0_0_0_2px_#181A1B] disabled:cursor-default disabled:opacity-50"
-      style={{ borderColor: SWISS.ink, color: SWISS.ink }}
+      className="inline-flex h-11 cursor-pointer items-center justify-center rounded-lg border border-[#d3cec3] bg-white px-4 text-sm font-semibold text-foreground outline-none transition hover:bg-paper-50 focus-visible:shadow-[0_0_0_2px_var(--signal-500)] disabled:cursor-default disabled:opacity-50"
       {...props}
     >
       {children}
@@ -144,9 +206,9 @@ export function QuietButton({ children, ...props }: React.ComponentProps<"button
 }
 
 export function Notice({ tone = "info", children }: { tone?: "info" | "error" | "ok"; children: React.ReactNode }) {
-  const color = tone === "error" ? SWISS.red : SWISS.ink;
+  const look = tone === "error" ? "border-[#f3cfcb] bg-[#fdecea] text-[#b81f18]" : tone === "ok" ? "border-clear/20 bg-clear-tint text-clear" : "border-border bg-paper-50 text-foreground";
   return (
-    <div role={tone === "error" ? "alert" : "status"} className="border-l-[3px] py-2 pl-3 text-sm leading-relaxed" style={{ borderColor: color, color: tone === "error" ? SWISS.red : SWISS.ink }}>
+    <div role={tone === "error" ? "alert" : "status"} className={cn("rounded-lg border px-3.5 py-2.5 text-sm leading-relaxed", look)}>
       {children}
     </div>
   );

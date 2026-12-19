@@ -54,3 +54,19 @@ Changed: app/globals.css, app/layout.tsx, app/page.tsx, app/(app)/dashboard/page
 
 - The signed-in Plan Journey page (hero, planner, status panel) needs your screenshots, since I don't sign in to your account.
 - Phone and tablet layouts were checked at 500 px and 820 px in a browser window, not on a real phone.
+
+## 9. v17b: closer match to the reference, moving trains and the new sign-in pages
+
+Built on v17 (quota-aware monitoring). Status: implemented and tested locally; not deployed yet.
+
+- **Scenery:** new original SVG scenes (`components/home/scenery.tsx`): snow peaks fading into mist, an autumn forest on a steep hillside, a tall stone viaduct that recedes to the left, and a six-car red train. The sidebar has a grey mountain, pine and bridge scene with a four-car train. Both trains cross very slowly (about 90 s and 50 s a crossing), stay inside their scene, and stand still when the device asks for reduced motion. They are decoration, never a train position.
+- **Shell:** sidebar 280 px with larger navigation (50 px rows, 22 px icons, pink active pill with a red edge). On Plan Journey and the demo, the top bar is hidden on wide screens and the bell (red dot) and the white initials avatar with a chevron sit over the hero, as on the reference. Search stays on Ctrl/⌘ K.
+- **Hero:** runs to the top and right edges; 48 px serif headline.
+- **Grid:** planner and status 1.55 : 1, 16 px gaps; the cards overlap the hero mist.
+- **Planner:** three aligned rows (trains with the swap between, stations with chevrons, date beside a right-aligned dark Check Connection button). The lookup line shows only once a full train number is typed.
+- **Status panel:** faint station-roof drawing behind, sans-serif CLEAR at about 44 px, message aligned under the word, three lamps for the risk level (at risk and critical share red), larger stats with dividers. The train pair is now read out to screen readers only.
+- **Overview, alerts, Ask:** larger train numbers, centred times, red 3 px tab underline; alerts as tinted cards with a filled amber triangle or red disc, dismiss shown on hover or focus; Ask Fog Mode is a single input with the send icon inside until a conversation starts.
+- **Demo page:** now the same Plan Journey layout, fed only by the invented demo journey, with a DEMO pill in the hero, a read-only planner whose button opens the real planner, and the simulator below.
+- **Sign-in, sign-up, verify and password pages:** same look as the app (logo, serif headline, scenery with the slow train, white form card, dark main button) with an overview of Fog Mode beside the form: the two-train check, live updates from RailRadar, email alerts, and the assistant, plus the note that Fog Mode isn't an Indian Railways service. Cognito sign-in code is unchanged; only the shared layout and field styles moved.
+- **Polling:** `infrastructure/cdk/cdk.json` now holds the free-plan preset as `railPollingPolicy`, so a plain `npx cdk deploy` uses it.
+- **Checks:** typecheck clean, 332 tests pass, web build succeeds.

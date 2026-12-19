@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { ArrowUp, Bot, Clock, FlaskConical, RotateCcw, Sparkles } from "lucide-react";
+import { ArrowUp, Bot, Clock, FlaskConical, RotateCcw, Send, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/input";
 import { clearChat, finishStreaming, sendChat, useChat } from "@/lib/chat-store";
@@ -192,9 +192,10 @@ export function Chat({ journeyId, compact }: { journeyId: string; compact?: bool
     void sendChat(journeyId, text);
   };
 
+  const quiet = compact && messages.length === 0 && !pending && !error;
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto scrollbar-thin px-4 py-4">
+      <div ref={listRef} className={cn("min-h-0 flex-1 overflow-y-auto scrollbar-thin px-4 py-4", compact && "max-h-[260px]", quiet && "hidden")}>
         {messages.length === 0 ? (
           <div className="mx-auto flex max-w-sm flex-col items-center py-6 text-center">
             <span className="grid size-12 place-items-center rounded-2xl bg-volt/15 text-volt">
@@ -219,8 +220,8 @@ export function Chat({ journeyId, compact }: { journeyId: string; compact?: bool
         ) : null}
       </div>
 
-      <div className="border-t border-border p-3">
-        <div className={cn("mb-2 flex gap-1.5 overflow-x-auto pb-1 scrollbar-thin", compact && messages.length > 0 && "hidden")}>
+      <div className={cn(compact ? "px-5 pb-5 pt-3" : "border-t border-border p-3")}>
+        <div className={cn("mb-2 flex gap-1.5 overflow-x-auto pb-1 scrollbar-thin", compact && "hidden")}>
           {SUGGESTIONS.map((s) => (
             <button
               key={s}
@@ -238,7 +239,7 @@ export function Chat({ journeyId, compact }: { journeyId: string; compact?: bool
             e.preventDefault();
             send(draft);
           }}
-          className="flex items-end gap-2"
+          className={cn("flex items-end gap-2", compact && "relative")}
         >
           <label htmlFor={`ask-${compact ? "panel" : "page"}`} className="sr-only">
             Ask a question
@@ -254,12 +255,23 @@ export function Chat({ journeyId, compact }: { journeyId: string; compact?: bool
                 send(draft);
               }
             }}
-            placeholder="Ask about timing, platforms or what to do"
-            className="max-h-32 min-h-10 resize-none py-2"
+            placeholder={compact ? "Ask about your journey, delays, or connection..." : "Ask about timing, platforms or what to do"}
+            className={cn("max-h-32 resize-none", compact ? "min-h-[50px] rounded-lg bg-white py-3.5 pl-4 pr-12 text-[0.95rem]" : "min-h-10 py-2")}
           />
-          <Button type="submit" size="icon" disabled={!draft.trim() || pending} aria-label="Send question">
-            <ArrowUp />
-          </Button>
+          {compact ? (
+            <button
+              type="submit"
+              disabled={!draft.trim() || pending}
+              aria-label="Send question"
+              className="absolute bottom-2.5 right-2.5 grid size-8 cursor-pointer place-items-center rounded-md text-charcoal-800 transition hover:bg-surface-hover disabled:cursor-default disabled:opacity-60"
+            >
+              <Send className="size-5" strokeWidth={1.6} />
+            </button>
+          ) : (
+            <Button type="submit" size="icon" disabled={!draft.trim() || pending} aria-label="Send question">
+              <ArrowUp />
+            </Button>
+          )}
         </form>
         {messages.length ? (
           <button

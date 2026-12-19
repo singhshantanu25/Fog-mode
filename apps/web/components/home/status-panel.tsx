@@ -20,8 +20,31 @@ const BADGE: Record<RiskState, string> = {
   AT_RISK: "bg-[#e0601b] text-white",
   CRITICAL: "bg-[#d3261e] text-white",
 };
-const LEVELS: RiskState[] = ["CLEAR", "WATCH", "AT_RISK", "CRITICAL"];
-const LEVEL_DOT: Record<RiskState, string> = { CLEAR: "#35c27a", WATCH: "#f0b400", AT_RISK: "#f07a2c", CRITICAL: "#ff4a3d" };
+/** Three lamps, as on the reference: safe, watch, at risk (at risk and critical share the red lamp). */
+const LAMPS: Array<{ states: RiskState[]; color: string }> = [
+  { states: ["CLEAR"], color: "#35c27a" },
+  { states: ["WATCH"], color: "#f0b400" },
+  { states: ["AT_RISK", "CRITICAL"], color: "#ff4a3d" },
+];
+
+/** A faint station roof (trusses and glazing) behind the status panel. */
+function StationRoof() {
+  return (
+    <svg aria-hidden viewBox="0 0 400 220" preserveAspectRatio="xMaxYMin slice" className="pointer-events-none absolute inset-0 h-full w-full opacity-[0.13]">
+      <g stroke="#e8f1ea" fill="none" strokeWidth="1.2">
+        {Array.from({ length: 9 }, (_, i) => {
+          const x = 120 + i * 40;
+          return <path key={i} d={`M${x} 220 L${x + 60} -10`} />;
+        })}
+        <path d="M60 120 Q250 -20 430 40" strokeWidth="2" />
+        <path d="M60 150 Q250 10 430 70" />
+        {Array.from({ length: 14 }, (_, i) => (
+          <path key={`g${i}`} d={`M${100 + i * 24} ${118 - i * 7} L${130 + i * 24} ${150 - i * 7}`} />
+        ))}
+      </g>
+    </svg>
+  );
+}
 
 /**
  * The focal panel: the connection state from the deterministic risk engine
@@ -76,12 +99,12 @@ export function StatusPanel({
 
   return (
     <section aria-labelledby="status-title" aria-live="polite" className={cn("forest-panel relative overflow-hidden", className)}>
-      <div aria-hidden className="pointer-events-none absolute inset-0 opacity-[0.07] [background-image:linear-gradient(90deg,#fff_1px,transparent_1px)] [background-size:22px_22px]" />
-      <div className="relative p-5 sm:p-6">
-        <RailwayClock className="absolute right-4 top-4 size-[92px] sm:right-5 sm:top-5 sm:size-[108px]" />
+      <StationRoof />
+      <div className="relative px-6 pb-5 pt-5 sm:px-7">
+        <RailwayClock className="absolute right-4 top-3 size-[96px] drop-shadow-[0_6px_10px_rgb(0_0_0/0.35)] sm:right-5 sm:size-[112px]" />
         <span
           className={cn(
-            "inline-flex h-6 items-center gap-1.5 rounded-md px-2 text-[11px] font-bold tracking-[0.08em]",
+            "inline-flex h-[22px] items-center gap-1.5 rounded-md px-2 text-[10.5px] font-bold tracking-[0.08em]",
             feed.live ? "bg-[#2fb36b] text-white" : "bg-white/12 text-white/85 ring-1 ring-white/20",
           )}
         >
@@ -93,7 +116,7 @@ export function StatusPanel({
           ) : null}
           {feed.text}
         </span>
-        <h2 id="status-title" className="mt-3 text-[1.05rem] font-semibold text-white/95">
+        <h2 id="status-title" className="mt-2.5 text-[1.28rem] font-semibold tracking-[-0.005em] text-white">
           Connection Status
         </h2>
         <AnimatePresence mode="wait" initial={false}>
@@ -103,45 +126,45 @@ export function StatusPanel({
             animate={{ opacity: 1, y: 0 }}
             exit={reduce ? undefined : { opacity: 0, y: -8 }}
             transition={{ duration: 0.35, ease: EASE_OUT }}
-            className="mt-2 flex items-center gap-3 pr-[100px] sm:pr-[120px]"
+            className="mt-2.5 flex items-center gap-3 pr-[100px] sm:pr-[124px]"
           >
-            <span className={cn("grid size-11 shrink-0 place-items-center rounded-lg shadow-[0_6px_16px_-8px_rgb(0_0_0/0.6)]", ended ? "bg-white/15 text-white" : BADGE[a.state])}>
-              <Icon className="size-6" strokeWidth={3} />
+            <span className={cn("grid size-[46px] shrink-0 place-items-center rounded-lg shadow-[0_6px_16px_-8px_rgb(0_0_0/0.6)]", ended ? "bg-white/15 text-white" : BADGE[a.state])}>
+              <Icon className="size-7" strokeWidth={3} />
             </span>
-            <span className="font-display text-[2.35rem] font-bold leading-none tracking-[0.01em] text-white sm:text-[2.7rem]">{word}</span>
+            <span className={cn("font-bold leading-none tracking-[0.005em] text-white", word.length > 8 ? "text-[1.9rem] sm:text-[2.1rem]" : "text-[2.5rem] sm:text-[2.85rem]")}>{word}</span>
           </motion.div>
         </AnimatePresence>
-        <p className="mt-2.5 max-w-[22rem] text-sm leading-snug text-white/80">{message}</p>
-        <p className="mt-1 truncate text-xs text-white/55">
+        <p className="mt-2 max-w-[22rem] pl-[58px] text-[0.95rem] leading-snug text-white/85">{message}</p>
+        <p className="sr-only">
           {journey.firstTrain.number} to {journey.secondTrain.number} at {journey.transferStation.name}
         </p>
 
-        <dl className="mt-5 grid grid-cols-3 border-t border-white/15 pt-4">
+        <dl className="mt-6 grid grid-cols-3 border-t border-white/20 pt-4">
           <div className="pr-3">
-            <dt className="text-xs text-white/65">Connection Buffer</dt>
-            <dd className="mt-1.5 font-mono text-[1.45rem] font-medium leading-none tabular text-white sm:text-[1.65rem]">
+            <dt className="text-[0.85rem] text-white/80">Connection Buffer</dt>
+            <dd className="mt-2.5 font-mono text-[1.55rem] font-medium leading-none tabular text-white sm:text-[1.75rem]">
               {clockDuration(a.bufferMinutes)}
               <span className="ml-1 text-base text-white/70">h</span>
             </dd>
           </div>
-          <div className="border-l border-white/15 px-3">
-            <dt className="text-xs text-white/65">Transfer Time</dt>
-            <dd className="mt-1.5 font-mono text-[1.45rem] font-medium leading-none tabular text-white sm:text-[1.65rem]">
+          <div className="border-l border-white/20 px-4 sm:px-6">
+            <dt className="text-[0.85rem] text-white/80">Transfer Time</dt>
+            <dd className="mt-2.5 font-mono text-[1.55rem] font-medium leading-none tabular text-white sm:text-[1.75rem]">
               {clockDuration(transferMinutes)}
               <span className="ml-1 text-base text-white/70">h</span>
             </dd>
           </div>
-          <div className="border-l border-white/15 pl-3">
-            <dt className="text-xs text-white/65">Risk Level</dt>
-            <dd className="mt-2.5 flex items-center gap-2" aria-label={`Risk level: ${RISK_META[a.state].label}`}>
-              {LEVELS.map((l) => (
+          <div className="border-l border-white/20 pl-4 sm:pl-6">
+            <dt className="text-[0.85rem] text-white/80">Risk Level</dt>
+            <dd className="mt-3.5 flex items-center gap-3" aria-label={`Risk level: ${RISK_META[a.state].label}`}>
+              {LAMPS.map((l) => (
                 <span
-                  key={l}
+                  key={l.color}
                   className="size-3 rounded-full transition-[background-color,box-shadow] duration-500"
                   style={
-                    l === a.state && !ended
-                      ? { background: LEVEL_DOT[l], boxShadow: `0 0 0 3px color-mix(in oklab, ${LEVEL_DOT[l]} 30%, transparent)` }
-                      : { background: "rgb(255 255 255 / 0.22)" }
+                    l.states.includes(a.state) && !ended
+                      ? { background: l.color, boxShadow: `0 0 0 3px color-mix(in oklab, ${l.color} 30%, transparent)` }
+                      : { background: "rgb(255 255 255 / 0.25)" }
                   }
                 />
               ))}

@@ -82,7 +82,7 @@ export default function SignupPage() {
               aria-label="Country code"
               value={dial}
               onChange={(e) => setDial(e.target.value)}
-              className="h-12 w-[6.5rem] shrink-0 cursor-pointer border bg-white px-2 text-base outline-none focus-visible:shadow-[0_0_0_2px_#181A1B]"
+              className="h-11 w-[6.5rem] shrink-0 cursor-pointer rounded-lg border bg-white px-2 text-[0.98rem] outline-none focus-visible:shadow-[0_0_0_3px_rgb(211_38_30/0.15)]"
               style={{ borderColor: SWISS.line, color: SWISS.ink }}
             >
               {DIAL_CODES.map((d) => (
@@ -99,7 +99,7 @@ export default function SignupPage() {
           <ul id="password-rules" className="mt-1 grid grid-cols-2 gap-x-4 gap-y-1 text-sm" style={{ color: SWISS.muted }}>
             {rules.map(([label, met]) => (
               <li key={label} className="flex items-center gap-2">
-                <span aria-hidden className="inline-block size-2" style={{ background: met ? SWISS.ink : SWISS.line }} />
+                <span aria-hidden className="inline-block size-2 rounded-full" style={{ background: met ? "#1d7a4b" : SWISS.line }} />
                 <span style={{ color: met ? SWISS.ink : SWISS.muted }}>{label}</span>
                 <span className="sr-only">{met ? "done" : "not yet"}</span>
               </li>

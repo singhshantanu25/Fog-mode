@@ -23,7 +23,8 @@ import {
   UserRound,
   LogOut,
 } from "lucide-react";
-import { RailwayLandscape } from "@/components/home/hero";
+import { SidebarScenery } from "@/components/home/scenery";
+import { LogoMark } from "@/components/layout/logo";
 import { toast } from "sonner";
 import { RISK_ORDER, type AlertRecord } from "@fog-mode/shared";
 import { AssistantPanel } from "@/components/assistant/assistant-panel";
@@ -53,27 +54,17 @@ export const NAV = [
   { href: "/assistant/", label: "AI Assistant", short: "Ask", icon: MessageSquareText, match: (p: string) => p.startsWith("/assistant") },
 ];
 
-/** The red railway mark: a slanted plate with crossed rails, as on the reference. */
-export function LogoMark({ className }: { className?: string }) {
-  return (
-    <svg viewBox="0 0 44 26" className={cn("h-[26px] w-[44px] shrink-0", className)} aria-hidden>
-      <path d="M8 1 H43 L36 25 H1 Z" fill="var(--signal-500)" />
-      <g stroke="#fff" strokeWidth="2.2" strokeLinecap="round" fill="none">
-        <path d="M12 13 H32" />
-        <path d="M16.5 8.5 L27.5 17.5 M27.5 8.5 L16.5 17.5" strokeWidth="1.8" />
-      </g>
-    </svg>
-  );
-}
+export { LogoMark } from "@/components/layout/logo";
 
-export function Wordmark({ tone = "rail", compact, tagline }: { tone?: "rail" | "ink"; compact?: boolean; tagline?: boolean }) {
+export function Wordmark({ tone = "rail", compact, tagline, size = "md" }: { tone?: "rail" | "ink"; compact?: boolean; tagline?: boolean; size?: "md" | "lg" }) {
+  const lg = size === "lg";
   return (
-    <span className="inline-flex items-center gap-2.5">
-      <LogoMark />
+    <span className={cn("inline-flex items-center", lg ? "gap-3.5" : "gap-2.5")}>
+      <LogoMark className={lg ? "h-[32px] w-[56px]" : undefined} />
       {compact ? null : (
         <span className="flex flex-col">
-          <span className={cn("text-[1.3rem] font-bold leading-none tracking-[-0.015em]", tone === "rail" ? "text-rail-foreground" : "text-foreground")}>Fog Mode</span>
-          {tagline ? <span className="mt-1 text-[11px] leading-none text-muted-foreground">Rail Connection Intelligence</span> : null}
+          <span className={cn("font-bold leading-none tracking-[-0.02em]", lg ? "text-[1.85rem]" : "text-[1.3rem]", tone === "rail" ? "text-rail-foreground" : "text-foreground")}>Fog Mode</span>
+          {tagline ? <span className={cn("leading-none text-charcoal-600", lg ? "mt-1.5 text-[13px]" : "mt-1 text-[11px]")}>Rail Connection Intelligence</span> : null}
         </span>
       )}
     </span>
@@ -159,27 +150,28 @@ export function ResetDemoButton({ className, label = "Reset demo" }: { className
   );
 }
 
-function SideLink({ href, label, icon: Icon, active, badge }: { href: string; label: string; icon: typeof Bell; active: boolean; badge?: number }) {
+function SideLink({ href, label, icon: Icon, active, badge, small }: { href: string; label: string; icon: typeof Bell; active: boolean; badge?: number; small?: boolean }) {
   return (
     <Link
       href={href}
       aria-current={active ? "page" : undefined}
       className={cn(
-        "relative flex h-11 items-center gap-3.5 rounded-lg px-4 text-[0.95rem] font-medium transition-colors",
-        active ? "text-signal-600" : "text-rail-foreground/85 hover:bg-rail-raised hover:text-rail-foreground",
+        "relative flex items-center rounded-xl font-medium transition-colors",
+        small ? "h-10 gap-3.5 px-5 text-[0.98rem]" : "h-[50px] gap-4 px-5 text-[1.06rem]",
+        active ? "font-semibold text-signal-600" : "text-rail-foreground/90 hover:bg-rail-raised hover:text-rail-foreground",
       )}
     >
       {active ? (
         <motion.span
           layoutId="nav-active"
-          className="absolute inset-0 rounded-lg bg-signal-tint shadow-[inset_3px_0_0_var(--signal-500)]"
+          className="absolute inset-0 rounded-xl bg-[#fbe1df] shadow-[inset_3px_0_0_var(--signal-500)]"
           transition={{ type: "spring", stiffness: 500, damping: 40 }}
         />
       ) : null}
-      <Icon className={cn("relative size-[19px] shrink-0", active ? "text-signal" : "text-charcoal-700")} strokeWidth={1.8} />
+      <Icon className={cn("relative shrink-0", small ? "size-5" : "size-[22px]", active ? "text-signal" : "text-charcoal-700")} strokeWidth={1.7} />
       <span className="relative">{label}</span>
       {badge ? (
-        <span className="relative ml-auto grid h-5 min-w-5 place-items-center rounded-full bg-signal px-1.5 font-mono text-[11px] font-semibold text-white">{badge > 99 ? "99+" : badge}</span>
+        <span className="relative ml-auto grid h-[22px] min-w-[22px] place-items-center rounded-full bg-signal px-1.5 text-xs font-semibold text-white">{badge > 99 ? "99+" : badge}</span>
       ) : null}
     </Link>
   );
@@ -190,12 +182,12 @@ function Sidebar() {
   const unread = useUnreadCount();
   const live = apiModeFromEnv() === "live";
   return (
-    <aside className="fixed inset-y-0 left-0 z-30 hidden w-[248px] flex-col overflow-hidden border-r border-rail-border bg-rail pt-6 lg:flex">
-      <Link href="/" className="mx-5 flex items-center rounded-lg" aria-label="Fog Mode home">
-        <Wordmark tagline />
+    <aside className="fixed inset-y-0 left-0 z-30 hidden w-[280px] flex-col overflow-hidden border-r border-rail-border bg-rail pt-8 lg:flex">
+      <Link href="/" className="mx-7 flex items-center rounded-lg" aria-label="Fog Mode home">
+        <Wordmark tagline size="lg" />
       </Link>
-      <nav aria-label="Main" className="mt-9 px-3">
-        <ul className="flex flex-col gap-1">
+      <nav aria-label="Main" className="mt-14 px-4">
+        <ul className="flex flex-col gap-1.5">
           {NAV.map((item) => (
             <li key={item.href}>
               <SideLink href={item.href} label={item.label} icon={item.icon} active={item.match(pathname)} badge={item.href === "/alerts/" ? unread : undefined} />
@@ -204,7 +196,7 @@ function Sidebar() {
         </ul>
       </nav>
       {live ? null : (
-        <div className="mx-3 mt-6 rounded-xl border border-demo/20 bg-demo-tint p-3">
+        <div className="mx-4 mt-6 rounded-xl border border-demo/20 bg-demo-tint p-3">
           <p className="flex items-center gap-2 text-sm font-semibold text-demo">
             <FlaskConical className="size-4" />
             Demo data
@@ -214,17 +206,17 @@ function Sidebar() {
         </div>
       )}
       <div className="relative mt-auto">
-        <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 h-40 opacity-70">
-          <RailwayLandscape className="[mask-image:linear-gradient(180deg,transparent_0%,#000_45%)]" />
+        <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 h-[170px] [mask-image:linear-gradient(180deg,transparent_0%,#000_38%)]">
+          <SidebarScenery />
         </div>
-        <ul className="relative flex flex-col gap-0.5 px-3 pb-36">
+        <ul className="relative flex flex-col gap-0.5 px-4 pb-[150px]">
           {live ? (
             <>
               <li>
-                <SideLink href="/account/" label="Profile" icon={UserRound} active={pathname.startsWith("/account")} />
+                <SideLink small href="/account/" label="Profile" icon={UserRound} active={pathname.startsWith("/account")} />
               </li>
               <li>
-                <SideLink href="/account/#notifications" label="Settings" icon={Settings} active={false} />
+                <SideLink small href="/account/#notifications" label="Settings" icon={Settings} active={false} />
               </li>
             </>
           ) : null}
@@ -254,34 +246,60 @@ function Clock() {
   );
 }
 
-function BellButton() {
+function BellButton({ variant = "bar" }: { variant?: "bar" | "hero" }) {
   const ui = useUI();
   const unread = useUnreadCount();
+  const hero = variant === "hero";
   return (
     <Tooltip content="Alerts (A)">
       <button
         type="button"
         onClick={() => ui.setAlertsOpen(true)}
         aria-label={unread ? `Alerts, ${unread} unread` : "Alerts"}
-        className="relative grid size-9 cursor-pointer place-items-center rounded-lg text-muted-foreground transition hover:bg-surface-hover hover:text-foreground active:scale-95"
+        className={cn(
+          "relative grid cursor-pointer place-items-center rounded-full transition active:scale-95",
+          hero ? "size-11 text-charcoal-800 hover:bg-white/70" : "size-9 rounded-lg text-muted-foreground hover:bg-surface-hover hover:text-foreground",
+        )}
       >
-        <Bell className="size-[18px]" />
+        <Bell className={hero ? "size-[24px]" : "size-[18px]"} strokeWidth={hero ? 1.7 : 2} />
         <AnimatePresence>
           {unread > 0 ? (
-            <motion.span
-              key={unread}
-              initial={{ scale: 0.4, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              exit={{ scale: 0.4, opacity: 0 }}
-              transition={{ type: "spring", stiffness: 500, damping: 20 }}
-              className="absolute -right-0.5 -top-0.5 grid h-[18px] min-w-[18px] place-items-center rounded-full bg-signal px-1 font-mono text-[10px] font-bold text-white ring-2 ring-background"
-            >
-              {unread > 9 ? "9+" : unread}
-            </motion.span>
+            hero ? (
+              <motion.span
+                key="dot"
+                initial={{ scale: 0.4, opacity: 0 }}
+                animate={{ scale: 1, opacity: 1 }}
+                exit={{ scale: 0.4, opacity: 0 }}
+                className="absolute right-2 top-1.5 size-2.5 rounded-full bg-signal ring-2 ring-white"
+              />
+            ) : (
+              <motion.span
+                key={unread}
+                initial={{ scale: 0.4, opacity: 0 }}
+                animate={{ scale: 1, opacity: 1 }}
+                exit={{ scale: 0.4, opacity: 0 }}
+                transition={{ type: "spring", stiffness: 500, damping: 20 }}
+                className="absolute -right-0.5 -top-0.5 grid h-[18px] min-w-[18px] place-items-center rounded-full bg-signal px-1 font-mono text-[10px] font-bold text-white ring-2 ring-background"
+              >
+                {unread > 9 ? "9+" : unread}
+              </motion.span>
+            )
           ) : null}
         </AnimatePresence>
       </button>
     </Tooltip>
+  );
+}
+
+/** The bell and the account avatar that sit over the hero scenery on the home screens. */
+export function HomeActions() {
+  const demo = apiModeFromEnv() === "demo";
+  return (
+    <div className="flex items-center gap-2">
+      {demo ? <FeedPill /> : null}
+      <BellButton variant="hero" />
+      {demo ? null : <UserMenu variant="hero" />}
+    </div>
   );
 }
 
@@ -317,12 +335,17 @@ const TITLES: Array<[string, string]> = [
   ["/account", "Account and alerts"],
 ];
 
+/** Home screens carry their own bell and avatar over the hero, as on the reference. */
+export function isHomeRoute(pathname: string): boolean {
+  return pathname.startsWith("/dashboard") || pathname.startsWith("/demo");
+}
+
 function TopBar() {
   const ui = useUI();
   const pathname = usePathname();
   const title = TITLES.find(([p]) => pathname.startsWith(p))?.[1] ?? (pathname.startsWith("/journeys") ? "My Journeys" : "Fog Mode");
   return (
-    <header data-float-guard="top" className="sticky top-0 z-20 bg-background/85 backdrop-blur-md">
+    <header data-float-guard="top" className={cn("sticky top-0 z-20 bg-background/85 backdrop-blur-md", isHomeRoute(pathname) && "lg:hidden")}>
       <div className="mx-auto flex h-14 w-full max-w-[1480px] items-center gap-2 px-4 sm:px-6 lg:px-8">
         <Link href="/" aria-label="Fog Mode home" className="lg:hidden">
           <Wordmark compact />
@@ -516,7 +539,7 @@ function FloatingAssistantButton() {
   const ui = useUI();
   const pathname = usePathname();
   // The Plan Journey page has the assistant on the page itself.
-  if (pathname.startsWith("/assistant") || pathname.startsWith("/dashboard")) return null;
+  if (pathname.startsWith("/assistant") || isHomeRoute(pathname)) return null;
   return (
     <AnimatePresence>
       {!ui.assistantOpen ? (
@@ -547,8 +570,8 @@ function FloatingAssistantButton() {
 function ShellSkeleton() {
   return (
     <div className="min-h-dvh" aria-busy="true">
-      <div className="fixed inset-y-0 left-0 hidden w-[248px] border-r border-rail-border bg-rail lg:block" />
-      <div className="lg:pl-[248px]">
+      <div className="fixed inset-y-0 left-0 hidden w-[280px] border-r border-rail-border bg-rail lg:block" />
+      <div className="lg:pl-[280px]">
         <div className="h-14" />
         <div className="mx-auto w-full max-w-[1480px] px-4 pt-7 sm:px-6 lg:px-8">
           <Skeleton className="h-9 w-56" />
@@ -574,7 +597,7 @@ function Shell({ children }: { children: React.ReactNode }) {
         Skip to content
       </a>
       <Sidebar />
-      <div className="lg:pl-[248px]">
+      <div className="lg:pl-[280px]">
         <TopBar />
         <main id="main" className="mx-auto w-full max-w-[1480px] px-4 pb-28 pt-6 sm:px-6 lg:px-8 lg:pb-16 lg:pt-7">
           {children}
