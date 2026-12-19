@@ -23,6 +23,7 @@ import { FreshnessMark, RiskBadge, SignalDots } from "@/components/signal/signal
 import { formatDay, formatRelative, formatTime, isSameDay, signed } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { JourneySummary } from "@/types/api";
+import { apiModeFromEnv } from "@/services/api";
 
 /* Journey row --------------------------------------------------------- */
 
@@ -266,7 +267,9 @@ export function AlertItem({
             <span className="inline-flex items-center gap-1.5">
               {alert.notificationChannels.includes("EMAIL") ? <Mail className="size-3.5" /> : null}
               {alert.notificationChannels.includes("SMS") ? <MessageSquareText className="size-3.5" /> : null}
-              Sent by {alert.notificationChannels.map((c) => (c === "EMAIL" ? "email" : "SMS")).join(" and ")} (simulated)
+              {apiModeFromEnv() === "live"
+                ? `For ${alert.notificationChannels.map((c) => (c === "EMAIL" ? "email" : "SMS")).join(" and ")} (not sent: alerts are off)`
+                : `Sent by ${alert.notificationChannels.map((c) => (c === "EMAIL" ? "email" : "SMS")).join(" and ")} (simulated)`}
             </span>
           ) : null}
           {journeyLabel && journeyHref ? (

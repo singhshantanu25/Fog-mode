@@ -37,6 +37,7 @@ import { ApiError } from "@/services/api";
 import { journeyInputSchema, type JourneyFormValues, type JourneyInput } from "@/lib/journey-schema";
 import { formatDuration } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { apiModeFromEnv } from "@/services/api";
 
 const STEPS: Array<{ id: string; title: string; short: string; icon: typeof TrainFront; fields: Array<FieldPath<JourneyFormValues>> }> = [
   { id: "first", title: "First train", short: "First train", icon: TrainFront, fields: ["firstTrainNumber", "firstTrainName", "boardingStationCode", "firstTrainArrival"] },
@@ -517,7 +518,11 @@ export function JourneyForm({
 
                 {step === 4 ? (
                   <>
-                    <p className="rounded-lg bg-demo-tint px-3 py-2 text-sm text-demo sm:col-span-2">Demo mode: alerts are simulated and nothing is sent.</p>
+                    <p className="rounded-lg bg-demo-tint px-3 py-2 text-sm text-demo sm:col-span-2">
+                      {apiModeFromEnv() === "live"
+                        ? "Email alerts are switched off for now: Fog Mode records each alert on the site but doesn't send it yet."
+                        : "Demo mode: alerts are simulated and nothing is sent."}
+                    </p>
                     <div className="flex flex-col gap-3 sm:col-span-2">
                       <div className="flex items-center justify-between gap-4">
                         <Label htmlFor="emailEnabled">Email alerts</Label>

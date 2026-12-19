@@ -502,6 +502,46 @@ plus the 2-minute crowd allowance. A platform change re-runs the
 calculation and raises its own alert. Three tests were added (182 in
 total).
 
+### D.10 Website against the live API (19 Dec 2026, 15:06 IST)
+
+After the CORS redeploy at about 15:05 IST, I opened the hosted dashboard
+and Alert centre in a browser. Both loaded real data from the deployed API:
+- **Journeys:** 2 (1 monitoring, 1 finished)
+- **Afternoon journey card:** "At risk", "Fresh", delay +31, arrives
+  17:26, connects 17:45, 0 min spare
+- **Route panel:** "12488 Seemanchal Express: On the way to Kanpur
+  Central, about 27 min away, 31 min late", and "15484 leaves 17:45,
+  platform 4"
+- **Alert centre:** 3 alerts, all read live from DynamoDB
+
+**This is the first live, end-to-end proof that Fog Mode catches a real
+delay.** The afternoon journey recorded "Monitoring started" (clear,
+timetable only) at 14:58. At 14:59 it recorded "Connection at risk: Train
+12488 is running 31 min late. Your spare time is down to 0 min for a
+change of about 14 min at Prayagraj Jn". The real delay went from RailRadar
+through the fetch, the engine, the alert ledger and the API to the
+website in about a minute, on the audit build.
+
+**The morning journey shows defect 16 live.** It has only "Monitoring
+started" and no escalation, although RailRadar reported 12418 as 81 min
+late. It ran on the pre-fix code, which threw every update away.
+
+The afternoon's AT_RISK verdict follows the rules: arrival 17:26 (31 min
+late) against departure 17:45. RailRadar now gives the connecting train as
+platform 4 against the arrival's platform 5, so the 14-min station default
+applies, plus the 5-min margin, leaving 0 min spare. RailRadar's own
+predicted arrival (17:12) is earlier than the engine's. The engine plans on
+the running delay, which is the cautious choice.
+
+**More live-mode wording fixed** (defect 18 continued). The dashboard
+still showed a "Simulate" button. The Alert centre said "Demo alerts", an
+alert said "Sent by email (simulated)", and the form said "Demo mode". The
+explanation also said "Platforms aren't confirmed" when both platforms
+were known and only the station map was missing. All of these are now
+conditional or reworded. The explanation also gains a line when the
+engine counts on the connecting train's delay. These are web-only changes,
+so redeploying the website is enough.
+
 ### D.6 Live evidence still to collect
 
 1. ~~`npm run check:pipeline`~~. Done 19 Dec, 9/9 (D.5).

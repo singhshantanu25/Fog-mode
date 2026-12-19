@@ -44,7 +44,7 @@ export function connectionVerdict(a: RiskAssessment): Verdict {
 }
 
 export interface Explanation {
-  key: "train" | "walk" | "margin";
+  key: "train" | "departure" | "walk" | "margin";
   text: string;
 }
 
@@ -61,14 +61,30 @@ export function explainConnection(j: Journey, a: RiskAssessment): Explanation[] 
             ? `Your first train is running about ${-d} minutes early.`
             : "Your first train is running on time.";
   const t = a.transfer;
+  const samePlatform = t.basis === "platforms" && t.fromPlatform && t.fromPlatform === t.toPlatform;
+  const bothKnown = Boolean(a.currentArrivalPlatform && a.currentDeparturePlatform);
   const walk =
-    `You need about ${t.minutes} minutes to change platforms` +
-    (t.basis === "platforms" ? ` at ${j.transferStation.name}` : "") +
-    (t.uncertain ? ". Platforms aren't confirmed, so we've allowed for the longest walk." : ".") +
+    (samePlatform
+      ? `Both trains use platform ${t.fromPlatform}, so there's no platform to cross. We allow ${t.minutes} minutes`
+      : `You need about ${t.minutes} minutes to change platforms` + (t.basis === "platforms" ? ` at ${j.transferStation.name}` : "")) +
+    (t.basis === "station-default" && bothKnown
+      ? `. We don't have a map of ${j.transferStation.name} yet, so we've allowed a cautious time.`
+      : t.basis === "station-default"
+        ? `. Platforms aren't confirmed and we don't have a map of ${j.transferStation.name} yet, so we've allowed a cautious time.`
+        : t.uncertain
+          ? ". Platforms aren't confirmed, so we've allowed for the longest walk."
+          : ".") +
     (t.stationDelayMinutes ? ` That includes ${t.stationDelayMinutes} minutes for crowding.` : "");
   const margin = `We recommend keeping an extra ${a.safetyBufferMinutes} minutes for safety.`;
+  const dep = a.departure;
   return [
     { key: "train", text: train },
+    ...(dep && dep.basis === "live-delay"
+      ? [{
+          key: "departure" as const,
+          text: `Train ${j.secondTrain.number} is reported ${dep.reportedDelayMinutes} minutes late. We count on ${dep.creditedDelayMinutes} of those, in case it makes up time.`,
+        }]
+      : []),
     { key: "walk", text: walk },
     { key: "margin", text: margin },
   ];

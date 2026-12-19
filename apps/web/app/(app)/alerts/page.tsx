@@ -15,6 +15,7 @@ import { Sheet } from "@/components/ui/sheet";
 import { useAlerts, useJourneys, useMarkAlertsRead, useNow } from "@/hooks/use-fog-mode";
 import { dayKey, formatDay } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { apiModeFromEnv } from "@/services/api";
 
 const ALL = "__all";
 
@@ -76,7 +77,10 @@ export default function AlertsPage() {
         title="Alert centre"
         description={
           <>
-            Every alert Fog Mode sent, and the decisions it held back. Demo alerts: nothing was actually sent.{" "}
+            Every alert Fog Mode sent, and the decisions it held back.{" "}
+            {apiModeFromEnv() === "live"
+              ? "Email alerts are switched off for now, so these are recorded here but not emailed."
+              : "Demo alerts: nothing was actually sent."}{" "}
             {unread.length ? <span className="font-semibold text-foreground">{unread.length} unread.</span> : null}
           </>
         }

@@ -247,7 +247,7 @@ function Fact({ label, children, tone }: { label: string; children: React.ReactN
   );
 }
 
-const EXPLAIN_ICON = { train: Clock4, walk: Footprints, margin: ShieldCheck } as const;
+const EXPLAIN_ICON = { train: Clock4, departure: Clock4, walk: Footprints, margin: ShieldCheck } as const;
 
 /**
  * "Will I catch my connecting train?" answered first: status, the two times

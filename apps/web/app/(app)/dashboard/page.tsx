@@ -24,6 +24,7 @@ import { useRiskChange } from "@/hooks/use-risk-change";
 import { useUI } from "@/lib/ui-store";
 import { cn } from "@/lib/utils";
 import type { JourneySummary } from "@/types/api";
+import { apiModeFromEnv } from "@/services/api";
 
 type Filter = "monitoring" | "attention" | "finished" | "all";
 
@@ -82,7 +83,7 @@ function Stage({ summary, now }: { summary: JourneySummary; now: number }) {
             </p>
           </div>
           <div className="flex shrink-0 gap-2">
-            {active ? (
+            {active && apiModeFromEnv() === "demo" ? (
               <Button variant="secondary" onClick={() => setSimOpen(true)}>
                 <FlaskConical className="text-demo" /> Simulate
               </Button>
