@@ -542,6 +542,16 @@ conditional or reworded. The explanation also gains a line when the
 engine counts on the connecting train's delay. These are web-only changes,
 so redeploying the website is enough.
 
+**Re-check after the v12 website deploy (15:17 IST).** The dashboard,
+journey page and Alert centre all load live data and show the live
+wording: no Simulate button, "Email alerts are switched off for now",
+"For email (not sent: alerts are off)" and "We don't have a map of
+Prayagraj Jn yet". The afternoon journey has since moved from At risk to
+Watch with 14 min spare. RailRadar now reports 15484 as 29 min late, and
+the engine counts 14 of those (the cautious credit). No recovery alert was
+sent, because recovery alerts fire only on a return to Clear. One small
+leftover: the "Why is my connection at risk?" button still shows at Watch.
+
 ### D.6 Live evidence still to collect
 
 1. ~~`npm run check:pipeline`~~. Done 19 Dec, 9/9 (D.5).
