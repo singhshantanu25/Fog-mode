@@ -8,24 +8,27 @@ import { toast } from "sonner";
 import { PageHeader } from "@/components/layout/app-shell";
 import { JourneyForm } from "@/components/journey/journey-form";
 import { useCreateJourney } from "@/hooks/use-fog-mode";
-import { toLocalInputValue } from "@/lib/format";
+import { istDate } from "@fog-mode/shared";
 import type { JourneyFormValues } from "@/lib/journey-schema";
 
+/**
+ * An empty form. No station or train is pre-filled: every value comes from
+ * the passenger or from a looked-up timetable. The two times are filled in
+ * from the timetables once both trains and the date are known.
+ */
 function defaults(): JourneyFormValues {
-  const fiveMin = 5 * 60_000;
-  const arrival = new Date(Math.ceil((Date.now() + 3 * 3_600_000) / fiveMin) * fiveMin).toISOString();
-  const departure = new Date(Date.parse(arrival) + 50 * 60_000).toISOString();
   return {
     label: "",
     firstTrainNumber: "",
     firstTrainName: "",
-    boardingStationCode: "NDLS",
-    transferStationCode: "PRYJ",
-    firstTrainArrival: toLocalInputValue(arrival),
+    boardingStationCode: "",
+    transferStationCode: "",
+    journeyDate: new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10),
+    firstTrainArrival: "",
     secondTrainNumber: "",
     secondTrainName: "",
     destinationName: "",
-    secondTrainDeparture: toLocalInputValue(departure),
+    secondTrainDeparture: "",
     expectedArrivalPlatform: undefined,
     expectedDeparturePlatform: undefined,
     stepFree: false,
@@ -50,11 +53,8 @@ async function backupDefaults(id: string): Promise<JourneyFormValues | null> {
       firstTrainNumber: j.firstTrain.number,
       firstTrainName: j.firstTrain.name,
       boardingStationCode: j.firstTrain.boardingStation.code,
-      transferStationCode: j.transferStation.code,
-      firstTrainArrival: toLocalInputValue(j.firstTrain.scheduledArrival),
+      journeyDate: istDate(j.firstTrain.scheduledDeparture ?? j.firstTrain.scheduledArrival),
       expectedArrivalPlatform: j.expectedArrivalPlatform,
-      destinationName: j.secondTrain.destination.name,
-      secondTrainDeparture: toLocalInputValue(new Date(Date.parse(j.secondTrain.scheduledDeparture) + 60 * 60_000).toISOString()),
       stepFree: j.preferences.stepFree,
       walkingPace: j.preferences.walkingPace,
       safetyBufferMinutes: j.preferences.safetyBufferMinutes,
@@ -85,14 +85,14 @@ function NewJourney() {
         title={like ? "Watch a backup connection" : "Plan a journey"}
         description={
           like
-            ? "Your first train and change station are filled in. Add the later train you'd take instead, and we'll watch it too."
-            : "Add both trains and where you change. We'll watch the first train and tell you early if the connection gets tight."
+            ? "Your first train is filled in. Add the later train you'd take instead and pick where you change, and we'll watch it too."
+            : "Enter both train numbers. We look them up on RailRadar, suggest where you can change, and then watch both trains live."
         }
       />
       {initial ? (
         <JourneyForm
           defaultValues={initial}
-          initialStep={like ? 2 : 0}
+          initialStep={like ? 1 : 0}
           submitLabel="Start monitoring"
           pendingLabel="Starting monitoring"
           onCancel={() => router.push("/dashboard/")}

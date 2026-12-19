@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Controller, useForm, useWatch, type FieldPath } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { AnimatePresence, motion } from "motion/react";
@@ -13,18 +13,18 @@ import {
   Footprints,
   Loader2,
   MapPin,
-  Search,
   TrainFront,
 } from "lucide-react";
 import {
   DEFAULT_ENGINE_CONFIG,
-  DEMO_BOARDING_STATIONS,
-  DEMO_STATIONS,
-  DEMO_TRAINS,
+  boardingStops,
   classifyRisk,
   estimateTransfer,
-  findStation,
-  platformNodes,
+  findInterchanges,
+  findStop,
+  planConnection,
+  stopsAfter,
+  type TrainSchedule,
 } from "@fog-mode/shared";
 import { RiskIndicator } from "@/components/journey/connection-summary";
 import { RouteLine } from "@/components/rail/journey-route";
@@ -33,68 +33,31 @@ import { Button } from "@/components/ui/button";
 import { Combobox, type ComboOption } from "@/components/ui/combobox";
 import { Checkbox, Field, Label, Switch } from "@/components/ui/form-controls";
 import { Input } from "@/components/ui/input";
+import { TrainPicker, stationLabel } from "@/components/journey/train-picker";
+import { useTrainLookup } from "@/hooks/use-fog-mode";
 import { ApiError } from "@/services/api";
 import { journeyInputSchema, type JourneyFormValues, type JourneyInput } from "@/lib/journey-schema";
-import { formatDuration } from "@/lib/format";
+import { formatDay, formatDuration, formatTime, toLocalInputValue } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { apiModeFromEnv } from "@/services/api";
 
 const STEPS: Array<{ id: string; title: string; short: string; icon: typeof TrainFront; fields: Array<FieldPath<JourneyFormValues>> }> = [
-  { id: "first", title: "First train", short: "First train", icon: TrainFront, fields: ["firstTrainNumber", "firstTrainName", "boardingStationCode", "firstTrainArrival"] },
-  { id: "change", title: "Where you change", short: "Change", icon: MapPin, fields: ["transferStationCode", "expectedArrivalPlatform", "expectedDeparturePlatform"] },
-  { id: "second", title: "Connecting train", short: "Connection", icon: TrainFront, fields: ["secondTrainNumber", "secondTrainName", "destinationName", "secondTrainDeparture"] },
-  { id: "walk", title: "How you change trains", short: "Your walk", icon: Footprints, fields: ["stepFree", "walkingPace", "safetyBufferMinutes"] },
+  { id: "first", title: "First train", short: "First train", icon: TrainFront, fields: ["firstTrainNumber", "boardingStationCode", "journeyDate"] },
+  { id: "second", title: "Connecting train and where you change", short: "Connection", icon: MapPin, fields: ["secondTrainNumber", "transferStationCode", "destinationName", "destinationStationCode"] },
+  { id: "walk", title: "How you change trains", short: "Your walk", icon: Footprints, fields: ["expectedArrivalPlatform", "expectedDeparturePlatform", "stepFree", "walkingPace", "safetyBufferMinutes"] },
   { id: "alerts", title: "Alerts", short: "Alerts", icon: Bell, fields: ["emailEnabled", "email", "smsEnabled", "phone", "smsConsent", "label"] },
 ];
 
-const TRAIN_OPTIONS: ComboOption[] = DEMO_TRAINS.map((t) => ({ value: t.number, label: `${t.number} ${t.name}`, sub: "Demo catalogue" }));
-const STATION_LIST = [
-  ...DEMO_BOARDING_STATIONS,
-  ...DEMO_STATIONS.map((s) => ({ code: s.code, name: s.name })),
-].filter((s, i, arr) => arr.findIndex((x) => x.code === s.code) === i);
-const STATION_OPTIONS: ComboOption[] = STATION_LIST.map((s) => ({ value: s.code, label: `${s.name} (${s.code})` }));
-const stationLabel = (code?: string) => {
-  const s = STATION_LIST.find((x) => x.code === code);
-  return s ? `${s.name} (${s.code})` : (code ?? "");
-};
+const stopOptions = (stops: Array<{ code: string; name: string; arrival?: string; departure?: string }>, time: "arrival" | "departure"): ComboOption[] =>
+  stops.map((st) => ({
+    value: st.code,
+    label: stationLabel(st),
+    sub: st[time] ? `${time === "arrival" ? "Arrives" : "Leaves"} ${st[time]}` : undefined,
+  }));
 
-function PlatformChips({
-  value,
-  onChange,
-  platforms,
-  label,
-  disabled,
-}: {
-  value?: string;
-  onChange: (v?: string) => void;
-  platforms: string[];
-  label: string;
-  disabled?: boolean;
-}) {
-  return (
-    <div role="radiogroup" aria-label={label} className="flex flex-wrap gap-1.5">
-      {[undefined, ...platforms].map((p) => {
-        const on = value === p;
-        return (
-          <button
-            key={p ?? "unknown"}
-            type="button"
-            role="radio"
-            aria-checked={on}
-            disabled={disabled}
-            onClick={() => onChange(p)}
-            className={cn(
-              "h-9 min-w-9 cursor-pointer rounded-lg border px-2.5 text-sm font-medium transition-[background-color,border-color,transform] active:scale-95 disabled:cursor-not-allowed disabled:opacity-40",
-              p ? "font-mono tabular" : "",
-              on ? "border-volt bg-volt/15 text-foreground" : "border-border bg-navy-900/60 text-muted-foreground hover:border-border-strong hover:text-foreground",
-            )}
-          >
-            {p ?? "Not known"}
-          </button>
-        );
-      })}
-    </div>
-  );
+/** Today's date in India, for the date picker. */
+function todayIst(): string {
+  return new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10);
 }
 
 const slide = {
@@ -138,29 +101,95 @@ export function JourneyForm({
   const [dir, setDir] = useState(1);
   const [reached, setReached] = useState(editing ? STEPS.length - 1 : initialStep);
   // The preview train advances as each step of the journey is filled in.
-  const previewProgress = [0, 0.32, 0.62, 0.82, 1][Math.max(step, 0)] ?? 0;
-  const [boardingText, setBoardingText] = useState(stationLabel(defaultValues.boardingStationCode));
+  const previewProgress = [0, 0.5, 0.82, 1][Math.max(step, 0)] ?? 0;
+  const [boardingText, setBoardingText] = useState("");
+  const [destinationText, setDestinationText] = useState(defaultValues.destinationName ?? "");
 
   const v = useWatch({ control });
-  const station = findStation(v.transferStationCode);
-  const platforms = station ? platformNodes(station) : [];
+  const firstLookup = useTrainLookup(v.firstTrainNumber);
+  const secondLookup = useTrainLookup(v.secondTrainNumber);
+  const first: TrainSchedule | undefined = firstLookup.data?.schedule.number === v.firstTrainNumber ? firstLookup.data?.schedule : undefined;
+  const second: TrainSchedule | undefined = secondLookup.data?.schedule.number === v.secondTrainNumber ? secondLookup.data?.schedule : undefined;
+
+  // Real suggestions only: every option below comes from a looked-up timetable.
+  const boardingOptions = useMemo(() => (first ? stopOptions(boardingStops(first), "departure") : []), [first]);
+  const interchanges = useMemo(() => (first && second && v.boardingStationCode ? findInterchanges(first, second, v.boardingStationCode) : []), [first, second, v.boardingStationCode]);
+  const destinationOptions = useMemo(() => (second && v.transferStationCode ? stopOptions(stopsAfter(second, v.transferStationCode), "arrival") : []), [second, v.transferStationCode]);
+
+  // Show the station name once a timetable confirms the saved code (editing).
+  useEffect(() => {
+    if (first && v.boardingStationCode && !boardingText) {
+      const st = findStop(first, v.boardingStationCode);
+      if (st) setBoardingText(stationLabel(st));
+    }
+  }, [first, v.boardingStationCode, boardingText]);
+
+  const plan = useMemo(() => {
+    if (!first || !second || !v.boardingStationCode || !v.transferStationCode || !v.journeyDate) return undefined;
+    return planConnection({
+      first,
+      second,
+      boardingCode: v.boardingStationCode,
+      transferCode: v.transferStationCode,
+      destinationCode: v.destinationStationCode || undefined,
+      journeyDate: v.journeyDate,
+    });
+  }, [first, second, v.boardingStationCode, v.transferStationCode, v.destinationStationCode, v.journeyDate]);
+
+  // The server works the times out again from the timetables; these fill the
+  // form's own required fields with the same timetable values.
+  useEffect(() => {
+    if (plan?.plan) {
+      setValue("firstTrainArrival", toLocalInputValue(plan.plan.firstArrival));
+      setValue("secondTrainDeparture", toLocalInputValue(plan.plan.secondDeparture));
+    }
+    if (first) setValue("firstTrainName", first.name);
+    if (second) setValue("secondTrainName", second.name);
+  }, [plan, first, second, setValue]);
+
+  const p = plan?.plan;
+  const boardingName = first && v.boardingStationCode ? findStop(first, v.boardingStationCode)?.name : undefined;
+  const transferName = first && v.transferStationCode ? findStop(first, v.transferStationCode)?.name : undefined;
+  const destinationName = second
+    ? (v.destinationStationCode ? findStop(second, v.destinationStationCode)?.name : second.stops[second.stops.length - 1]?.name)
+    : undefined;
+  useEffect(() => {
+    if (destinationName) setValue("destinationName", destinationName);
+  }, [destinationName, setValue]);
+
+  const usualArrivalPlatform = first && v.transferStationCode ? findStop(first, v.transferStationCode)?.platform : undefined;
+  const usualDeparturePlatform = second && v.transferStationCode ? findStop(second, v.transferStationCode)?.platform : undefined;
 
   const preview = useMemo(() => {
-    const arr = v.firstTrainArrival ? Date.parse(v.firstTrainArrival) : NaN;
-    const dep = v.secondTrainDeparture ? Date.parse(v.secondTrainDeparture) : NaN;
+    // No station map is used here: the same cautious default as the live engine.
     const transfer = estimateTransfer({
-      layout: station,
+      layout: undefined,
       arrivalPlatform: v.expectedArrivalPlatform || undefined,
       departurePlatform: v.expectedDeparturePlatform || undefined,
       stepFree: Boolean(v.stepFree),
       walkingPace: v.walkingPace ?? "normal",
     });
     const safety = Number(v.safetyBufferMinutes) || 0;
-    if (Number.isNaN(arr) || Number.isNaN(dep) || dep <= arr) return { transfer, gap: null, buffer: null, safety };
-    const gap = Math.round((dep - arr) / 60_000);
-    const buffer = gap - transfer.minutes - safety;
-    return { transfer, gap, buffer, safety, state: classifyRisk(buffer, null, DEFAULT_ENGINE_CONFIG) };
-  }, [v, station]);
+    const pl = plan?.plan;
+    if (!pl) return { transfer, gap: null, buffer: null, safety };
+    const buffer = pl.gapMinutes - transfer.minutes - safety;
+    return { transfer, gap: pl.gapMinutes, buffer, safety, state: classifyRisk(buffer, null, DEFAULT_ENGINE_CONFIG) };
+  }, [v, plan]);
+
+  /** Checks the timetables before moving on, beyond what the schema can see. */
+  const timetableProblem = (at: number): { field: FieldPath<JourneyFormValues>; message: string } | null => {
+    if (at === 0) {
+      if (!first) return { field: "firstTrainNumber", message: firstLookup.isError ? firstLookup.error.message : "Wait for the train to be identified" };
+      if (v.boardingStationCode && !findStop(first, v.boardingStationCode)?.departure) return { field: "boardingStationCode", message: `Pick a station where ${first.number} stops` };
+    }
+    if (at === 1) {
+      if (!second) return { field: "secondTrainNumber", message: secondLookup.isError ? secondLookup.error.message : "Wait for the train to be identified" };
+      const issue = plan?.issues[0];
+      if (issue) return { field: issue.field === "journeyDate" ? "transferStationCode" : issue.field, message: issue.message };
+      if (!plan?.plan) return { field: "transferStationCode", message: "Choose where you change trains" };
+    }
+    return null;
+  };
 
   const err = (name: FieldPath<JourneyFormValues>) => (errors as Record<string, { message?: string } | undefined>)[name]?.message;
   const aria = (name: FieldPath<JourneyFormValues>) => ({
@@ -176,7 +205,9 @@ export function JourneyForm({
   };
   const next = async () => {
     const ok = await trigger(STEPS[step]!.fields);
-    if (ok) go(step + 1);
+    const problem = timetableProblem(step);
+    if (problem) setError(problem.field, { message: problem.message });
+    if (ok && !problem) go(step + 1);
   };
 
   const submit = handleSubmit(
@@ -198,17 +229,11 @@ export function JourneyForm({
   );
 
   const last = step === STEPS.length - 1;
-  const trainPick = (numberField: "firstTrainNumber" | "secondTrainNumber", nameField: "firstTrainName" | "secondTrainName") => (o: ComboOption) => {
-    setValue(numberField, o.value, { shouldDirty: true, shouldValidate: true });
-    const t = DEMO_TRAINS.find((x) => x.number === o.value);
-    if (t) setValue(nameField, t.name, { shouldDirty: true });
-  };
-
   return (
     <form onSubmit={submit} noValidate className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_21rem] lg:items-start xl:grid-cols-[minmax(0,1fr)_24rem]">
       <div className="min-w-0">
         {/* Stepper */}
-        <ol className="mb-5 grid grid-cols-5 gap-1.5" aria-label="Steps">
+        <ol className="mb-5 grid grid-cols-4 gap-1.5" aria-label="Steps">
           {STEPS.map((s, i) => {
             const done = i < step || (i <= reached && i !== step);
             const current = i === step;
@@ -263,200 +288,223 @@ export function JourneyForm({
 
                 {step === 0 ? (
                   <>
-                    <p className="text-sm text-muted-foreground sm:col-span-2">The train that takes you to the station where you change. Start typing a number or name.</p>
-                    <Field label="Train number" htmlFor="firstTrainNumber" error={err("firstTrainNumber")} hint="5 digits, from your ticket">
+                    <p className="text-sm text-muted-foreground sm:col-span-2">The train that takes you to the station where you change. We look it up on RailRadar, so the stations below are its real stops.</p>
+                    <Field label="Train number" htmlFor="firstTrainNumber" error={err("firstTrainNumber")}>
                       <Controller
                         control={control}
                         name="firstTrainNumber"
                         render={({ field }) => (
-                          <Combobox
+                          <TrainPicker
                             id="firstTrainNumber"
                             ref={field.ref}
                             value={field.value ?? ""}
-                            onChange={field.onChange}
+                            onChange={(n) => {
+                              field.onChange(n);
+                              setBoardingText("");
+                              setValue("boardingStationCode", "");
+                              setValue("transferStationCode", "");
+                            }}
                             onBlur={field.onBlur}
-                            onPick={trainPick("firstTrainNumber", "firstTrainName")}
-                            options={TRAIN_OPTIONS}
-                            placeholder="12417 or Prayagraj"
-                            inputMode="search"
-                            mono
-                            icon={<Search />}
+                            lookup={firstLookup}
                             {...aria("firstTrainNumber")}
                           />
                         )}
                       />
                     </Field>
-                    <Field label="Train name" htmlFor="firstTrainName" optional error={err("firstTrainName")}>
-                      <Input id="firstTrainName" placeholder="Prayagraj Express" className="h-11" {...register("firstTrainName")} />
-                    </Field>
-                    <Field label="Boarding at" htmlFor="boardingStationCode" error={err("boardingStationCode")} hint="Search by name or station code">
-                      <Controller
-                        control={control}
-                        name="boardingStationCode"
-                        render={({ field }) => (
-                          <Combobox
-                            id="boardingStationCode"
-                            value={boardingText}
-                            onChange={(t) => {
-                              setBoardingText(t);
-                              const exact = STATION_LIST.find((s) => s.code.toLowerCase() === t.trim().toLowerCase());
-                              field.onChange(exact?.code ?? "");
-                            }}
-                            onBlur={field.onBlur}
-                            onPick={(o) => {
-                              setBoardingText(o.label);
-                              field.onChange(o.value);
-                            }}
-                            options={STATION_OPTIONS}
-                            placeholder="New Delhi"
-                            icon={<MapPin />}
-                            {...aria("boardingStationCode")}
-                          />
-                        )}
-                      />
-                    </Field>
-                    <Field label="Arrives at the change station" htmlFor="firstTrainArrival" error={err("firstTrainArrival")} hint="Timetable time, IST">
-                      <Input id="firstTrainArrival" type="datetime-local" className="h-11 tabular" {...register("firstTrainArrival")} {...aria("firstTrainArrival")} />
-                    </Field>
+                    <div className="flex flex-col gap-5">
+                      <Field
+                        label="Boarding at"
+                        htmlFor="boardingStationCode"
+                        error={err("boardingStationCode")}
+                        hint={first ? `Stops of ${first.number}, with its timetable departure` : "Stations appear once the train is identified"}
+                      >
+                        <Controller
+                          control={control}
+                          name="boardingStationCode"
+                          render={({ field }) => (
+                            <Combobox
+                              id="boardingStationCode"
+                              value={boardingText}
+                              onChange={(t) => {
+                                setBoardingText(t);
+                                const exact = boardingOptions.find((o) => o.value.toLowerCase() === t.trim().toLowerCase());
+                                field.onChange(exact?.value ?? "");
+                              }}
+                              onBlur={field.onBlur}
+                              onPick={(o) => {
+                                setBoardingText(o.label);
+                                field.onChange(o.value);
+                                setValue("transferStationCode", "");
+                              }}
+                              options={boardingOptions}
+                              placeholder={first ? "Search its stops" : "Identify the train first"}
+                              icon={<MapPin />}
+                              {...aria("boardingStationCode")}
+                            />
+                          )}
+                        />
+                      </Field>
+                      <Field label="Date you board" htmlFor="journeyDate" error={err("journeyDate")} hint="From your ticket, in India time">
+                        <Input id="journeyDate" type="date" min={todayIst()} className="h-11 tabular" {...register("journeyDate")} {...aria("journeyDate")} />
+                      </Field>
+                    </div>
                   </>
                 ) : null}
 
                 {step === 1 ? (
                   <>
-                    <div className="sm:col-span-2">
-                      <span id="transfer-label" className="text-sm font-semibold">
-                        Change station
-                      </span>
-                      <p className="text-sm text-muted-foreground">The demo has illustrative layouts for these four junctions.</p>
-                      <Controller
-                        control={control}
-                        name="transferStationCode"
-                        render={({ field }) => (
-                          <div role="radiogroup" aria-labelledby="transfer-label" className="mt-3 grid gap-2 sm:grid-cols-2">
-                            {DEMO_STATIONS.map((s) => {
-                              const on = field.value === s.code;
-                              return (
-                                <button
-                                  key={s.code}
-                                  type="button"
-                                  role="radio"
-                                  aria-checked={on}
-                                  onClick={() => {
-                                    field.onChange(s.code);
-                                    setValue("expectedArrivalPlatform", undefined);
-                                    setValue("expectedDeparturePlatform", undefined);
-                                  }}
-                                  className={cn(
-                                    "relative cursor-pointer rounded-xl border p-3.5 text-left transition-[background-color,border-color,transform] active:scale-[0.98]",
-                                    on ? "border-volt bg-volt/10" : "border-border bg-navy-900/60 hover:border-border-strong",
-                                  )}
-                                >
-                                  <span className="flex items-center justify-between gap-2">
-                                    <span className="font-semibold">{s.name}</span>
-                                    <span className="font-mono text-xs text-muted-foreground">{s.code}</span>
-                                  </span>
-                                  <span className="mt-1 block text-xs text-muted-foreground">
-                                    {platformNodes(s).length} platforms{s.accessibilityNote ? `. ${s.accessibilityNote.replace("Demo layout: ", "")}` : ". Lifts on every platform"}
-                                  </span>
-                                  {on ? (
-                                    <motion.span layoutId="station-check" className="absolute -right-1.5 -top-1.5 grid size-5 place-items-center rounded-full bg-volt text-navy-950">
-                                      <Check className="size-3" strokeWidth={3} />
-                                    </motion.span>
-                                  ) : null}
-                                </button>
-                              );
-                            })}
-                          </div>
-                        )}
-                      />
-                      {err("transferStationCode") ? <p className="mt-2 text-sm text-critical">{err("transferStationCode")}</p> : null}
-                    </div>
-                    {(["expectedArrivalPlatform", "expectedDeparturePlatform"] as const).map((name) => (
-                      <div key={name} className="flex flex-col gap-2 sm:col-span-2">
-                        <Label>{name === "expectedArrivalPlatform" ? "First train arrives on platform" : "Connecting train leaves from platform"}</Label>
-                        <Controller
-                          control={control}
-                          name={name}
-                          render={({ field }) => (
-                            <PlatformChips
-                              value={field.value ?? undefined}
-                              onChange={field.onChange}
-                              platforms={platforms}
-                              disabled={!station}
-                              label={name === "expectedArrivalPlatform" ? "Arrival platform" : "Departure platform"}
-                            />
-                          )}
-                        />
-                      </div>
-                    ))}
-                    <motion.p
-                      key={preview.transfer.minutes}
-                      initial={{ opacity: 0.4, y: 4 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      className="flex items-center gap-2 rounded-lg border border-border bg-navy-900/60 px-3 py-2.5 text-sm sm:col-span-2"
-                    >
-                      <Footprints className="size-4 text-volt" />
-                      Platform change about <span className="font-mono font-bold tabular">{preview.transfer.minutes} min</span>
-                      <span className="text-muted-foreground">{preview.transfer.uncertain ? "(longest likely, platforms not set)" : `(PF ${preview.transfer.fromPlatform} to PF ${preview.transfer.toPlatform})`}</span>
-                    </motion.p>
-                  </>
-                ) : null}
-
-                {step === 2 ? (
-                  <>
-                    <p className="text-sm text-muted-foreground sm:col-span-2">The connection you don&apos;t want to miss.</p>
-                    <Field label="Train number" htmlFor="secondTrainNumber" error={err("secondTrainNumber")} hint="5 digits, from your ticket">
+                    <p className="text-sm text-muted-foreground sm:col-span-2">The connection you don&apos;t want to miss. Once both trains are identified we show the stations they share.</p>
+                    <Field label="Connecting train number" htmlFor="secondTrainNumber" error={err("secondTrainNumber")} className="sm:col-span-2">
                       <Controller
                         control={control}
                         name="secondTrainNumber"
                         render={({ field }) => (
-                          <Combobox
+                          <TrainPicker
                             id="secondTrainNumber"
                             ref={field.ref}
                             value={field.value ?? ""}
-                            onChange={field.onChange}
+                            onChange={(n) => {
+                              field.onChange(n);
+                              setValue("transferStationCode", "");
+                              setValue("destinationStationCode", undefined);
+                              setDestinationText("");
+                            }}
                             onBlur={field.onBlur}
-                            onPick={trainPick("secondTrainNumber", "secondTrainName")}
-                            options={TRAIN_OPTIONS.filter((o) => o.value !== v.firstTrainNumber)}
-                            placeholder="15159 or Sarnath"
-                            inputMode="search"
-                            mono
-                            icon={<Search />}
+                            lookup={secondLookup}
                             {...aria("secondTrainNumber")}
                           />
                         )}
                       />
                     </Field>
-                    <Field label="Train name" htmlFor="secondTrainName" optional>
-                      <Input id="secondTrainName" placeholder="Sarnath Express" className="h-11" {...register("secondTrainName")} />
-                    </Field>
-                    <Field label="Going to" htmlFor="destinationName" error={err("destinationName")}>
-                      <Controller
-                        control={control}
-                        name="destinationName"
-                        render={({ field }) => (
-                          <Combobox
-                            id="destinationName"
-                            value={field.value ?? ""}
-                            onChange={field.onChange}
-                            onBlur={field.onBlur}
-                            onPick={(o) => field.onChange(STATION_LIST.find((s) => s.code === o.value)?.name ?? o.label)}
-                            options={STATION_OPTIONS.filter((o) => o.value !== v.transferStationCode)}
-                            placeholder="Varanasi Jn"
-                            icon={<MapPin />}
-                            {...aria("destinationName")}
+                    <div className="sm:col-span-2">
+                      <span id="transfer-label" className="text-sm font-semibold">
+                        Where you change
+                      </span>
+                      {!first || !second ? (
+                        <p className="mt-1 text-sm text-muted-foreground">Stations both trains call at appear here once both are identified.</p>
+                      ) : interchanges.length === 0 ? (
+                        <p role="status" className="mt-2 rounded-lg border border-lamp-amber/40 bg-navy-900/60 px-3 py-2.5 text-sm">
+                          Train {first.number} and train {second.number} share no station after {stationLabel(findStop(first, v.boardingStationCode ?? "") ?? { name: "your boarding station", code: v.boardingStationCode ?? "" })} by their RailRadar timetables. Check both numbers, or pick a different boarding station.
+                        </p>
+                      ) : (
+                        <>
+                          <p className="mt-1 text-sm text-muted-foreground">Matched by station code. Times are from the timetables.</p>
+                          <Controller
+                            control={control}
+                            name="transferStationCode"
+                            render={({ field }) => (
+                              <div role="radiogroup" aria-labelledby="transfer-label" className="mt-3 grid gap-2 sm:grid-cols-2">
+                                {interchanges.map((o) => {
+                                  const on = field.value === o.code;
+                                  return (
+                                    <button
+                                      key={o.code}
+                                      type="button"
+                                      role="radio"
+                                      aria-checked={on}
+                                      onClick={() => {
+                                        field.onChange(o.code);
+                                        setValue("destinationStationCode", undefined);
+                                        setDestinationText("");
+                                        setValue("expectedArrivalPlatform", undefined);
+                                        setValue("expectedDeparturePlatform", undefined);
+                                      }}
+                                      className={cn(
+                                        "relative cursor-pointer rounded-xl border p-3.5 text-left transition-[background-color,border-color,transform] active:scale-[0.98]",
+                                        on ? "border-volt bg-volt/10" : "border-border bg-navy-900/60 hover:border-border-strong",
+                                      )}
+                                    >
+                                      <span className="flex items-center justify-between gap-2">
+                                        <span className="font-semibold">{o.name}</span>
+                                        <span className="font-mono text-xs text-muted-foreground">{o.code}</span>
+                                      </span>
+                                      <span className="mt-1 block font-mono text-xs tabular text-muted-foreground">
+                                        {first.number} arrives {o.firstArrival}, {second.number} leaves {o.secondDeparture}
+                                      </span>
+                                      <span className="mt-0.5 block text-xs text-muted-foreground">{formatDuration(o.clockGapMinutes)} apart by the clock</span>
+                                      {on ? (
+                                        <motion.span layoutId="station-check" className="absolute -right-1.5 -top-1.5 grid size-5 place-items-center rounded-full bg-volt text-navy-950">
+                                          <Check className="size-3" strokeWidth={3} />
+                                        </motion.span>
+                                      ) : null}
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            )}
                           />
-                        )}
+                        </>
+                      )}
+                      {err("transferStationCode") ? <p className="mt-2 text-sm text-critical">{err("transferStationCode")}</p> : null}
+                    </div>
+                    <Field
+                      label="Getting off at"
+                      htmlFor="destinationStationCode"
+                      optional
+                      error={err("destinationStationCode") ?? err("destinationName")}
+                      hint={second && v.transferStationCode ? `Later stops of ${second.number}. Leave empty for its last stop.` : "Choose where you change first"}
+                      className="sm:col-span-2"
+                    >
+                      <Combobox
+                        id="destinationStationCode"
+                        value={destinationText}
+                        onChange={(t) => {
+                          setDestinationText(t);
+                          const exact = destinationOptions.find((o) => o.value.toLowerCase() === t.trim().toLowerCase());
+                          setValue("destinationStationCode", exact?.value);
+                        }}
+                        onPick={(o) => {
+                          setDestinationText(o.label);
+                          setValue("destinationStationCode", o.value, { shouldValidate: true });
+                        }}
+                        options={destinationOptions}
+                        placeholder={second?.destination ? `${second.destination.name} (last stop)` : "Search its later stops"}
+                        icon={<MapPin />}
                       />
-                    </Field>
-                    <Field label="Leaves the change station" htmlFor="secondTrainDeparture" error={err("secondTrainDeparture")} hint="Timetable time, IST">
-                      <Input id="secondTrainDeparture" type="datetime-local" className="h-11 tabular" {...register("secondTrainDeparture")} {...aria("secondTrainDeparture")} />
                     </Field>
                   </>
                 ) : null}
 
-                {step === 3 ? (
+                {step === 2 ? (
                   <>
+                    {(["expectedArrivalPlatform", "expectedDeparturePlatform"] as const).map((name) => {
+                      const usual = name === "expectedArrivalPlatform" ? usualArrivalPlatform : usualDeparturePlatform;
+                      return (
+                        <Field
+                          key={name}
+                          label={name === "expectedArrivalPlatform" ? "First train arrives on platform" : "Connecting train leaves from platform"}
+                          htmlFor={name}
+                          optional
+                          error={err(name)}
+                          hint={usual ? `RailRadar's timetable says platform ${usual}. The live platform replaces it on the day.` : "Leave empty if you don't know. The live platform is used when RailRadar reports it."}
+                        >
+                          <div className="flex gap-2">
+                            <Input id={name} inputMode="text" maxLength={3} placeholder="Not known" className="h-11 font-mono tabular" {...register(name)} {...aria(name)} />
+                            {usual && v[name] !== usual ? (
+                              <Button variant="secondary" onClick={() => setValue(name, usual, { shouldValidate: true })}>
+                                Use {usual}
+                              </Button>
+                            ) : null}
+                          </div>
+                        </Field>
+                      );
+                    })}
+                    <motion.p
+                      key={preview.transfer.minutes}
+                      initial={{ opacity: 0.4, y: 4 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      className="flex items-start gap-2 rounded-lg border border-border bg-navy-900/60 px-3 py-2.5 text-sm sm:col-span-2"
+                    >
+                      <Footprints className="mt-0.5 size-4 shrink-0 text-volt" />
+                      <span>
+                        Allow about <span className="font-mono font-bold tabular">{preview.transfer.minutes} min</span> to change trains.{" "}
+                        <span className="text-muted-foreground">
+                          {preview.transfer.basis === "platforms"
+                            ? "Both trains use the same platform."
+                            : "This is an estimate: Fog Mode has no map of this station, so it allows a cautious time."}
+                        </span>
+                      </span>
+                    </motion.p>
                     <div className="flex items-start justify-between gap-4 rounded-xl border border-border bg-navy-900/60 p-4 sm:col-span-2">
                       <div>
                         <Label htmlFor="stepFree" className="flex items-center gap-2">
@@ -516,7 +564,7 @@ export function JourneyForm({
                   </>
                 ) : null}
 
-                {step === 4 ? (
+                {step === 3 ? (
                   <>
                     <p className="rounded-lg bg-demo-tint px-3 py-2 text-sm text-demo sm:col-span-2">
                       {apiModeFromEnv() === "live"
@@ -621,39 +669,39 @@ export function JourneyForm({
       <aside aria-labelledby="preview-title" className="lg:sticky lg:top-20">
         <div className="stage p-5">
           <h2 id="preview-title" className="text-sm font-semibold text-muted-foreground">
-            Your journey so far
+            Check your connection
           </h2>
           <div className="mt-4 rounded-xl border border-border bg-navy-950/40 px-3 pb-2 pt-3">
             <RouteLine
               stops={[
-                { key: "o", name: stationLabel(v.boardingStationCode) || "Boarding station", kind: "origin", position: 0, passed: previewProgress > 0 },
-                { key: "t", name: station?.name ?? "Change station", kind: "transfer", position: 0.62, passed: previewProgress >= 0.62 },
-                { key: "d", name: v.destinationName || "Destination", kind: "destination", position: 1, passed: previewProgress >= 1 },
+                { key: "o", name: boardingName || "Boarding station", kind: "origin", position: 0, passed: previewProgress > 0 },
+                { key: "t", name: transferName || "Change station", kind: "transfer", position: 0.62, passed: previewProgress >= 0.62 },
+                { key: "d", name: destinationName || "Destination", kind: "destination", position: 1, passed: previewProgress >= 1 },
               ]}
               progress={previewProgress}
               split={0.62}
               statusColor={preview.state ? RISK_COLOR[preview.state] : undefined}
               train={{
                 number: v.firstTrainNumber || "-----",
-                name: v.firstTrainName || "First train",
+                name: first?.name || "First train",
                 moving: false,
                 visible: true,
                 interactive: false,
               }}
-              renderLabel={(s) => (
-                <span className={cn("block max-w-[7.5rem] truncate text-xs font-semibold", s.kind === "transfer" && "max-w-[8rem]")}>{s.name}</span>
+              renderLabel={(st) => (
+                <span className={cn("block max-w-[7.5rem] truncate text-xs font-semibold", st.kind === "transfer" && "max-w-[8rem]")}>{st.name}</span>
               )}
             />
             <div className="h-6" />
           </div>
-          <ul className="mt-3 flex flex-col gap-1 text-xs text-muted-foreground">
+          <ul className="mt-3 flex flex-col gap-1.5 text-xs text-muted-foreground">
             <li>
-              <span className="font-mono tabular text-foreground">{v.firstTrainNumber || "-----"}</span> {v.firstTrainName || "First train"}
-              {v.firstTrainArrival ? `, arrives ${v.firstTrainArrival.slice(11, 16)}` : ""}
+              <span className="font-mono tabular text-foreground">{v.firstTrainNumber || "-----"}</span> {first?.name ?? "First train"}
+              {p ? `: leaves ${v.boardingStationCode} ${formatDay(p.firstDeparture)} ${formatTime(p.firstDeparture)}, arrives ${v.transferStationCode} ${formatTime(p.firstArrival)}` : ""}
             </li>
             <li>
-              <span className="font-mono tabular text-foreground">{v.secondTrainNumber || "-----"}</span> {v.secondTrainName || "Connecting train"}
-              {v.secondTrainDeparture ? `, leaves ${v.secondTrainDeparture.slice(11, 16)}` : ""}
+              <span className="font-mono tabular text-foreground">{v.secondTrainNumber || "-----"}</span> {second?.name ?? "Connecting train"}
+              {p ? `: leaves ${v.transferStationCode} ${formatDay(p.secondDeparture)} ${formatTime(p.secondDeparture)}` : ""}
             </li>
           </ul>
           <div className="mt-4 border-t border-border pt-4">
@@ -668,8 +716,10 @@ export function JourneyForm({
                       : `If both trains run on time, you'll have about ${preview.buffer} min to spare.`}
                 </p>
               </>
+            ) : plan?.issues[0] ? (
+              <p className="py-2 text-sm text-critical">{plan.issues[0].message}</p>
             ) : (
-              <p className="py-2 text-sm text-muted-foreground">Add both times to see whether the connection works.</p>
+              <p className="py-2 text-sm text-muted-foreground">Add both trains, where you board, the date and where you change to see whether the connection works.</p>
             )}
           </div>
           <dl className="mt-4 flex flex-col gap-2 border-t border-border pt-4 text-sm">
@@ -678,9 +728,9 @@ export function JourneyForm({
               <dd className="font-mono tabular">{preview.gap === null ? "--" : formatDuration(preview.gap)}</dd>
             </div>
             <div className="flex justify-between gap-3">
-              <dt className="text-muted-foreground">Platform change</dt>
+              <dt className="text-muted-foreground">Changing trains</dt>
               <dd className="font-mono tabular">
-                {preview.transfer.minutes} min{preview.transfer.uncertain ? "*" : ""}
+                {preview.transfer.minutes} min{preview.transfer.basis === "platforms" ? "" : "*"}
               </dd>
             </div>
             <div className="flex justify-between gap-3">
@@ -688,11 +738,11 @@ export function JourneyForm({
               <dd className="font-mono tabular">{preview.safety} min</dd>
             </div>
           </dl>
-          {preview.transfer.uncertain ? (
-            <p className="mt-3 text-xs leading-relaxed text-muted-foreground">
-              * Platforms aren&apos;t set, so this is the longest change at {station?.name ?? "the station"}.
-            </p>
-          ) : null}
+          <p className="mt-3 text-xs leading-relaxed text-muted-foreground">
+            {preview.transfer.basis === "platforms" ? "" : "* An estimate: Fog Mode has no map of this station. "}
+            Times are RailRadar&apos;s timetable, so this is the plan if both trains run on time. Once you start, we watch both trains live.
+            {p && !p.runDaysChecked ? " RailRadar didn't give run days for one of the trains, so check it runs on this date." : ""}
+          </p>
         </div>
       </aside>
     </form>

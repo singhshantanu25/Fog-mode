@@ -5,7 +5,17 @@ import type {
   RiskState,
   StationLayout,
   TrainObservation,
+  TrainSchedule,
 } from "@fog-mode/shared";
+
+/** A train identified from the provider's timetable (GET /trains/{n}). */
+export interface TrainLookup {
+  schedule: TrainSchedule;
+  /** True when Fog Mode served it from its own cache. */
+  cached: boolean;
+  /** When the timetable was fetched from RailRadar. */
+  fetchedAt: string;
+}
 
 export interface JourneySummary {
   journey: Journey;

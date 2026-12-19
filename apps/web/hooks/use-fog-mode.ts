@@ -206,3 +206,25 @@ export function useNow(ms = 15_000): number {
   }, [ms]);
   return now;
 }
+
+/**
+ * Identify a train from RailRadar's timetable. Fires only for a full
+ * 5-digit number, after typing pauses, and caches the answer for the
+ * session, so retyping a number never costs another provider call.
+ */
+export function useTrainLookup(trainNumber: string | undefined) {
+  const [debounced, setDebounced] = useState("");
+  useEffect(() => {
+    const n = (trainNumber ?? "").trim();
+    const t = setTimeout(() => setDebounced(/^\d{5}$/.test(n) ? n : ""), 400);
+    return () => clearTimeout(t);
+  }, [trainNumber]);
+  return useQuery({
+    queryKey: ["train", debounced],
+    queryFn: async () => (await getApi()).lookupTrain(debounced),
+    enabled: debounced !== "",
+    staleTime: Infinity,
+    gcTime: 60 * 60_000,
+    retry: false,
+  });
+}

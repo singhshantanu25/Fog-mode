@@ -5,7 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense } from "react";
 import { ArrowLeft, SearchX } from "lucide-react";
 import { toast } from "sonner";
-import type { Journey } from "@fog-mode/shared";
+import { istDate, type Journey } from "@fog-mode/shared";
 import { PageHeader } from "@/components/layout/app-shell";
 import { EmptyState } from "@/components/journey/journey-parts";
 import { JourneyForm } from "@/components/journey/journey-form";
@@ -27,6 +27,8 @@ function toFormValues(j: Journey): JourneyFormValues {
     secondTrainNumber: j.secondTrain.number,
     secondTrainName: j.secondTrain.name,
     destinationName: j.secondTrain.destination.name,
+    destinationStationCode: j.secondTrain.destination.code || undefined,
+    journeyDate: istDate(j.firstTrain.scheduledDeparture ?? j.firstTrain.scheduledArrival),
     secondTrainDeparture: toLocalInputValue(j.secondTrain.scheduledDeparture),
     expectedArrivalPlatform: j.expectedArrivalPlatform,
     expectedDeparturePlatform: j.expectedDeparturePlatform,

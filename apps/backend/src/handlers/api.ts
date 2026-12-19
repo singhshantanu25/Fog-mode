@@ -101,6 +101,9 @@ async function verifiedJourney(deps: Deps, input: JourneyInput, ctx: { id: strin
     for (const i of issues) fieldErrors[i.field] ??= i.message;
     throw new HttpError(422, issues[0]?.message ?? "This connection doesn't match the timetables.", fieldErrors);
   }
+  if (!ctx.base && Date.parse(plan.secondDeparture) < Date.parse(ctx.now)) {
+    throw new HttpError(422, "By the timetable, this connection has already left. Pick a later date.", { journeyDate: "This connection has already left" });
+  }
   return applyTimetable(journey, { first: first.schedule, second: second.schedule, plan, provider: deps.schedules.name, checkedAt: ctx.now });
 }
 

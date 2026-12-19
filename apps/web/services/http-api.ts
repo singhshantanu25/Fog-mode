@@ -1,6 +1,6 @@
 import type { AlertRecord, Journey } from "@fog-mode/shared";
 import type { JourneyInput } from "@/lib/journey-schema";
-import type { AlertQuery, ChatMessage, JourneyDetail, JourneySummary, SimulationResult } from "@/types/api";
+import type { AlertQuery, ChatMessage, JourneyDetail, JourneySummary, SimulationResult, TrainLookup } from "@/types/api";
 import { ApiError, type FogModeApi } from "./api";
 
 /**
@@ -69,6 +69,9 @@ export class HttpApi implements FogModeApi {
   async chat(journeyId: string, message: string) {
     const reply = await this.request<ChatMessage>("/ai/chat", { method: "POST", body: JSON.stringify({ journeyId, message }) });
     return { ...reply, source: "ai" as const };
+  }
+  lookupTrain(trainNumber: string) {
+    return this.request<TrainLookup>(`/trains/${encodeURIComponent(trainNumber)}`);
   }
   async simulate(): Promise<SimulationResult> {
     throw new ApiError("Simulation is only available with demo data.", 400);

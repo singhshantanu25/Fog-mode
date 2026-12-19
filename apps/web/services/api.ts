@@ -8,6 +8,7 @@ import type {
   SimulationAction,
   SimulationResult,
   SimulationSource,
+  TrainLookup,
 } from "@/types/api";
 
 /**
@@ -27,6 +28,8 @@ export interface FogModeApi {
   /** Mark alerts as read; with no ids, every unread alert. */
   markAlertsRead(ids?: string[]): Promise<void>;
   chat(journeyId: string, message: string): Promise<ChatMessage>;
+  /** Identify a train from RailRadar's timetable, through the backend. */
+  lookupTrain(trainNumber: string): Promise<TrainLookup>;
   /** Demo-only controls. */
   simulate(journeyId: string, action: SimulationAction, source?: SimulationSource): Promise<SimulationResult>;
   monitoringTick(): Promise<void>;

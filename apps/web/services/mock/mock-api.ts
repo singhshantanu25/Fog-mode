@@ -22,6 +22,7 @@ import type {
   SimulationAction,
   SimulationResult,
   SimulationSource,
+  TrainLookup,
 } from "@/types/api";
 import { ApiError, type FogModeApi } from "../api";
 import { answer } from "./assistant";
@@ -253,6 +254,11 @@ export class MockApi implements FogModeApi {
       if (!a.readAt && (!wanted || wanted.has(a.alertId))) a.readAt = now;
     }
     writeState(state);
+  }
+
+  /** The demo has no timetable data: it never invents a train. */
+  async lookupTrain(): Promise<TrainLookup> {
+    throw new ApiError("Train lookup uses RailRadar's timetables and is only available in the live app.", 503);
   }
 
   async chat(journeyId: string, message: string): Promise<ChatMessage> {
