@@ -466,7 +466,16 @@ stack's own API address and checks the build for anything that looks like
 a key. It then publishes the site with a manual Amplify Hosting deploy (no
 Git connection, no build servers) and prints the site address plus the
 one-line backend redeploy that adds that address to the API's allowed
-origins. It has not run yet.
+origins.
+
+**Run on 19 Dec at about 15:03 IST:** all 6 steps passed. The build
+contained the API address and nothing key-like, and the upload was 772 KB.
+Amplify created the app, and job 1 reached SUCCEED. The site is at
+https://main.dvqdxng66jjjf.amplifyapp.com. A fetch of its landing page
+showed the live-mode wording: "Journeys you add are watched with live
+updates from RailRadar…" and "Live train data comes from RailRadar". Until
+the API allows that address, browsers will refuse the app's API calls, and
+that redeploy is the next step.
 
 ### D.9 Afternoon connection (19 Dec 2026, from 14:58 IST)
 
