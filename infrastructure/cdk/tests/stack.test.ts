@@ -248,6 +248,21 @@ describe("FogModeStack with SNS email turned on", () => {
     expect(api).toContain("sns:Subscribe");
     expect(api).toContain("sns:Unsubscribe");
     expect(api).not.toContain("sns:Publish");
+    // IAM checks these subscription actions against the topic ARN itself, so
+    // a grant on "<topic>:*" alone is denied (seen live on 19 Dec).
+    const subscriptionStatements = (fn: string) =>
+      (policiesFor(t, fn) as { Action: string | string[]; Resource: unknown }[]).filter((st) =>
+        ([] as string[]).concat(st.Action).includes("sns:GetSubscriptionAttributes"),
+      );
+    for (const fn of ["fog-mode-api", "fog-mode-send-notification"]) {
+      const statements = subscriptionStatements(fn);
+      expect(statements).toHaveLength(1);
+      // The topic ARN itself (a Ref) and every subscription under it ("<topic>:*").
+      const resources = statements[0]!.Resource as unknown[];
+      expect(resources).toHaveLength(2);
+      expect(resources[0]).toEqual({ Ref: expect.stringMatching(/UserAlerts/) });
+      expect(JSON.stringify(resources[1])).toContain(":*");
+    }
     for (const f of ["fog-mode-evaluate-connection", "fog-mode-ai-chat", "fog-mode-dispatch", "fog-mode-fetch-train-status"]) {
       expect(JSON.stringify(policiesFor(t, f))).not.toMatch(/sns:/);
     }

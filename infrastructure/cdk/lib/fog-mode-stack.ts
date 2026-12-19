@@ -248,7 +248,10 @@ export class FogModeStack extends Stack {
       cfg.notificationsMode === "sns"
         ? new Topic(this, "UserAlerts", { topicName: cfg.userAlertsTopicName, displayName: "Fog Mode", enforceSSL: true })
         : undefined;
-    const subscriptionArns = topic ? `${topic.topicArn}:*` : undefined;
+    // IAM checks GetSubscriptionAttributes and Unsubscribe against the TOPIC
+    // ARN (the only SNS resource type), not the subscription ARN, so both forms
+    // are granted. The ":*" form alone was denied in the live account.
+    const subscriptionArns = topic ? [topic.topicArn, `${topic.topicArn}:*`] : undefined;
 
     const baseEnv: Record<string, string> = {
       JOURNEYS_TABLE: journeys.tableName,
@@ -348,7 +351,7 @@ export class FogModeStack extends Stack {
       // Subscribe a signed-in user's verified email (with their filter), read
       // its confirmation state, and unsubscribe it. Nothing else on SNS.
       journeyApi.addToRolePolicy(new PolicyStatement({ actions: ["sns:Subscribe"], resources: [topic.topicArn] }));
-      journeyApi.addToRolePolicy(new PolicyStatement({ actions: ["sns:GetSubscriptionAttributes", "sns:Unsubscribe"], resources: [subscriptionArns] }));
+      journeyApi.addToRolePolicy(new PolicyStatement({ actions: ["sns:GetSubscriptionAttributes", "sns:Unsubscribe"], resources: subscriptionArns }));
     }
 
     journeys.grantReadData(assistant);
@@ -375,7 +378,7 @@ export class FogModeStack extends Stack {
     users.grantReadWriteData(notify);
     topic?.grantPublish(notify);
     if (subscriptionArns) {
-      notify.addToRolePolicy(new PolicyStatement({ actions: ["sns:GetSubscriptionAttributes"], resources: [subscriptionArns] }));
+      notify.addToRolePolicy(new PolicyStatement({ actions: ["sns:GetSubscriptionAttributes"], resources: subscriptionArns }));
     }
 
     // --------------------------------------------------------- event rules

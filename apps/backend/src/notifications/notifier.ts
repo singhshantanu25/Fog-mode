@@ -80,7 +80,16 @@ export class SnsNotifier implements Notifier, AlertSubscriptions {
       }),
     );
     if (!res.SubscriptionArn) throw new Error("SNS returned no subscription ARN");
-    const { state } = await this.status(res.SubscriptionArn);
+    // SNS has already emailed the confirmation link at this point. If reading
+    // the state back fails, record it as pending rather than failing the whole
+    // request (a failure here made the user press again and get extra emails).
+    // GET /me reconciles the real state on the next load.
+    let state: "PENDING" | "CONFIRMED" | "MISSING" = "PENDING";
+    try {
+      ({ state } = await this.status(res.SubscriptionArn));
+    } catch (e) {
+      console.warn("Could not read the new subscription's state; treating it as pending", { error: (e as { name?: string }).name });
+    }
     return { subscriptionArn: res.SubscriptionArn, state: state === "MISSING" ? ("PENDING" as const) : state };
   }
 
