@@ -21,6 +21,9 @@ import {
   type JourneyRepository,
   type LayoutRepository,
   type ObservationRepository,
+  type CachedTimetable,
+  type ProviderCache,
+  type ProviderCallKind,
 } from "./types";
 
 /*
@@ -349,5 +352,46 @@ export class DynamoEvaluationStore implements EvaluationStore {
       }
     }
     throw new Error("unreachable");
+  }
+}
+
+/**
+ * Timetables and the provider call tally, in the TrainObservations table:
+ *   runKey "TIMETABLE#<train>", sk "LATEST"            (TTL 30 days)
+ *   runKey "USAGE#<provider>#<YYYY-MM>", sk "CALLS"     (TTL 90 days)
+ * Both are single-key reads and writes; nothing scans.
+ */
+export class DynamoProviderCache implements ProviderCache {
+  constructor(private readonly doc: Doc, private readonly table: string, private readonly provider = "RAILRADAR") {}
+
+  async getTimetable(trainNumber: string): Promise<CachedTimetable | undefined> {
+    const res = await this.doc.send(new GetCommand({ TableName: this.table, Key: { runKey: `TIMETABLE#${trainNumber}`, sk: "LATEST" } }));
+    if (!res.Item) return undefined;
+    const { runKey: _r, sk: _s, expiresAt: _e, ...entry } = res.Item;
+    return entry as CachedTimetable;
+  }
+
+  async putTimetable(entry: CachedTimetable) {
+    await this.doc.send(new PutCommand({
+      TableName: this.table,
+      Item: { runKey: `TIMETABLE#${entry.trainNumber}`, sk: "LATEST", ...entry, expiresAt: ttl(30) },
+    }));
+  }
+
+  async countCalls(month: string, kind: ProviderCallKind, count = 1) {
+    const res = await this.doc.send(new UpdateCommand({
+      TableName: this.table,
+      Key: { runKey: `USAGE#${this.provider}#${month}`, sk: "CALLS" },
+      UpdateExpression: "ADD #k :n SET expiresAt = if_not_exists(expiresAt, :ttl)",
+      ExpressionAttributeNames: { "#k": kind },
+      ExpressionAttributeValues: { ":n": count, ":ttl": ttl(90) },
+      ReturnValues: "ALL_NEW",
+    }));
+    return { schedule: Number(res.Attributes?.schedule ?? 0), live: Number(res.Attributes?.live ?? 0) };
+  }
+
+  async usage(month: string) {
+    const res = await this.doc.send(new GetCommand({ TableName: this.table, Key: { runKey: `USAGE#${this.provider}#${month}`, sk: "CALLS" } }));
+    return { schedule: Number(res.Item?.schedule ?? 0), live: Number(res.Item?.live ?? 0) };
   }
 }

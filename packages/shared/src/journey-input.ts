@@ -33,6 +33,17 @@ export const journeyInputSchema = z
     secondTrainNumber: trainNumber,
     secondTrainName: z.string().trim().max(60).optional(),
     destinationName: z.string().trim().min(2, "Enter where the second train takes you").max(60),
+    /** Station code where the passenger gets off train 2, from its timetable. */
+    destinationStationCode: z.string().trim().max(8).optional(),
+    /**
+     * Date (IST) the first train leaves the boarding station. With it the
+     * server works out both trains' exact times from their timetables and
+     * ignores the hand-entered times.
+     */
+    journeyDate: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/, "Pick the date you travel")
+      .optional(),
     secondTrainDeparture: localDateTime,
     expectedArrivalPlatform: platform,
     expectedDeparturePlatform: platform,

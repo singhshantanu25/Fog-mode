@@ -1,15 +1,25 @@
 import type { APIGatewayProxyEventV2, APIGatewayProxyStructuredResultV2 } from "aws-lambda";
 import { z } from "zod";
 import { createEvent } from "@fog-mode/event-contracts";
-import { assessRisk, journeyInputSchema, latestObservation, type AlertRecord, type Journey } from "@fog-mode/shared";
+import {
+  assessRisk,
+  findInterchanges,
+  journeyInputSchema,
+  latestObservation,
+  planConnection,
+  type AlertRecord,
+  type Journey,
+  type JourneyInput,
+} from "@fog-mode/shared";
 import { LIVE_ENGINE_CONFIG } from "../domain/live-config";
-import { assertEditable, buildJourney, changedFields } from "../domain/journey";
+import { applyTimetable, assertEditable, buildJourney, changedFields } from "../domain/journey";
 import { initialNextCheckAt } from "../domain/monitoring";
 import type { StoredAlert } from "../domain/evaluate";
 import { HttpError, fail, jsonBody, ok, zodFieldErrors } from "../lib/http";
 import { newId } from "../lib/ids";
 import { ConflictError, type JourneyRecord } from "../repositories/types";
 import { awsDeps, type Deps } from "../services/deps";
+import { lookupTrain } from "../services/train-lookup";
 
 const SOURCE = "fog-mode.api" as const;
 
@@ -55,6 +65,47 @@ function parseJourneyInput(body: unknown) {
   return parsed.data;
 }
 
+/** Look up a train for a journey, naming the form field if it's unknown. */
+async function lookupFor(deps: Deps, now: string, trainNumber: string, field: "firstTrainNumber" | "secondTrainNumber") {
+  try {
+    return await lookupTrain({ cache: deps.cache, source: deps.schedules!, now, limits: deps.lookupLimits }, trainNumber);
+  } catch (err) {
+    if (err instanceof HttpError && err.status === 404) throw new HttpError(422, err.message, { [field]: err.fieldErrors?.trainNumber ?? err.message });
+    throw err;
+  }
+}
+
+/**
+ * Build the journey and, when timetables are available, check it against
+ * both trains' timetables: stations must be on the routes in the right
+ * order, and the times come from the timetables, not from the form.
+ */
+async function verifiedJourney(deps: Deps, input: JourneyInput, ctx: { id: string; now: string; base?: Journey }): Promise<Journey> {
+  const journey = buildJourney(input, ctx);
+  if (!deps.schedules) return journey; // local mock provider only
+  if (!input.journeyDate) throw new HttpError(422, "Pick the date you travel.", { journeyDate: "Pick the date you travel" });
+  const [first, second] = await Promise.all([
+    lookupFor(deps, ctx.now, input.firstTrainNumber, "firstTrainNumber"),
+    lookupFor(deps, ctx.now, input.secondTrainNumber, "secondTrainNumber"),
+  ]);
+  const { plan, issues } = planConnection({
+    first: first.schedule,
+    second: second.schedule,
+    boardingCode: input.boardingStationCode,
+    transferCode: input.transferStationCode,
+    destinationCode: input.destinationStationCode,
+    journeyDate: input.journeyDate,
+  });
+  if (!plan) {
+    const fieldErrors: Record<string, string> = {};
+    for (const i of issues) fieldErrors[i.field] ??= i.message;
+    throw new HttpError(422, issues[0]?.message ?? "This connection doesn't match the timetables.", fieldErrors);
+  }
+  return applyTimetable(journey, { first: first.schedule, second: second.schedule, plan, provider: deps.schedules.name, checkedAt: ctx.now });
+}
+
+const trainParam = z.string().regex(/^\d{5}$/);
+
 const cancelSchema = z.object({ status: z.literal("CANCELLED") }).strict();
 const readSchema = z.object({ alertIds: z.union([z.literal("ALL"), z.array(z.string().max(80)).max(500)]) });
 
@@ -72,7 +123,7 @@ export function makeApiHandler(deps: Deps) {
         }
         case "POST /journeys": {
           const input = parseJourneyInput(jsonBody(event));
-          const journey = buildJourney(input, { id: newId("jrn"), now });
+          const journey = await verifiedJourney(deps, input, { id: newId("jrn"), now });
           await deps.journeys.create({ journey, ownerId: deps.ownerId, itemVersion: 0, nextCheckAt: initialNextCheckAt(journey, now) });
           await deps.events.publish([createEvent("JourneyCreated", SOURCE, { journeyId: journey.id }, { eventId: newId("evt"), occurredAt: now })]);
           log.info("Journey created", { journeyId: journey.id });
@@ -96,7 +147,7 @@ export function makeApiHandler(deps: Deps) {
           }
           assertEditable(r.journey.status);
           const input = parseJourneyInput(body);
-          journey = buildJourney(input, { id: r.journey.id, now, base: r.journey });
+          journey = await verifiedJourney(deps, input, { id: r.journey.id, now, base: r.journey });
           const changes = changedFields(r.journey, journey);
           await deps.journeys.save({ ...r, journey, nextCheckAt: initialNextCheckAt(journey, now) });
           await deps.events.publish([createEvent("JourneyUpdated", SOURCE, { journeyId: journey.id, changes }, { eventId: newId("evt"), occurredAt: now })]);
@@ -120,6 +171,26 @@ export function makeApiHandler(deps: Deps) {
           const r = await loadOwned(deps, id!);
           const obs = await deps.observations.forJourney(r.journey);
           return ok(obs.sort((a, b) => b.observedAt.localeCompare(a.observedAt)));
+        }
+        case "GET /trains/{trainNumber}": {
+          if (!deps.schedules) throw new HttpError(503, "Train lookups need the RailRadar provider, which isn't set up here.");
+          const result = await lookupTrain({ cache: deps.cache, source: deps.schedules, now, limits: deps.lookupLimits }, event.pathParameters?.trainNumber ?? "");
+          return ok(result);
+        }
+        case "GET /connections": {
+          // Interchange suggestions and, with a date, the exact plan.
+          if (!deps.schedules) throw new HttpError(503, "Train lookups need the RailRadar provider, which isn't set up here.");
+          const q = event.queryStringParameters ?? {};
+          if (!trainParam.safeParse(q.first).success || !trainParam.safeParse(q.second).success) {
+            throw new HttpError(422, "Send first and second as 5-digit train numbers.");
+          }
+          const [first, second] = await Promise.all([lookupFor(deps, now, q.first!, "firstTrainNumber"), lookupFor(deps, now, q.second!, "secondTrainNumber")]);
+          const interchanges = findInterchanges(first.schedule, second.schedule, q.boarding?.toUpperCase());
+          const planned =
+            q.boarding && q.transfer && q.date && /^\d{4}-\d{2}-\d{2}$/.test(q.date)
+              ? planConnection({ first: first.schedule, second: second.schedule, boardingCode: q.boarding, transferCode: q.transfer, destinationCode: q.destination, journeyDate: q.date })
+              : undefined;
+          return ok({ interchanges, plan: planned?.plan, issues: planned?.issues ?? [] });
         }
         case "POST /alerts/read": {
           const parsed = readSchema.safeParse(jsonBody(event));

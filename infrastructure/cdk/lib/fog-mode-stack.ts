@@ -220,7 +220,14 @@ export class FogModeStack extends Stack {
     };
 
     // ------------------------------------------------------------ functions
-    const journeyApi = fn("JourneyApi", "api", { timeout: 10 });
+    const railEnv = {
+      RAIL_PROVIDER: cfg.railProvider,
+      RAIL_API_BASE_URL: cfg.railApiBaseUrl,
+      RAIL_API_KEY_PARAMETER: cfg.railApiKeyParameterName,
+    };
+    // The journey API looks up timetables (train identification, station
+    // suggestions, checks on save), so it reads the RailRadar key too.
+    const journeyApi = fn("JourneyApi", "api", { timeout: 15, env: railEnv });
     const assistant = fn("AiAssistant", "ai-chat", {
       timeout: 30,
       env: {
@@ -232,11 +239,7 @@ export class FogModeStack extends Stack {
     const fetchStatus = fn("FetchTrainStatus", "fetch-train-status", {
       timeout: 20,
       async: true,
-      env: {
-        RAIL_PROVIDER: cfg.railProvider,
-        RAIL_API_BASE_URL: cfg.railApiBaseUrl,
-        RAIL_API_KEY_PARAMETER: cfg.railApiKeyParameterName,
-      },
+      env: railEnv,
     });
     const evaluate = fn("EvaluateConnection", "evaluate-connection", { timeout: 20, async: true });
     const notify = fn("SendNotification", "send-notification", {
@@ -252,7 +255,9 @@ export class FogModeStack extends Stack {
     // Each function gets only the tables and actions its code calls.
     journeys.grantReadWriteData(journeyApi);
     alerts.grantReadWriteData(journeyApi);
-    observations.grantReadData(journeyApi);
+    // Read/write: the timetable cache and the provider call tally live in this table.
+    observations.grantReadWriteData(journeyApi);
+    railKey.grantRead(journeyApi);
     transfers.grantReadData(journeyApi);
     bus.grantPutEventsTo(journeyApi);
 
@@ -339,6 +344,8 @@ export class FogModeStack extends Stack {
     route(HttpMethod.GET, "/journeys/{journeyId}/alerts");
     route(HttpMethod.GET, "/journeys/{journeyId}/history");
     route(HttpMethod.POST, "/alerts/read");
+    route(HttpMethod.GET, "/trains/{trainNumber}");
+    route(HttpMethod.GET, "/connections");
     route(HttpMethod.POST, "/ai/chat", new HttpLambdaIntegration("AssistantIntegration", assistant));
 
     // ---------------------------------------------------------------- notes

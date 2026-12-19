@@ -52,6 +52,8 @@ export const payloadSchemas = {
     trainNumber,
     /** Scheduled arrival/departure date at the watched station, IST. */
     serviceDate: runDate,
+    /** Day the run left its origin, from the timetable, when known. Saves the provider a guess. */
+    startDate: runDate.optional(),
     watches: z.array(trainWatch).min(1).max(200),
   }),
   TrainStatusUpdated: z.object({

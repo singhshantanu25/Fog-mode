@@ -139,11 +139,13 @@ describe("FogModeStack (notifications disabled, the default)", () => {
     const routes = Object.values(t.findResources("AWS::ApiGatewayV2::Route")).map((r) => (r as { Properties: { RouteKey: string } }).Properties.RouteKey).sort();
     expect(routes).toEqual([
       "DELETE /journeys/{journeyId}",
+      "GET /connections",
       "GET /journeys",
       "GET /journeys/{journeyId}",
       "GET /journeys/{journeyId}/alerts",
       "GET /journeys/{journeyId}/history",
       "GET /journeys/{journeyId}/risk",
+      "GET /trains/{trainNumber}",
       "POST /ai/chat",
       "POST /alerts/read",
       "POST /journeys",

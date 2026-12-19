@@ -64,10 +64,14 @@ export interface RunRequest {
   /** Station we care about and the journey's scheduled time there. */
   stationCode: string;
   scheduledAt: string;
+  /** Day the run left its origin (YYYY-MM-DD), when the timetable told us. */
+  startDate?: string;
 }
 
 export interface TrainDataProvider {
   readonly name: string;
+  /** Requests made to the provider so far by this instance, for the monthly tally. */
+  readonly callsMade?: number;
   /** Fetch the run of `trainNumber` that calls at `stationCode` around `scheduledAt`. */
   getRun(request: RunRequest): Promise<TrainRunSnapshot>;
 }

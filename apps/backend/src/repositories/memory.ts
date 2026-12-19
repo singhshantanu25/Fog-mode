@@ -9,6 +9,9 @@ import {
   type JourneyRepository,
   type LayoutRepository,
   type ObservationRepository,
+  type CachedTimetable,
+  type ProviderCache,
+  type ProviderCallKind,
 } from "./types";
 
 /*
@@ -130,5 +133,26 @@ export class MemoryEvaluationStore implements EvaluationStore {
 export class BundledLayoutRepository implements LayoutRepository {
   async get(code: string) {
     return findStation(code);
+  }
+}
+
+export class MemoryProviderCache implements ProviderCache {
+  readonly timetables = new Map<string, CachedTimetable>();
+  readonly calls = new Map<string, Record<ProviderCallKind, number>>();
+  async getTimetable(n: string) {
+    const e = this.timetables.get(n);
+    return e && clone(e);
+  }
+  async putTimetable(e: CachedTimetable) {
+    this.timetables.set(e.trainNumber, clone(e));
+  }
+  async countCalls(month: string, kind: ProviderCallKind, count = 1) {
+    const cur = this.calls.get(month) ?? { schedule: 0, live: 0 };
+    cur[kind] += count;
+    this.calls.set(month, cur);
+    return { ...cur };
+  }
+  async usage(month: string) {
+    return { ...(this.calls.get(month) ?? { schedule: 0, live: 0 }) };
   }
 }

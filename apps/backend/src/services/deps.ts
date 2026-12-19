@@ -8,6 +8,8 @@ import { ParameterStoreReader } from "../lib/secrets";
 import { SnsNotifier, type Notifier } from "../notifications/notifier";
 import { MockTrainProvider } from "../providers/mock";
 import { RailRadarProvider } from "../providers/railradar";
+import { RailRadarScheduleClient, type ScheduleSource } from "../providers/railradar-schedule";
+import { DEFAULT_LOOKUP_LIMITS, type LookupLimits } from "./train-lookup";
 import type { TrainDataProvider } from "../providers/types";
 import {
   DynamoAlertRepository,
@@ -15,9 +17,10 @@ import {
   DynamoJourneyRepository,
   DynamoLayoutRepository,
   DynamoObservationRepository,
+  DynamoProviderCache,
   docClient,
 } from "../repositories/dynamo";
-import type { AlertRepository, EvaluationStore, JourneyRepository, LayoutRepository, ObservationRepository } from "../repositories/types";
+import type { AlertRepository, EvaluationStore, JourneyRepository, LayoutRepository, ObservationRepository, ProviderCache } from "../repositories/types";
 
 /**
  * Everything a handler needs, injected so unit tests can pass in-memory
@@ -39,6 +42,14 @@ export interface Deps {
   provider: TrainDataProvider;
   notifier: Notifier | null;
   model: LanguageModel;
+  /** Timetable cache and the provider's monthly call tally. */
+  cache: ProviderCache;
+  /**
+   * Timetables from the railway provider. Null only with the local mock
+   * provider, where journeys keep their hand-entered times.
+   */
+  schedules: ScheduleSource | null;
+  lookupLimits: LookupLimits;
 }
 
 /**
@@ -69,6 +80,12 @@ export function awsDeps(service: string): Deps {
     const secretName = requireEnv("RAIL_API_KEY_PARAMETER");
     return new RailRadarProvider({ baseUrl: requireEnv("RAIL_API_BASE_URL"), apiKey: () => secrets.apiKey(secretName) });
   });
+  const cache = lazy(() => new DynamoProviderCache(doc, requireEnv("OBSERVATIONS_TABLE")));
+  const schedules = lazy((): ScheduleSource | null => {
+    if (railProviderName() === "mock") return null;
+    const secretName = requireEnv("RAIL_API_KEY_PARAMETER");
+    return new RailRadarScheduleClient({ baseUrl: requireEnv("RAIL_API_BASE_URL"), apiKey: () => secrets.apiKey(secretName) });
+  });
   const notifier = lazy(() => (notificationsMode() === "sns" ? new SnsNotifier(requireEnv("ALERTS_TOPIC_ARN")) : null));
   const model = lazy(() => {
     const secretName = requireEnv("GEMINI_API_KEY_PARAMETER");
@@ -88,6 +105,13 @@ export function awsDeps(service: string): Deps {
     get provider() { return provider(); },
     get notifier() { return notifier(); },
     get model() { return model(); },
+    get cache() { return cache(); },
+    get schedules() { return schedules(); },
+    lookupLimits: {
+      monthlyLookupCap: Number(optionalEnv("LOOKUP_MONTHLY_CAP", String(DEFAULT_LOOKUP_LIMITS.monthlyLookupCap))),
+      monthlyProviderLimit: Number(optionalEnv("RAIL_MONTHLY_LIMIT", String(DEFAULT_LOOKUP_LIMITS.monthlyProviderLimit))),
+      reserveForMonitoring: Number(optionalEnv("RAIL_MONITORING_RESERVE", String(DEFAULT_LOOKUP_LIMITS.reserveForMonitoring))),
+    },
   };
   return cached;
 }

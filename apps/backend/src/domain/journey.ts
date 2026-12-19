@@ -2,6 +2,8 @@ import {
   DEMO_BOARDING_STATIONS,
   DEMO_STATIONS,
   istLocalToIso,
+  type ConnectionPlan,
+  type TrainSchedule,
   type Journey,
   type JourneyInput,
   type JourneyStatus,
@@ -18,10 +20,15 @@ function stationName(code: string): string {
   return KNOWN_STATIONS.find((s) => s.code === code)?.name ?? code;
 }
 
+/**
+ * A destination typed by hand (journeys saved without timetable checks).
+ * We don't know its station code, so none is made up: the code is left
+ * empty unless the name matches a station we know.
+ */
 function destinationRef(name: string) {
   const n = name.trim().toLowerCase();
   const known = KNOWN_STATIONS.find((s) => s.name.toLowerCase() === n || s.code.toLowerCase() === n);
-  return known ?? { code: name.replace(/[^A-Za-z]/g, "").slice(0, 4).toUpperCase(), name: name.trim() };
+  return known ?? { code: "", name: name.trim() };
 }
 
 /**
@@ -68,6 +75,41 @@ export function buildJourney(input: JourneyInput, ctx: { id: string; now: string
     updatedAt: now,
     isDemo: false,
     transferDelayMinutes: base?.transferDelayMinutes,
+  };
+}
+
+/**
+ * Replace hand-entered details with what both timetables say: station
+ * names, both trains' exact times on the chosen date, and each run's start
+ * date (which the live provider needs to fetch the right run).
+ */
+export function applyTimetable(
+  journey: Journey,
+  t: { first: TrainSchedule; second: TrainSchedule; plan: ConnectionPlan; provider: string; checkedAt: string },
+): Journey {
+  const { plan, first, second } = t;
+  const finalStop = second.stops[second.stops.length - 1];
+  const destination = plan.destination ?? finalStop;
+  return {
+    ...journey,
+    firstTrain: {
+      ...journey.firstTrain,
+      name: first.name,
+      boardingStation: { code: plan.boarding.code, name: plan.boarding.name },
+      scheduledDeparture: plan.firstDeparture,
+      scheduledArrival: plan.firstArrival,
+      startDate: plan.firstStartDate,
+    },
+    transferStation: { code: plan.transfer.code, name: plan.transfer.name },
+    secondTrain: {
+      ...journey.secondTrain,
+      name: second.name,
+      destination: destination ? { code: destination.code, name: destination.name } : journey.secondTrain.destination,
+      scheduledDeparture: plan.secondDeparture,
+      scheduledArrival: plan.secondArrival,
+      startDate: plan.secondStartDate,
+    },
+    timetable: { provider: t.provider, checkedAt: t.checkedAt, runDaysChecked: plan.runDaysChecked },
   };
 }
 

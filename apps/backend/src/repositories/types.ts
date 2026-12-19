@@ -1,4 +1,4 @@
-import type { AlertMemory, Journey, RiskAssessment, StationLayout, TrainObservation } from "@fog-mode/shared";
+import type { AlertMemory, Journey, RiskAssessment, StationLayout, TrainObservation, TrainSchedule } from "@fog-mode/shared";
 import type { DeliveryStatus, StoredAlert } from "../domain/evaluate";
 
 export interface JourneyRecord {
@@ -80,4 +80,31 @@ export interface EvaluationStore {
 
 export interface LayoutRepository {
   get(stationCode: string): Promise<StationLayout | undefined>;
+}
+
+/** A timetable kept so the same train isn't looked up twice. */
+export interface CachedTimetable {
+  trainNumber: string;
+  /** Set when the provider knew the train. */
+  schedule?: TrainSchedule;
+  /** Set when the provider said there is no such train. */
+  notFound?: boolean;
+  cachedAt: string;
+  /** ISO time after which the entry is looked up again. */
+  freshUntil: string;
+}
+
+export type ProviderCallKind = "schedule" | "live";
+
+/**
+ * Timetable cache and the monthly count of calls made to the railway
+ * provider. Kept in the TrainObservations table under their own keys, so no
+ * new table is needed.
+ */
+export interface ProviderCache {
+  getTimetable(trainNumber: string): Promise<CachedTimetable | undefined>;
+  putTimetable(entry: CachedTimetable): Promise<void>;
+  /** Adds `count` calls of one kind to this month's tally and returns the month's totals. */
+  countCalls(month: string, kind: ProviderCallKind, count?: number): Promise<Record<ProviderCallKind, number>>;
+  usage(month: string): Promise<Record<ProviderCallKind, number>>;
 }

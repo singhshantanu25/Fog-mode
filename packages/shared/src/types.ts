@@ -38,6 +38,8 @@ export interface FirstTrain {
   scheduledDeparture?: ISODateString;
   /** Scheduled arrival at the transfer station. */
   scheduledArrival: ISODateString;
+  /** Day this run left its origin (YYYY-MM-DD, IST), from the timetable. */
+  startDate?: string;
 }
 
 export interface SecondTrain {
@@ -46,6 +48,10 @@ export interface SecondTrain {
   destination: StationRef;
   /** Scheduled departure from the transfer station. */
   scheduledDeparture: ISODateString;
+  /** Day this run left its origin (YYYY-MM-DD, IST), from the timetable. */
+  startDate?: string;
+  /** Scheduled arrival at the destination, when known. */
+  scheduledArrival?: ISODateString;
 }
 
 export interface NotificationPreferences {
@@ -87,6 +93,12 @@ export interface Journey {
    * a station-conditions feed can set it later.
    */
   transferDelayMinutes?: number;
+  /**
+   * Set when both trains, the stations and the times were checked against
+   * the provider's timetables when the journey was saved. Absent on journeys
+   * entered by hand before timetable checks existed.
+   */
+  timetable?: { provider: string; checkedAt: ISODateString; runDaysChecked: boolean };
 }
 
 export type ObservationKind = "ARRIVAL_STATUS" | "DEPARTURE_PLATFORM" | "LOCATION";

@@ -26,8 +26,10 @@ import {
   MemoryEvaluationStore,
   MemoryJourneyRepository,
   MemoryObservationRepository,
+  MemoryProviderCache,
 } from "../repositories/memory";
 import type { Deps } from "../services/deps";
+import { DEFAULT_LOOKUP_LIMITS } from "../services/train-lookup";
 import type { LanguageModel } from "../ai/assistant";
 
 export const T0 = "2026-12-20T03:00:00.000Z"; // 08:30 IST
@@ -173,6 +175,9 @@ async function duplicateDelivery(): Promise<{ sends: number; outcomes: string[] 
     provider: new MockTrainProvider(() => T0),
     notifier,
     model: { model: "none", generateJson: async () => "{}" } satisfies LanguageModel,
+    cache: new MemoryProviderCache(),
+    schedules: null,
+    lookupLimits: DEFAULT_LOOKUP_LIMITS,
   };
   const j = journey();
   await journeys.create({ journey: j, ownerId: "public", itemVersion: 0 });

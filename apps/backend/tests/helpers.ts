@@ -6,7 +6,8 @@ import { createLogger } from "../src/lib/logger";
 import { RecordingPublisher } from "../src/lib/events";
 import type { Notifier } from "../src/notifications/notifier";
 import { MockTrainProvider } from "../src/providers/mock";
-import { BundledLayoutRepository, MemoryAlertRepository, MemoryEvaluationStore, MemoryJourneyRepository, MemoryObservationRepository } from "../src/repositories/memory";
+import { BundledLayoutRepository, MemoryAlertRepository, MemoryEvaluationStore, MemoryJourneyRepository, MemoryObservationRepository, MemoryProviderCache } from "../src/repositories/memory";
+import { DEFAULT_LOOKUP_LIMITS } from "../src/services/train-lookup";
 import type { Deps } from "../src/services/deps";
 
 export const T0 = "2026-12-20T03:00:00.000Z"; // 08:30 IST
@@ -65,6 +66,9 @@ export function testDeps(overrides: Partial<Deps> = {}) {
     provider,
     notifier: null,
     model: new FakeModel(),
+    cache: new MemoryProviderCache(),
+    schedules: null,
+    lookupLimits: DEFAULT_LOOKUP_LIMITS,
     ...overrides,
   };
   return { deps, clock, events, provider, lines };

@@ -79,10 +79,33 @@ export interface RailRadarOptions {
   matchToleranceMinutes?: number;
 }
 
+export function railRadarError(res: Response, body: unknown): ProviderError {
+  const e = errorBody.safeParse(body);
+  const code = e.success ? (typeof e.data.error === "object" ? e.data.error?.code : e.data.code) : undefined;
+  const message = e.success && typeof e.data.error === "object" ? e.data.error?.message : undefined;
+  const detail = `RailRadar ${res.status}${code ? ` ${code}` : ""}${message ? `: ${message}` : ""}`;
+  switch (res.status) {
+    case 401:
+    case 403:
+      if (code === "HISTORICAL_NOT_INCLUDED") return new ProviderError("NOT_RUNNING", detail);
+      return new ProviderError("AUTH_FAILED", detail);
+    case 404:
+      return new ProviderError("NOT_FOUND", detail);
+    case 422:
+      return new ProviderError("NOT_RUNNING", detail);
+    case 429:
+      return new ProviderError("RATE_LIMITED", detail, retryAfter(res));
+    default:
+      return new ProviderError("UPSTREAM_ERROR", detail);
+  }
+}
+
+
 export class RailRadarProvider implements TrainDataProvider {
   readonly name = "RAILRADAR";
   /** Remaining calls RailRadar reported on the last response, for logging. */
   lastRateLimit?: { limit?: number; remaining?: number };
+  callsMade = 0;
   private readonly fetchImpl: typeof fetch;
   private readonly startDates = new Map<string, string>();
 
@@ -96,7 +119,7 @@ export class RailRadarProvider implements TrainDataProvider {
       throw new ProviderError("NOT_FOUND", `Invalid train number ${req.trainNumber}`);
     }
     const cacheKey = `${req.trainNumber}#${istDate(req.scheduledAt)}#${req.stationCode}`;
-    const knownStart = this.startDates.get(cacheKey);
+    const knownStart = req.startDate ?? this.startDates.get(cacheKey);
 
     let live = await this.fetchLive(req.trainNumber, knownStart);
     let stop = this.matchStop(live, req);
@@ -125,6 +148,7 @@ export class RailRadarProvider implements TrainDataProvider {
     if (date) url.searchParams.set("date", date);
     const key = await this.opts.apiKey();
     let res: Response;
+    this.callsMade++;
     try {
       res = await this.fetchImpl(url, {
         headers: { authorization: `Bearer ${key}`, accept: "application/json" },
@@ -139,33 +163,12 @@ export class RailRadarProvider implements TrainDataProvider {
       remaining: numberHeader(res, "x-ratelimit-remaining"),
     };
     const body: unknown = await res.json().catch(() => undefined);
-    if (!res.ok) throw this.toError(res, body);
+    if (!res.ok) throw railRadarError(res, body);
     const parsed = liveResponseSchema.safeParse(body);
     if (!parsed.success) {
       throw new ProviderError("INVALID_RESPONSE", `RailRadar response didn't match the documented schema: ${parsed.error.issues.slice(0, 3).map((i) => `${i.path.join(".")}: ${i.message}`).join("; ")}`);
     }
     return parsed.data;
-  }
-
-  private toError(res: Response, body: unknown): ProviderError {
-    const e = errorBody.safeParse(body);
-    const code = e.success ? (typeof e.data.error === "object" ? e.data.error?.code : e.data.code) : undefined;
-    const message = e.success && typeof e.data.error === "object" ? e.data.error?.message : undefined;
-    const detail = `RailRadar ${res.status}${code ? ` ${code}` : ""}${message ? `: ${message}` : ""}`;
-    switch (res.status) {
-      case 401:
-      case 403:
-        if (code === "HISTORICAL_NOT_INCLUDED") return new ProviderError("NOT_RUNNING", detail);
-        return new ProviderError("AUTH_FAILED", detail);
-      case 404:
-        return new ProviderError("NOT_FOUND", detail);
-      case 422:
-        return new ProviderError("NOT_RUNNING", detail);
-      case 429:
-        return new ProviderError("RATE_LIMITED", detail, retryAfter(res));
-      default:
-        return new ProviderError("UPSTREAM_ERROR", detail);
-    }
   }
 
   private matchStop(live: RailRadarLive, req: RunRequest) {
