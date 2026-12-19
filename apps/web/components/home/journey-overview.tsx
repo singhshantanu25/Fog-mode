@@ -25,7 +25,7 @@ import { formatTime } from "@/lib/format";
 import { EASE_OUT } from "@/lib/motion";
 import { explainConnection } from "@/lib/passenger";
 import { cn } from "@/lib/utils";
-import { clockDuration, firstTrainStatus, secondTrainStatus, type StatusTone } from "@/lib/home-status";
+import { durationText, firstTrainStatus, secondTrainStatus, type StatusTone } from "@/lib/home-status";
 
 type Tone = StatusTone;
 const TONE: Record<Tone, string> = {
@@ -179,7 +179,7 @@ export function JourneyOverview({
           />
           <div className="mx-auto mt-1.5 w-fit rounded-md border border-border bg-paper-50 px-5 py-1 text-center">
             <p className="text-[0.82rem] text-charcoal-700">Transfer Time</p>
-            <p className="font-mono text-[0.98rem] font-semibold tabular">{clockDuration(a.transfer.minutes)} h</p>
+            <p className="font-mono text-[0.98rem] font-semibold tabular">{durationText(a.transfer.minutes)}</p>
           </div>
           <p className="sr-only">
             {loc ? (loc.source === "reported" ? "Train position from the latest running update." : "Train position estimated from the timetable, not GPS.") : trainStatusText(loc, j, a)}

@@ -8,6 +8,7 @@ import { formatTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { RefreshResult } from "@/types/api";
 import { activeTrain } from "@/lib/home-status";
+import { DEMO_JOURNEY_ID } from "@/services/demo/demo-journey";
 import { staleConsequence, trainStatusLine } from "@/lib/train-line";
 
 /**
@@ -54,7 +55,17 @@ export function displayOf(s: TrainDataStatus): TrainDisplayState {
   return s.display ?? trainDisplayState(s);
 }
 
-export function DataStateBadge({ state, className }: { state: TrainDisplayState; className?: string }) {
+/** The demo journey's updates come from the simulator, so they never read as live railway data. */
+const SIMULATED = { label: "Simulated", cls: "bg-demo-tint text-demo", title: "Demo journey: this update was simulated, not from RailRadar" };
+
+export function DataStateBadge({ state, simulated, className }: { state: TrainDisplayState; simulated?: boolean; className?: string }) {
+  if (simulated && state !== "TIMETABLE" && state !== "UNAVAILABLE") {
+    return (
+      <span title={SIMULATED.title} className={cn("inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold", SIMULATED.cls, className)}>
+        {SIMULATED.label}
+      </span>
+    );
+  }
   const t = DISPLAY[state];
   return (
     <span title={t.title} className={cn("inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold", t.cls, className)}>
@@ -64,7 +75,7 @@ export function DataStateBadge({ state, className }: { state: TrainDisplayState;
   );
 }
 
-function TrainRow({ s, now }: { s: TrainDataStatus; now: number }) {
+function TrainRow({ s, now, simulated }: { s: TrainDataStatus; now: number; simulated?: boolean }) {
   const paused = s.monitoringStatus === "PAUSED_MONTHLY_QUOTA" || s.monitoringStatus === "PAUSED_MINUTE_LIMIT";
   const checkedMin = s.lastFetchedAt ? Math.max(0, Math.floor((now - Date.parse(s.lastFetchedAt)) / 60_000)) : null;
   return (
@@ -73,12 +84,19 @@ function TrainRow({ s, now }: { s: TrainDataStatus; now: number }) {
         <TrainFront className="size-4 text-muted-foreground" aria-hidden />
         <span className="font-mono text-sm font-semibold tabular">{s.trainNumber}</span>
         <span className="text-xs text-muted-foreground">{s.role === "FIRST" ? "first train" : "connecting train"}</span>
-        <DataStateBadge state={displayOf(s)} />
+        <DataStateBadge state={displayOf(s)} simulated={simulated} />
       </div>
       <p className="text-sm">
-        {describeAge(s.ageMinutes)}
-        {s.providerUpdatedAt ? <span className="text-muted-foreground"> RailRadar&apos;s time: {formatTime(s.providerUpdatedAt)} IST.</span> : null}
-        {staleConsequence(s, displayOf(s)) ? <span className="font-medium text-critical"> {staleConsequence(s, displayOf(s))}</span> : null}
+        {simulated ? describeAge(s.ageMinutes).replace("railway update", "simulated update") : describeAge(s.ageMinutes)}
+        {s.providerUpdatedAt ? (
+          <span className="text-muted-foreground">
+            {" "}
+            {simulated ? "Simulated at" : "RailRadar's time:"} {formatTime(s.providerUpdatedAt)} IST.
+          </span>
+        ) : null}
+        {staleConsequence(s, displayOf(s)) ? (
+          <span className={cn("font-medium", displayOf(s) === "STALE" ? "text-critical" : "text-muted-foreground")}> {staleConsequence(s, displayOf(s))}</span>
+        ) : null}
       </p>
       <p className="flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-muted-foreground">
         <span className="inline-flex items-center gap-1">
@@ -116,13 +134,13 @@ export function DataFreshnessPanel({
     <section aria-labelledby={`fresh-${journeyId}`} className={cn("panel p-4", className)}>
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <h3 id={`fresh-${journeyId}`} className="text-sm font-bold">
-          Railway data
+          {journeyId === DEMO_JOURNEY_ID ? "Train data (simulated)" : "Railway data"}
         </h3>
         {live && monitoring ? <RefreshButton journeyId={journeyId} variant="text" onResult={setResult} /> : null}
       </div>
       <ul className="divide-y divide-border">
         {dataStatus.map((s) => (
-          <TrainRow key={s.role} s={s} now={now} />
+          <TrainRow key={s.role} s={s} now={now} simulated={journeyId === DEMO_JOURNEY_ID} />
         ))}
       </ul>
       {pausedMonthly ? (

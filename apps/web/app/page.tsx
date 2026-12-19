@@ -8,6 +8,7 @@ import { HeroDemo } from "@/components/landing/hero-demo";
 import { Reveal } from "@/components/landing/reveal";
 import { HeroRailway } from "@/components/landing/hero-railway";
 import { OverviewPreview } from "@/components/landing/overview-preview";
+import { SessionLink } from "@/components/landing/session-link";
 import { RISK_META, SignalHead } from "@/components/signal/signal";
 import { Button } from "@/components/ui/button";
 
@@ -87,9 +88,11 @@ export default function LandingPage() {
               how long the platform change really takes, and tells you when your connecting train is at risk, while there&apos;s still time to act.
             </p>
             <div className="mt-8 flex flex-col gap-3 sm:flex-row">
-              <Button asChild size="lg">
-                <Link href="/journeys/new/">Plan a journey</Link>
-              </Button>
+              <SessionLink
+                size="lg"
+                signedIn={{ href: "/journeys/new/", label: "Plan a journey" }}
+                signedOut={{ href: "/demo/", label: "Try the demo" }}
+              />
               <Button asChild size="lg" variant="secondary">
                 <a href="/replay/">See it in action</a>
               </Button>
@@ -220,9 +223,12 @@ export default function LandingPage() {
               <p className="mt-3 text-base leading-relaxed text-muted-foreground">
                 The one that needs you comes first. Each shows spare time, how fresh the data is, and what to do next.
               </p>
-              <Button asChild variant="secondary" className="mt-6">
-                <Link href="/dashboard/">Open the overview</Link>
-              </Button>
+              <SessionLink
+                variant="secondary"
+                className="mt-6"
+                signedIn={{ href: "/dashboard/", label: "Open the overview" }}
+                signedOut={{ href: "/demo/", label: "Open the demo overview" }}
+              />
             </div>
             <OverviewPreview />
           </div>
@@ -234,9 +240,11 @@ export default function LandingPage() {
               <h2 className="text-2xl font-extrabold tracking-[-0.015em]">Travelling this winter?</h2>
               <p className="mt-1 text-base text-muted-foreground">Add a connection in under a minute and see how it would be watched.</p>
             </div>
-            <Button asChild size="lg">
-              <Link href="/journeys/new/">Plan a journey</Link>
-            </Button>
+            <SessionLink
+              size="lg"
+              signedIn={{ href: "/journeys/new/", label: "Plan a journey" }}
+              signedOut={{ href: "/signup/", label: "Create a free account" }}
+            />
           </div>
         </section>
       </main>

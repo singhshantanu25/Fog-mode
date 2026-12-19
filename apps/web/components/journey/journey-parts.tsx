@@ -37,7 +37,8 @@ export function JourneyRow({ summary, now }: { summary: JourneySummary; now: num
   return (
     <li>
       <Link
-        href={`/journeys/detail/?id=${j.id}`}
+        // On the live site the demo journey lives on /demo/, which needs no account.
+        href={j.isDemo && apiModeFromEnv() === "live" ? "/demo/" : `/journeys/detail/?id=${j.id}`}
         className="group grid grid-cols-[1fr_auto] items-center gap-x-4 gap-y-2 rounded-lg border border-border bg-surface px-4 py-3.5 transition-colors hover:border-border-strong hover:bg-surface-raised md:grid-cols-[11rem_minmax(0,1.6fr)_minmax(0,1fr)_7.5rem_auto]"
       >
         <div className="col-span-2 flex items-center gap-2 md:col-span-1">

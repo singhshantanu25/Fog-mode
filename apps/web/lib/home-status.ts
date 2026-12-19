@@ -7,6 +7,24 @@ export function clockDuration(minutes: number): string {
   return `${sign}${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
 }
 
+/**
+ * A duration for the big status figures: minutes under an hour ("2", "min";
+ * "−12", "min"), hours and minutes from an hour ("4:17", "h"), so 2 minutes
+ * never reads as "00:02 h".
+ */
+export function boardDuration(minutes: number): { value: string; unit: "min" | "h" } {
+  const sign = minutes < 0 ? "−" : "";
+  const m = Math.abs(Math.round(minutes));
+  if (m < 60) return { value: `${sign}${m}`, unit: "min" };
+  return { value: `${sign}${Math.floor(m / 60)}:${String(m % 60).padStart(2, "0")}`, unit: "h" };
+}
+
+/** The same as one string: "2 min", "−12 min", "1:05 h". */
+export function durationText(minutes: number): string {
+  const d = boardDuration(minutes);
+  return `${d.value} ${d.unit}`;
+}
+
 export type StatusTone = "clear" | "watch" | "risk" | "neutral";
 
 /** What the status panel's chip may truthfully say about the data behind the state. */

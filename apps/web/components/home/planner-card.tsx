@@ -21,7 +21,7 @@ import { useTrainLookup } from "@/hooks/use-fog-mode";
 import { formatCalendarDate, formatDuration, formatTime } from "@/lib/format";
 import { EASE_OUT } from "@/lib/motion";
 import { cn } from "@/lib/utils";
-import { clockDuration } from "@/lib/home-status";
+import { durationText } from "@/lib/home-status";
 
 function todayIst(): string {
   return new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10);
@@ -204,7 +204,7 @@ export function PlannerCard({ className }: { className?: string }) {
             <span>
               Arrive <span className="font-mono tabular text-foreground">{formatTime(preview.p.firstArrival)}</span>, leave{" "}
               <span className="font-mono tabular text-foreground">{formatTime(preview.p.secondDeparture)}</span>, about{" "}
-              <span className="font-mono tabular text-foreground">{clockDuration(preview.buffer)} h</span> spare after a {preview.transfer.minutes} min change and 5 min margin.
+              <span className="font-mono tabular text-foreground">{durationText(preview.buffer)}</span> spare after a {preview.transfer.minutes} min change and 5 min margin.
             </span>
           </p>
         ) : null}

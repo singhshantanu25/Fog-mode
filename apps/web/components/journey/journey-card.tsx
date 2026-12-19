@@ -79,7 +79,7 @@ export function JourneyCard({
             {!active ? (
               formatDay(j.secondTrain.scheduledDeparture)
             ) : feed ? (
-              <DataStateBadge state={displayOf(feed)} />
+              <DataStateBadge state={displayOf(feed)} simulated={j.isDemo} />
             ) : (
               <FreshnessMark freshness={a.freshness} ageMinutes={a.dataAgeMinutes} compact className="text-xs" />
             )}

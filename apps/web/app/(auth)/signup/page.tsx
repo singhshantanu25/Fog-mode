@@ -20,16 +20,18 @@ export default function SignupPage() {
   const [busy, setBusy] = useState(false);
   const configured = Boolean(cognitoConfig());
 
-  const validate = (): { e164: string } | null => {
+  const validate = (): { e164?: string } | null => {
     const next: Errors = {};
     if (name.trim().length < 2) next.name = "Enter your full name.";
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email.trim())) next.email = "Enter a valid email address, like name@example.com.";
-    const e164 = toE164(dial, phone);
-    if (!e164) next.phone = dial === "+91" ? "Enter your 10-digit mobile number." : "Enter the phone number without the country code.";
+    // Optional while text alerts are off: only check it when something was typed.
+    const typed = phone.trim() !== "";
+    const e164 = typed ? toE164(dial, phone) : undefined;
+    if (typed && !e164) next.phone = dial === "+91" ? "Enter your 10-digit mobile number, or leave it empty." : "Enter the phone number without the country code, or leave it empty.";
     const pw = passwordProblem(password);
     if (pw) next.password = pw;
     setErrors(next);
-    return Object.keys(next).length ? null : { e164: e164! };
+    return Object.keys(next).length ? null : { e164: e164 ?? undefined };
   };
 
   const submit = async (e: React.FormEvent) => {
@@ -76,7 +78,7 @@ export default function SignupPage() {
         <FieldShell id="email" label="Email" error={errors.email} hint="Your sign-in, and where alerts go.">
           <SwissInput id="email" type="email" inputMode="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} invalid={Boolean(errors.email)} aria-describedby={errors.email ? "email-error" : "email-hint"} />
         </FieldShell>
-        <FieldShell id="phone" label="Mobile number" error={errors.phone} hint="Stored on your account. SMS alerts aren't available yet, so we don't text you.">
+        <FieldShell id="phone" label="Mobile number (optional)" error={errors.phone} hint="You can leave this empty. SMS alerts aren't available yet, so we don't text you.">
           <div className="flex gap-2">
             <select
               aria-label="Country code"

@@ -10,7 +10,7 @@ import { PASSENGER_STATUS } from "@/lib/passenger";
 import { EASE_OUT } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import { MEDIA, Photo } from "@/components/home/real-media";
-import { clockDuration, feedLabel } from "@/lib/home-status";
+import { boardDuration, feedLabel } from "@/lib/home-status";
 
 export { clockDuration } from "@/lib/home-status";
 
@@ -163,15 +163,15 @@ export function StatusPanel({
           <div className="pr-3">
             <dt className="text-[0.85rem] text-white/80">Connection Buffer</dt>
             <dd className="mt-2.5 font-mono text-[1.55rem] font-medium leading-none tabular text-white sm:text-[1.75rem] xl:text-[1.65rem] xl:font-semibold">
-              {clockDuration(a.bufferMinutes)}
-              <span className="ml-1 text-base text-white/70 xl:ml-2 xl:text-[1.65rem] xl:text-white">h</span>
+              {boardDuration(a.bufferMinutes).value}
+              <span className="ml-1 text-base text-white/70 xl:ml-2 xl:text-[1.65rem] xl:text-white">{boardDuration(a.bufferMinutes).unit}</span>
             </dd>
           </div>
           <div className="border-l border-white/20 px-4 sm:px-6">
             <dt className="text-[0.85rem] text-white/80">Transfer Time</dt>
             <dd className="mt-2.5 font-mono text-[1.55rem] font-medium leading-none tabular text-white sm:text-[1.75rem] xl:text-[1.65rem] xl:font-semibold">
-              {clockDuration(transferMinutes)}
-              <span className="ml-1 text-base text-white/70 xl:ml-2 xl:text-[1.65rem] xl:text-white">h</span>
+              {boardDuration(transferMinutes).value}
+              <span className="ml-1 text-base text-white/70 xl:ml-2 xl:text-[1.65rem] xl:text-white">{boardDuration(transferMinutes).unit}</span>
             </dd>
           </div>
           <div className="border-l border-white/20 pl-4 sm:pl-6">

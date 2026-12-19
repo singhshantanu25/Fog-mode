@@ -40,12 +40,26 @@ import {
   type DemoState,
 } from "./pipeline";
 import { createSeedState } from "./seed";
+import { DEMO_JOURNEY_ID } from "../demo/demo-journey";
 
 const STORAGE_KEY = "fog-mode:demo-state";
 /** Reseed when the demo is older than this, so scenarios stay current. */
 const MAX_AGE_HOURS = 6;
 
 let memoryFallback: DemoState | null = null;
+
+/**
+ * True once the demo journey's connecting train has left (or it was marked
+ * finished), so the next read starts it again with times around now. Without
+ * this a visitor who comes back after a couple of hours finds an "ENDED"
+ * journey with negative times and a disabled simulator.
+ */
+export function demoRanOut(state: DemoState, now: number): boolean {
+  const demo = state.journeys.find((j) => j.id === DEMO_JOURNEY_ID);
+  if (!demo) return true;
+  if (demo.status === "COMPLETED" || demo.status === "CANCELLED") return true;
+  return Date.parse(demo.secondTrain.scheduledDeparture) <= now;
+}
 
 function readState(): DemoState {
   let state: DemoState | null = memoryFallback;
@@ -58,7 +72,8 @@ function readState(): DemoState {
   const stale =
     !state ||
     state.version !== STATE_VERSION ||
-    Date.now() - Date.parse(state.seededAt) > MAX_AGE_HOURS * 3_600_000;
+    Date.now() - Date.parse(state.seededAt) > MAX_AGE_HOURS * 3_600_000 ||
+    demoRanOut(state, Date.now());
   if (stale) {
     state = createSeedState();
     writeState(state);
