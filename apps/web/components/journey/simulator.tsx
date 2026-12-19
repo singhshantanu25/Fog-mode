@@ -29,6 +29,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { useSimulate } from "@/hooks/use-fog-mode";
 import { cn } from "@/lib/utils";
 import type { ActivityEntry, SimulationAction } from "@/types/api";
+import { apiModeFromEnv } from "@/services/api";
 
 /**
  * The demo simulator. Every control sends a simulated railway event through
@@ -87,7 +88,12 @@ function Group({ title, children }: { title: string; children: React.ReactNode }
   );
 }
 
-export function Simulator({
+/** The demo simulator. With live railway data there is nothing to simulate, so it isn't shown. */
+export function Simulator(props: Parameters<typeof SimulatorPanel>[0]) {
+  return apiModeFromEnv() === "live" ? null : <SimulatorPanel {...props} />;
+}
+
+function SimulatorPanel({
   journeyId,
   layout,
   arrivalPlatform,

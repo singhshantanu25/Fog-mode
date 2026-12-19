@@ -25,6 +25,7 @@ import { formatRelative, formatTime, signed } from "@/lib/format";
 import { useUI } from "@/lib/ui-store";
 import { cn } from "@/lib/utils";
 import type { ActivityEntry, ActivityKind } from "@/types/api";
+import { apiModeFromEnv } from "@/services/api";
 
 const FRESH_TONE = {
   FRESH: { label: "Fresh", text: "text-clear", bar: "bg-lamp-green" },
@@ -131,9 +132,13 @@ export function MonitoringPanel({
             <span className={cn("relative size-2.5 rounded-full", stale ? "bg-lamp-red" : "bg-lamp-green")} />
           </span>
           Monitoring
-          <span className="rounded-full bg-demo-tint px-2 py-0.5 text-[11px] font-semibold text-demo">Simulated feed</span>
+          {apiModeFromEnv() === "live" ? (
+            <span className="rounded-full border border-border px-2 py-0.5 text-[11px] font-semibold">RailRadar feed</span>
+          ) : (
+            <span className="rounded-full bg-demo-tint px-2 py-0.5 text-[11px] font-semibold text-demo">Simulated feed</span>
+          )}
         </h3>
-        {showFeedSwitch ? (
+        {showFeedSwitch && apiModeFromEnv() === "demo" ? (
           <label className="flex cursor-pointer items-center gap-2 text-xs text-muted-foreground">
             <Tooltip content="Sends a simulated delay update for one monitored journey every 20 seconds. Nothing is live.">
               <span className="underline decoration-dotted underline-offset-2">Demo feed</span>

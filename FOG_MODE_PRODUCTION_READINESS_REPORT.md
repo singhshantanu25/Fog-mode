@@ -443,6 +443,31 @@ Eight new tests cover this, including the live case as a fixture:
 - the platform is kept from an earlier report
 - alert wording says what it depends on
 
+### D.8 Frontend live mode and hosting (19 Dec 2026, afternoon)
+
+**Defect 18: the frontend said "simulated" even in live mode, fixed.** In
+live mode (`NEXT_PUBLIC_USE_MOCKS=false` and an API address) the app
+still showed demo-only text and controls:
+- the sidebar's "Demo data: nothing here is live" note and "Reset demo"
+- the demo feed pill
+- the "Simulated feed" label
+- the simulator panel, which would have failed against the real API
+- the landing page's "everything is simulated" text
+
+Each now depends on the build mode. A live build says the data comes from
+RailRadar, an independent service, and hides demo controls. A demo build
+is unchanged. The landing-page preview still uses demo journeys and still
+says "Demo data". This changes wording and visibility only, not the
+design. Both builds were checked: the live build's `index.html` has no
+"everything is simulated" text, and the demo build still does.
+
+**Hosting.** `scripts/deploy-web.sh` builds the site in live mode with the
+stack's own API address and checks the build for anything that looks like
+a key. It then publishes the site with a manual Amplify Hosting deploy (no
+Git connection, no build servers) and prints the site address plus the
+one-line backend redeploy that adds that address to the API's allowed
+origins. It has not run yet.
+
 ### D.6 Live evidence still to collect
 
 1. ~~`npm run check:pipeline`~~. Done 19 Dec, 9/9 (D.5).

@@ -24,6 +24,7 @@ import { formatDay, formatDuration, formatRelative, formatTime } from "@/lib/for
 import { useUI } from "@/lib/ui-store";
 import { cn } from "@/lib/utils";
 import type { JourneyDetail } from "@/types/api";
+import { apiModeFromEnv } from "@/services/api";
 
 function Card({ title, children, className, aside }: { title: string; children: React.ReactNode; className?: string; aside?: React.ReactNode }) {
   return (
@@ -190,7 +191,7 @@ function Detail({ data, now }: { data: JourneyDetail; now: number }) {
               <Pencil /> Edit
             </Link>
           </Button>
-          {active ? (
+          {active && apiModeFromEnv() === "demo" ? (
             <Button asChild variant="secondary" size="sm" className="xl:hidden">
               <a href="#simulator">
                 <FlaskConical className="text-demo" /> Simulate
@@ -325,7 +326,10 @@ function Detail({ data, now }: { data: JourneyDetail; now: number }) {
                 </ol>
               ) : (
                 <p className="flex items-center gap-2 text-sm text-muted-foreground">
-                  <FlaskConical className="size-4" /> Nothing simulated yet. Use the demo simulator to send an update.
+                  <FlaskConical className="size-4" />{" "}
+                  {apiModeFromEnv() === "live"
+                    ? "No train updates yet. They start 4 hours before your connecting train leaves."
+                    : "Nothing simulated yet. Use the demo simulator to send an update."}
                 </p>
               )}
             </TabsContent>

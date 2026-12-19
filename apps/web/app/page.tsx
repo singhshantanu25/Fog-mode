@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ArrowUpDown, CloudFog, Hourglass } from "lucide-react";
 import type { RiskState } from "@fog-mode/shared";
+import { apiModeFromEnv } from "@/services/api";
 import { Wordmark } from "@/components/layout/app-shell";
 import { HeroDemo } from "@/components/landing/hero-demo";
 import { Reveal } from "@/components/landing/reveal";
@@ -83,11 +84,13 @@ export default function LandingPage() {
                 <Link href="/journeys/new/">Plan a journey</Link>
               </Button>
               <Button asChild size="lg" variant="secondary">
-                <Link href="/dashboard/">Explore the demo journeys</Link>
+                <Link href="/dashboard/">{apiModeFromEnv() === "live" ? "Open your journeys" : "Explore the demo journeys"}</Link>
               </Button>
             </div>
             <p className="mt-6 text-sm text-muted-foreground">
-              Everything on this site uses simulated train data. Nothing shown is live railway information.
+              {apiModeFromEnv() === "live"
+                ? "The preview above uses demo data. Journeys you add are watched with live updates from RailRadar, an independent service, not Indian Railways."
+                : "Everything on this site uses simulated train data. Nothing shown is live railway information."}
             </p>
           </Reveal>
           <Reveal delay={0.15}>
@@ -193,7 +196,10 @@ export default function LandingPage() {
 
       <footer className="mx-auto flex max-w-[1240px] flex-col gap-2 px-5 py-8 text-sm text-muted-foreground sm:flex-row sm:justify-between sm:px-8">
         <p>Fog Mode. Never miss a connection because of uncertainty.</p>
-        <p>Independent project, not affiliated with Indian Railways. All train data shown is simulated.</p>
+        <p>
+          Independent project, not affiliated with Indian Railways.{" "}
+          {apiModeFromEnv() === "live" ? "Live train data comes from RailRadar." : "All train data shown is simulated."}
+        </p>
       </footer>
     </div>
   );

@@ -17,6 +17,7 @@ import { RISK_COLOR } from "@/components/signal/signal";
 import { formatDuration, formatRelative, formatTime } from "@/lib/format";
 import { expand } from "@/lib/motion";
 import { cn } from "@/lib/utils";
+import { apiModeFromEnv } from "@/services/api";
 
 /* Generic line -------------------------------------------------------------- */
 
@@ -398,7 +399,9 @@ export function JourneyRoute({
 
       <p className="mt-2 flex items-start gap-1.5 text-[11px] text-subtle-foreground">
         <Info className="mt-px size-3 shrink-0" />
-        Demo data: the train&apos;s position is estimated from the timetable and simulated updates. It is not live tracking.
+        {apiModeFromEnv() === "live"
+          ? "The train's position is estimated from the timetable and the latest RailRadar update. It is not GPS tracking."
+          : "Demo data: the train's position is estimated from the timetable and simulated updates. It is not live tracking."}
       </p>
     </section>
   );

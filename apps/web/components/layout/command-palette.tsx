@@ -31,6 +31,7 @@ import { ConfirmDialog } from "@/components/ui/misc";
 import { useJourneys, useMarkAlertsRead, useResetDemo, useSimulate } from "@/hooks/use-fog-mode";
 import { useUI } from "@/lib/ui-store";
 import type { SimulationAction } from "@/types/api";
+import { apiModeFromEnv } from "@/services/api";
 
 function Item({
   icon: Icon,
@@ -155,7 +156,7 @@ export function CommandPalette() {
                   </Item>
                 </Command.Group>
 
-                {target ? (
+                {target && apiModeFromEnv() === "demo" ? (
                   <Command.Group heading={`Simulate on ${targetName}`} className={groupClass}>
                     <Item icon={Plus} value="simulate delay increase 5" onSelect={() => sim({ type: "DELAY_CHANGE", deltaMinutes: 5 }, "Delay +5 min")}>
                       First train delay +5 min
@@ -198,18 +199,22 @@ export function CommandPalette() {
                   >
                     Mark all alerts as read
                   </Item>
-                  <Item icon={FlaskConical} value="toggle demo feed pause resume" onSelect={() => { close(); ui.setDemoFeed(!ui.demoFeed); }} hint="F">
-                    {ui.demoFeed ? "Pause the demo feed" : "Resume the demo feed"}
-                  </Item>
+                  {apiModeFromEnv() === "demo" ? (
+                    <Item icon={FlaskConical} value="toggle demo feed pause resume" onSelect={() => { close(); ui.setDemoFeed(!ui.demoFeed); }} hint="F">
+                      {ui.demoFeed ? "Pause the demo feed" : "Resume the demo feed"}
+                    </Item>
+                  ) : null}
                   <Item icon={ChevronsLeft} value="toggle sidebar collapse expand" onSelect={() => { close(); ui.toggleSidebar(); }} hint="[">
                     {ui.sidebarCollapsed ? "Expand the sidebar" : "Collapse the sidebar"}
                   </Item>
                   <Item icon={Keyboard} value="keyboard shortcuts help" onSelect={() => { close(); ui.setShortcutsOpen(true); }} hint="?">
                     Keyboard shortcuts
                   </Item>
-                  <Item icon={RotateCcw} value="reset demo data" onSelect={() => { close(); setConfirmReset(true); }}>
-                    Reset demo data
-                  </Item>
+                  {apiModeFromEnv() === "demo" ? (
+                    <Item icon={RotateCcw} value="reset demo data" onSelect={() => { close(); setConfirmReset(true); }}>
+                      Reset demo data
+                    </Item>
+                  ) : null}
                 </Command.Group>
               </Command.List>
               <div className="flex items-center gap-4 border-t border-border px-4 py-2 text-xs text-muted-foreground">

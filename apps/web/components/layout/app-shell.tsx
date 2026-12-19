@@ -28,6 +28,7 @@ import { ShortcutsDialog, useKeyboardShortcuts } from "@/components/layout/short
 import { RISK_META, SignalDots, SignalHead } from "@/components/signal/signal";
 import { Sheet } from "@/components/ui/sheet";
 import { ConfirmDialog, Skeleton, Tooltip } from "@/components/ui/misc";
+import { apiModeFromEnv } from "@/services/api";
 import { useAlerts, useDemoFeed, useJourneys, useMonitoringTicker, useResetDemo } from "@/hooks/use-fog-mode";
 import { useUI } from "@/lib/ui-store";
 import { cn } from "@/lib/utils";
@@ -189,7 +190,16 @@ function Sidebar() {
       <Suspense fallback={<div className="flex-1" />}>
         <MonitoringList collapsed={collapsed} />
       </Suspense>
-      {collapsed ? (
+      {apiModeFromEnv() === "live" ? (
+        collapsed ? null : (
+          <div className="mb-2 mt-3 rounded-xl border border-border p-3">
+            <p className="text-sm font-semibold">Live data</p>
+            <p className="mt-1 text-xs leading-relaxed text-rail-muted">
+              Train updates come from RailRadar, an independent service, not Indian Railways. Check NTES or the station before you act.
+            </p>
+          </div>
+        )
+      ) : collapsed ? (
         <Tooltip content="Demo data: train delays, platforms and alerts are simulated" side="right">
           <span className="mx-auto mb-2 grid size-10 place-items-center rounded-lg bg-demo-tint text-demo">
             <FlaskConical className="size-4" />
@@ -334,7 +344,7 @@ function TopBar() {
           </span>
         </button>
         <div className="ml-auto flex items-center gap-1.5 md:ml-3">
-          <FeedPill />
+          {apiModeFromEnv() === "demo" ? <FeedPill /> : null}
           <span className="mx-1 hidden h-5 w-px bg-border xl:block" />
           <Clock />
           <button
@@ -425,7 +435,7 @@ function MobileMore() {
           <button type="button" onClick={() => { ui.setMobileNavOpen(false); ui.setPaletteOpen(true); }} className="flex h-11 cursor-pointer items-center gap-3 rounded-lg px-3 text-left text-sm hover:bg-surface-hover">
             <Search className="size-4 text-volt" /> Search journeys and actions
           </button>
-          <ResetDemoButton className="h-11 px-3 text-demo" label="Reset demo data" />
+          {apiModeFromEnv() === "demo" ? <ResetDemoButton className="h-11 px-3 text-demo" label="Reset demo data" /> : null}
         </div>
       </div>
     </Sheet>

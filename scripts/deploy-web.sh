@@ -1,0 +1,77 @@
+#!/usr/bin/env bash
+# Build the Fog Mode web app against the live API and publish it on AWS
+# Amplify Hosting (manual deploy: no Git connection, no build servers).
+#
+#   export AWS_PROFILE=fog-mode-tools AWS_REGION=ap-south-1
+#   bash scripts/deploy-web.sh
+#
+# What it creates the first time: one Amplify app named "fog-mode" with one
+# branch "main". Later runs reuse them and only upload a new version.
+# It reads the API address from the FogMode stack, so nothing is typed by hand.
+# The built site contains only the public API address: no keys. The script
+# checks that before uploading and stops if it finds anything that looks
+# like a key.
+set -euo pipefail
+R="${AWS_REGION:-ap-south-1}"
+APP_NAME="fog-mode"
+BRANCH="main"
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+cd "$ROOT"
+
+echo "1/6 Reading the API address from the FogMode stack"
+API=$(aws cloudformation describe-stacks --stack-name FogMode --region "$R" \
+  --query "Stacks[0].Outputs[?OutputKey=='ApiUrl'].OutputValue" --output text)
+case "$API" in https://*.execute-api.*.amazonaws.com) ;; *) echo "Unexpected ApiUrl: $API" >&2; exit 1 ;; esac
+echo "    $API"
+
+echo "2/6 Building the web app in live mode (demo data off)"
+rm -rf apps/web/out
+NEXT_PUBLIC_API_BASE_URL="$API" NEXT_PUBLIC_USE_MOCKS=false npm run build -w @fog-mode/web >/tmp/fog-mode-web-build.log 2>&1 \
+  || { tail -30 /tmp/fog-mode-web-build.log; exit 1; }
+grep -rqF "$API" apps/web/out || { echo "The build doesn't contain the API address; stopping." >&2; exit 1; }
+
+echo "3/6 Checking the build for anything that looks like a key"
+if grep -rEq 'AIza[0-9A-Za-z_-]{20,}|rg_[0-9A-Za-z]{16,}|AKIA[0-9A-Z]{16}|-----BEGIN' apps/web/out; then
+  echo "Something in apps/web/out looks like a key. Not uploading." >&2; exit 1
+fi
+
+ZIP="/tmp/fog-mode-web.zip"
+rm -f "$ZIP"
+(cd apps/web/out && zip -qr "$ZIP" .)
+echo "    $(du -h "$ZIP" | cut -f1) to upload"
+
+echo "4/6 Finding or creating the Amplify app and branch"
+APP_ID=$(aws amplify list-apps --region "$R" --query "apps[?name=='$APP_NAME'].appId | [0]" --output text)
+if [ -z "$APP_ID" ] || [ "$APP_ID" = "None" ]; then
+  APP_ID=$(aws amplify create-app --name "$APP_NAME" --platform WEB --region "$R" --query app.appId --output text)
+  echo "    created app $APP_ID"
+else
+  echo "    using app $APP_ID"
+fi
+if ! aws amplify get-branch --app-id "$APP_ID" --branch-name "$BRANCH" --region "$R" >/dev/null 2>&1; then
+  aws amplify create-branch --app-id "$APP_ID" --branch-name "$BRANCH" --stage PRODUCTION --region "$R" >/dev/null
+  echo "    created branch $BRANCH"
+fi
+
+echo "5/6 Uploading"
+read -r JOB_ID UPLOAD_URL < <(aws amplify create-deployment --app-id "$APP_ID" --branch-name "$BRANCH" --region "$R" \
+  --query '[jobId,zipUploadUrl]' --output text)
+curl -sS --fail -X PUT -H 'content-type: application/x-zip-compressed' --upload-file "$ZIP" "$UPLOAD_URL" >/dev/null
+aws amplify start-deployment --app-id "$APP_ID" --branch-name "$BRANCH" --job-id "$JOB_ID" --region "$R" >/dev/null
+
+echo "6/6 Waiting for Amplify to publish (job $JOB_ID)"
+STATUS="PENDING"
+for _ in $(seq 1 60); do
+  STATUS=$(aws amplify get-job --app-id "$APP_ID" --branch-name "$BRANCH" --job-id "$JOB_ID" --region "$R" \
+    --query job.summary.status --output text)
+  case "$STATUS" in SUCCEED|FAILED|CANCELLED) break ;; esac
+  sleep 5
+done
+SITE="https://$BRANCH.$APP_ID.amplifyapp.com"
+echo
+echo "Deployment status: $STATUS"
+[ "$STATUS" = "SUCCEED" ] || exit 1
+echo "Site: $SITE"
+echo
+echo "Last step, so the site may call the API (browsers block it otherwise):"
+echo "  npx -w @fog-mode/infrastructure cdk deploy -c allowedOrigins=$SITE,http://localhost:3000"
