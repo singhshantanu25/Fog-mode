@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { AlertOctagon, AlertTriangle, Check, Eye, Flag, Plus } from "lucide-react";
 import type { Journey, RiskAssessment, RiskState, TrainDataStatus } from "@fog-mode/shared";
@@ -9,6 +9,7 @@ import { RISK_META } from "@/components/signal/signal";
 import { PASSENGER_STATUS } from "@/lib/passenger";
 import { EASE_OUT } from "@/lib/motion";
 import { cn } from "@/lib/utils";
+import { MEDIA, Photo } from "@/components/home/real-media";
 import { clockDuration, feedLabel } from "@/lib/home-status";
 
 export { clockDuration } from "@/lib/home-status";
@@ -43,6 +44,25 @@ function StationRoof() {
         ))}
       </g>
     </svg>
+  );
+}
+
+const PHOTO_MASK = "linear-gradient(105deg, transparent 22%, rgba(0,0,0,0.6) 48%, #000 78%)";
+
+/**
+ * A real photograph of a station roof (Pexels, free licence) tinted into the
+ * panel's green, fading out behind the text. Without the file, the drawn roof.
+ */
+function StationBackdrop() {
+  return (
+    <div aria-hidden className="pointer-events-none absolute inset-0">
+      <Photo
+        src={MEDIA.stationClock}
+        fallback={<StationRoof />}
+        className="object-[50%_82%] mix-blend-luminosity !opacity-[0.55]"
+        style={{ WebkitMaskImage: PHOTO_MASK, maskImage: PHOTO_MASK }}
+      />
+    </div>
   );
 }
 
@@ -98,10 +118,10 @@ export function StatusPanel({
   const transferMinutes = a.transfer.minutes;
 
   return (
-    <section aria-labelledby="status-title" aria-live="polite" className={cn("forest-panel relative overflow-hidden", className)}>
-      <StationRoof />
+    <section aria-labelledby="status-title" aria-live="polite" className={cn("forest-panel relative overflow-hidden xl:shadow-[0_0_0_5px_#fff,0_18px_40px_-22px_rgb(15_42_31/0.55)]", className)}>
+      <StationBackdrop />
       <div className="relative px-6 pb-5 pt-5 sm:px-7">
-        <RailwayClock className="absolute right-4 top-3 size-[96px] drop-shadow-[0_6px_10px_rgb(0_0_0/0.35)] sm:right-5 sm:size-[112px]" />
+        <RailwayClock className="absolute right-4 top-3 size-[96px] drop-shadow-[0_6px_10px_rgb(0_0_0/0.35)] sm:right-5 sm:size-[112px] xl:right-6 xl:top-2.5 xl:size-[118px]" />
         <span
           className={cn(
             "inline-flex h-[22px] items-center gap-1.5 rounded-md px-2 text-[10.5px] font-bold tracking-[0.08em]",
@@ -116,7 +136,7 @@ export function StatusPanel({
           ) : null}
           {feed.text}
         </span>
-        <h2 id="status-title" className="mt-2.5 text-[1.28rem] font-semibold tracking-[-0.005em] text-white">
+        <h2 id="status-title" className="mt-2.5 text-[1.28rem] font-semibold xl:text-[1.2rem] tracking-[-0.005em] text-white">
           Connection Status
         </h2>
         <AnimatePresence mode="wait" initial={false}>
@@ -126,32 +146,32 @@ export function StatusPanel({
             animate={{ opacity: 1, y: 0 }}
             exit={reduce ? undefined : { opacity: 0, y: -8 }}
             transition={{ duration: 0.35, ease: EASE_OUT }}
-            className="mt-2.5 flex items-center gap-3 pr-[100px] sm:pr-[124px]"
+            className="mt-2.5 flex items-center gap-3 pr-[100px] sm:pr-[124px] xl:mt-1"
           >
             <span className={cn("grid size-[46px] shrink-0 place-items-center rounded-lg shadow-[0_6px_16px_-8px_rgb(0_0_0/0.6)]", ended ? "bg-white/15 text-white" : BADGE[a.state])}>
               <Icon className="size-7" strokeWidth={3} />
             </span>
-            <span className={cn("font-bold leading-none tracking-[0.005em] text-white", word.length > 8 ? "text-[1.9rem] sm:text-[2.1rem]" : "text-[2.5rem] sm:text-[2.85rem]")}>{word}</span>
+            <span className={cn("font-bold leading-none tracking-[0.005em] text-white", word.length > 8 ? "text-[1.9rem] sm:text-[2.1rem]" : "text-[2.5rem] sm:text-[2.85rem] xl:text-[2.6rem]")}>{word}</span>
           </motion.div>
         </AnimatePresence>
-        <p className="mt-2 max-w-[22rem] pl-[58px] text-[0.95rem] leading-snug text-white/85">{message}</p>
+        <p className="mt-2 max-w-[22rem] pl-[58px] text-[0.95rem] leading-snug text-white/85 xl:mt-1 xl:max-w-none">{message}</p>
         <p className="sr-only">
           {journey.firstTrain.number} to {journey.secondTrain.number} at {journey.transferStation.name}
         </p>
 
-        <dl className="mt-6 grid grid-cols-3 border-t border-white/20 pt-4">
+        <dl className="mt-6 grid grid-cols-3 border-t border-white/20 pt-4 xl:mt-5">
           <div className="pr-3">
             <dt className="text-[0.85rem] text-white/80">Connection Buffer</dt>
-            <dd className="mt-2.5 font-mono text-[1.55rem] font-medium leading-none tabular text-white sm:text-[1.75rem]">
+            <dd className="mt-2.5 font-mono text-[1.55rem] font-medium leading-none tabular text-white sm:text-[1.75rem] xl:text-[1.65rem] xl:font-semibold">
               {clockDuration(a.bufferMinutes)}
-              <span className="ml-1 text-base text-white/70">h</span>
+              <span className="ml-1 text-base text-white/70 xl:ml-2 xl:text-[1.65rem] xl:text-white">h</span>
             </dd>
           </div>
           <div className="border-l border-white/20 px-4 sm:px-6">
             <dt className="text-[0.85rem] text-white/80">Transfer Time</dt>
-            <dd className="mt-2.5 font-mono text-[1.55rem] font-medium leading-none tabular text-white sm:text-[1.75rem]">
+            <dd className="mt-2.5 font-mono text-[1.55rem] font-medium leading-none tabular text-white sm:text-[1.75rem] xl:text-[1.65rem] xl:font-semibold">
               {clockDuration(transferMinutes)}
-              <span className="ml-1 text-base text-white/70">h</span>
+              <span className="ml-1 text-base text-white/70 xl:ml-2 xl:text-[1.65rem] xl:text-white">h</span>
             </dd>
           </div>
           <div className="border-l border-white/20 pl-4 sm:pl-6">
@@ -187,33 +207,71 @@ export function RailwayClock({ className }: { className?: string }) {
   const minDeg = m * 6 + s * 0.1;
   // Seconds since midnight keep the hand turning forwards at the top of the minute.
   const secDeg = now ? (now.h * 3600 + m * 60 + s) * 6 : 0;
+  const uid = useId().replace(/:/g, "");
   return (
     <svg viewBox="0 0 100 100" className={className} role="img" aria-label={now ? `Time in India ${String(now.h).padStart(2, "0")}:${String(m).padStart(2, "0")}` : "Clock"}>
-      <circle cx="50" cy="50" r="48" fill="#2b2f33" />
-      <circle cx="50" cy="50" r="44.5" fill="#f8f7f3" />
+      <defs>
+        <linearGradient id={`${uid}-rim`} x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stopColor="#6b7175" />
+          <stop offset="0.45" stopColor="#25292c" />
+          <stop offset="1" stopColor="#0f1112" />
+        </linearGradient>
+        <radialGradient id={`${uid}-face`} cx="0.42" cy="0.38" r="0.7">
+          <stop offset="0" stopColor="#fbf8f0" />
+          <stop offset="0.75" stopColor="#efe9dc" />
+          <stop offset="1" stopColor="#d9d1c0" />
+        </radialGradient>
+        <linearGradient id={`${uid}-glass`} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#fff" stopOpacity="0.55" />
+          <stop offset="0.5" stopColor="#fff" stopOpacity="0" />
+        </linearGradient>
+      </defs>
+      <circle cx="50" cy="50" r="49" fill={`url(#${uid}-rim)`} />
+      <circle cx="50" cy="50" r="44.8" fill="#1b1e20" />
+      <circle cx="50" cy="50" r="43.6" fill={`url(#${uid}-face)`} />
       {Array.from({ length: 60 }, (_, i) => {
         const major = i % 5 === 0;
         const a = (i * 6 * Math.PI) / 180;
-        const r1 = major ? 34 : 38.5;
+        const r1 = major ? 37 : 39.4;
         return (
           <line
             key={i}
             x1={50 + Math.sin(a) * r1}
             y1={50 - Math.cos(a) * r1}
-            x2={50 + Math.sin(a) * 41.5}
-            y2={50 - Math.cos(a) * 41.5}
+            x2={50 + Math.sin(a) * 41.6}
+            y2={50 - Math.cos(a) * 41.6}
             stroke="#1c1d1f"
-            strokeWidth={major ? 3 : 1}
+            strokeWidth={major ? 1.9 : 0.7}
           />
         );
       })}
-      <line x1="50" y1="58" x2="50" y2="25" stroke="#1c1d1f" strokeWidth="5" strokeLinecap="square" transform={`rotate(${hourDeg} 50 50)`} />
-      <line x1="50" y1="60" x2="50" y2="13" stroke="#1c1d1f" strokeWidth="3.6" strokeLinecap="square" transform={`rotate(${minDeg} 50 50)`} />
+      {Array.from({ length: 12 }, (_, i) => {
+        const n = i + 1;
+        const a = (n * 30 * Math.PI) / 180;
+        return (
+          <text
+            key={n}
+            x={50 + Math.sin(a) * 29.5}
+            y={50 - Math.cos(a) * 29.5}
+            textAnchor="middle"
+            dominantBaseline="central"
+            fontFamily="'Inter Variable', Inter, Arial, sans-serif"
+            fontSize="9"
+            fontWeight="700"
+            fill="#1c1d1f"
+          >
+            {n}
+          </text>
+        );
+      })}
+      <path d="M48.3 57 L49.2 24 L50.8 24 L51.7 57 Z" fill="#141516" transform={`rotate(${hourDeg} 50 50)`} />
+      <path d="M48.9 59 L49.5 12 L50.5 12 L51.1 59 Z" fill="#141516" transform={`rotate(${minDeg} 50 50)`} />
       <g transform={`rotate(${secDeg} 50 50)`} style={reduce ? undefined : { transition: "transform 200ms cubic-bezier(0.4, 2.2, 0.6, 1)" }}>
-        <line x1="50" y1="64" x2="50" y2="20" stroke="#d3261e" strokeWidth="1.4" />
-        <circle cx="50" cy="20" r="4.2" fill="#d3261e" />
+        <line x1="50" y1="63" x2="50" y2="14" stroke="#c4221b" strokeWidth="0.9" />
+        <circle cx="50" cy="50" r="2.1" fill="#c4221b" />
       </g>
-      <circle cx="50" cy="50" r="1.6" fill="#d3261e" />
+      <circle cx="50" cy="50" r="0.9" fill="#1c1d1f" />
+      <ellipse cx="44" cy="30" rx="34" ry="22" fill={`url(#${uid}-glass)`} />
     </svg>
   );
 }

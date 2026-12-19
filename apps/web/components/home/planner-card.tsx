@@ -102,11 +102,11 @@ export function PlannerCard({ className }: { className?: string }) {
       initial={reduce ? false : { opacity: 0, y: 12 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.45, ease: EASE_OUT }}
-      className={cn("stage min-w-0 px-5 pb-5 pt-4 sm:px-7 sm:pb-6 sm:pt-5", className)}
+      className={cn("stage min-w-0 px-5 pb-5 pt-4 sm:px-7 sm:pb-6 sm:pt-5 xl:pb-5 xl:pt-4", className)}
     >
       <PlannerHeader step={step} />
 
-      <div className="mt-4 grid grid-cols-1 gap-x-4 gap-y-3 md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] md:gap-y-3.5">
+      <div className="mt-4 grid grid-cols-1 gap-x-4 gap-y-3 md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] md:gap-y-3.5 xl:mt-5 xl:gap-y-[7px]">
         <TrainField id="plan-first" label="First Train" value={firstNo} onChange={(v) => { setFirstNo(v); setBoardCode(""); setBoardText(""); setViaCode(""); setViaText(""); }} schedule={first} lookup={firstLookup} />
         <div className="flex items-center justify-center md:items-end md:pb-0.5">
           <button
@@ -173,7 +173,7 @@ export function PlannerCard({ className }: { className?: string }) {
               value={date}
               onChange={(e) => setDate(e.target.value)}
               aria-describedby="plan-date-hint"
-              className="block h-10 w-full rounded-lg border border-input bg-white pl-11 pr-3 font-mono text-[0.98rem] tabular transition focus-visible:border-ring focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/20 [&::-webkit-calendar-picker-indicator]:ml-auto"
+              className="block h-10 w-full rounded-lg border border-input bg-white pl-11 xl:h-9 pr-3 font-mono text-[0.98rem] tabular transition focus-visible:border-ring focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/20 [&::-webkit-calendar-picker-indicator]:ml-auto"
             />
           </div>
           <p id="plan-date-hint" className="sr-only">{formatCalendarDate(date) ?? "Pick the date you board"}, in India time</p>
@@ -216,7 +216,7 @@ export function PlannerCard({ className }: { className?: string }) {
 function PlannerHeader({ step }: { step: number }) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-3">
-      <h2 id="planner-title" className="flex items-center gap-3.5 text-[1.45rem] font-bold tracking-[-0.012em]">
+      <h2 id="planner-title" className="flex items-center gap-3.5 text-[1.45rem] font-bold tracking-[-0.012em] xl:text-[1.375rem]">
         <TrainFront className="size-[26px] text-signal" strokeWidth={1.9} /> Plan a Journey
       </h2>
       <ol className="flex items-center gap-5 text-[0.9rem]" aria-label="Planning steps">
@@ -261,7 +261,7 @@ function StationPicker({
         {label}
       </label>
       <div className="relative mt-1.5">
-        <Combobox id={id} icon={<MapPin />} value={value} onChange={onChange} onPick={onPick} options={options} placeholder={placeholder} className="h-10 bg-white pl-10 pr-10 text-[0.98rem]" />
+        <Combobox id={id} icon={<MapPin />} value={value} onChange={onChange} onPick={onPick} options={options} placeholder={placeholder} className="h-10 bg-white pl-10 pr-10 text-[0.98rem] xl:h-9" />
         <ChevronDown aria-hidden className="pointer-events-none absolute right-3 top-1/2 size-[18px] -translate-y-1/2 text-charcoal-700" strokeWidth={1.8} />
       </div>
     </div>
@@ -288,12 +288,12 @@ export function PlannerPreview({
   date: string;
   className?: string;
 }) {
-  const box = "flex h-10 items-center gap-3 rounded-lg border border-input bg-white px-3.5 text-[0.98rem]";
+  const box = "flex h-10 items-center gap-3 rounded-lg border border-input bg-white px-3.5 text-[0.98rem] xl:h-9";
   const Label = ({ children }: { children: React.ReactNode }) => <p className="text-[0.95rem] font-medium text-charcoal-800">{children}</p>;
   return (
-    <section aria-labelledby="planner-title" className={cn("stage min-w-0 px-5 pb-5 pt-4 sm:px-7 sm:pb-6 sm:pt-5", className)}>
+    <section aria-labelledby="planner-title" className={cn("stage min-w-0 px-5 pb-5 pt-4 sm:px-7 sm:pb-6 sm:pt-5 xl:pb-5 xl:pt-4", className)}>
       <PlannerHeader step={2} />
-      <div className="mt-4 grid grid-cols-1 gap-x-4 gap-y-3 md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] md:gap-y-3.5">
+      <div className="mt-4 grid grid-cols-1 gap-x-4 gap-y-3 md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] md:gap-y-3.5 xl:mt-5 xl:gap-y-[7px]">
         {[first, null, second].map((t, i) =>
           t ? (
             <div key={i} className="min-w-0">
@@ -367,7 +367,7 @@ function TrainField({
       <label htmlFor={id} className="text-[0.95rem] font-medium text-charcoal-800">
         {label}
       </label>
-      <div className="relative mt-1.5 flex h-10 items-center rounded-lg border border-input bg-white transition focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/20">
+      <div className="relative mt-1.5 flex h-10 items-center rounded-lg xl:h-9 border border-input bg-white transition focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/20">
         <TrainFront className="ml-3.5 size-[18px] shrink-0 text-charcoal-600" strokeWidth={1.7} />
         <input
           id={id}

@@ -52,7 +52,7 @@ export function ActiveAlerts({ alerts, journeys, now, className }: { alerts: Ale
   return (
     <section aria-labelledby="alerts-title" className={cn("stage min-w-0 px-5 pb-5 pt-4", className)}>
       <div className="flex items-center justify-between gap-3">
-        <h2 id="alerts-title" className="flex items-center gap-3.5 text-[1.32rem] font-bold tracking-[-0.01em]">
+        <h2 id="alerts-title" className="flex items-center gap-3.5 text-[1.32rem] font-bold tracking-[-0.01em] xl:text-[1.25rem]">
           <span aria-hidden className="h-7 w-[3px] rounded-full bg-signal" />
           Active Alerts <span className="font-bold tabular">({unread.length})</span>
         </h2>
@@ -119,7 +119,7 @@ export function AskPanel({ journey, className }: { journey?: Journey; className?
   return (
     <section aria-labelledby="ask-title" className={cn("stage flex flex-col overflow-hidden", className)}>
       <div className="flex items-center justify-between gap-3 px-5 pt-4">
-        <h2 id="ask-title" className="flex items-center gap-3 text-[1.32rem] font-bold tracking-[-0.01em]">
+        <h2 id="ask-title" className="flex items-center gap-3 text-[1.32rem] font-bold tracking-[-0.01em] xl:text-[1.25rem]">
           <Sparkles className="size-6 text-signal" strokeWidth={1.8} /> Ask Fog Mode
         </h2>
         <span className="rounded-md bg-signal px-2 py-0.5 text-[11px] font-bold tracking-wide text-white">AI</span>

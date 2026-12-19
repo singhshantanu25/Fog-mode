@@ -39,6 +39,10 @@ NEXT_PUBLIC_API_BASE_URL="$API" NEXT_PUBLIC_USE_MOCKS=false \
   || { tail -30 /tmp/fog-mode-web-build.log; exit 1; }
 grep -rqF "$API" apps/web/out || { echo "The build doesn't contain the API address; stopping." >&2; exit 1; }
 
+for f in hero.mp4 viaduct.jpg station-clock.jpg; do
+  if [ -f "apps/web/out/media/$f" ]; then echo "    media: $f included"; else echo "    media: $f not added, so the drawn scenery shows there (bash scripts/add-media.sh)"; fi
+done
+
 echo "3/6 Checking the build for anything that looks like a key"
 if grep -rEq 'AIza[0-9A-Za-z_-]{20,}|rg_[0-9A-Za-z]{16,}|AKIA[0-9A-Z]{16}|-----BEGIN' apps/web/out; then
   echo "Something in apps/web/out looks like a key. Not uploading." >&2; exit 1

@@ -4,6 +4,7 @@ import { forwardRef, useId, useState } from "react";
 import Link from "next/link";
 import { ArrowRight, Bell, Eye, EyeOff, Loader2, Radio, Sparkles, TrainFront } from "lucide-react";
 import { RailwayLandscape } from "@/components/home/scenery";
+import { HeroFootage } from "@/components/home/real-media";
 import { LogoMark } from "@/components/layout/logo";
 import { cn } from "@/lib/utils";
 
@@ -80,7 +81,7 @@ export function AuthFrame({ title, lead, children, footer }: { title: string; le
     <div className="relative min-h-dvh overflow-hidden bg-background text-foreground" style={{ colorScheme: "light" }}>
       {/* Scenery across the top of the page, with the slow train */}
       <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-[300px] opacity-30 sm:opacity-45 lg:left-[32%] lg:h-[330px] lg:opacity-100">
-        <RailwayLandscape />
+        <HeroFootage fallback={<RailwayLandscape />} />
       </div>
       <div className="relative mx-auto grid w-full max-w-[1320px] grid-cols-1 gap-x-12 gap-y-8 px-5 pb-12 pt-7 sm:px-8 lg:grid-cols-[minmax(0,1fr)_minmax(24rem,30rem)] lg:px-12 lg:pt-9">
         <header className="lg:col-start-1 lg:row-start-1">

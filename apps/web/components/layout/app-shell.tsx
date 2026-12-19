@@ -24,6 +24,7 @@ import {
   LogOut,
 } from "lucide-react";
 import { SidebarScenery } from "@/components/home/scenery";
+import { MEDIA, Photo } from "@/components/home/real-media";
 import { LogoMark } from "@/components/layout/logo";
 import { toast } from "sonner";
 import { RISK_ORDER, type AlertRecord } from "@fog-mode/shared";
@@ -59,12 +60,12 @@ export { LogoMark } from "@/components/layout/logo";
 export function Wordmark({ tone = "rail", compact, tagline, size = "md" }: { tone?: "rail" | "ink"; compact?: boolean; tagline?: boolean; size?: "md" | "lg" }) {
   const lg = size === "lg";
   return (
-    <span className={cn("inline-flex items-center", lg ? "gap-3" : "gap-2.5")}>
-      <LogoMark className={lg ? "h-[30px] w-[52px]" : undefined} />
+    <span className={cn("inline-flex items-center", lg ? "gap-3 xl:gap-3.5" : "gap-2.5")}>
+      <LogoMark className={lg ? "h-[30px] w-[52px] xl:h-[32px] xl:w-[58px]" : undefined} />
       {compact ? null : (
         <span className="flex flex-col">
-          <span className={cn("font-bold leading-none tracking-[-0.02em]", lg ? "text-[1.85rem]" : "text-[1.3rem]", tone === "rail" ? "text-rail-foreground" : "text-foreground")}>Fog Mode</span>
-          {tagline ? <span className={cn("whitespace-nowrap leading-none text-charcoal-600", lg ? "mt-1.5 text-[12px]" : "mt-1 text-[11px]")}>Rail Connection Intelligence</span> : null}
+          <span className={cn("font-bold leading-none tracking-[-0.02em]", lg ? "text-[1.85rem]/none" : "text-[1.3rem]/none", tone === "rail" ? "text-rail-foreground" : "text-foreground")}>Fog Mode</span>
+          {tagline ? <span className={cn("whitespace-nowrap leading-none text-charcoal-600", lg ? "mt-[7px] text-[12px]/none" : "mt-1 text-[11px]/none")}>Rail Connection Intelligence</span> : null}
         </span>
       )}
     </span>
@@ -157,14 +158,14 @@ function SideLink({ href, label, icon: Icon, active, badge, small }: { href: str
       aria-current={active ? "page" : undefined}
       className={cn(
         "relative flex items-center rounded-xl font-medium transition-colors",
-        small ? "h-10 gap-3.5 px-5 text-[0.98rem]" : "h-[50px] gap-4 px-5 text-[1.06rem]",
+        small ? "h-10 gap-3.5 px-5 text-[0.98rem]" : "h-12 gap-5 px-[22px] text-[1.03rem]",
         active ? "font-semibold text-signal-600" : "text-rail-foreground/90 hover:bg-rail-raised hover:text-rail-foreground",
       )}
     >
       {active ? (
         <motion.span
           layoutId="nav-active"
-          className="absolute inset-0 rounded-xl bg-[#fbe1df] shadow-[inset_3px_0_0_var(--signal-500)]"
+          className="absolute inset-0 rounded-xl bg-[#f9dad7] shadow-[inset_3px_0_0_var(--signal-500)]"
           transition={{ type: "spring", stiffness: 500, damping: 40 }}
         />
       ) : null}
@@ -182,11 +183,11 @@ function Sidebar() {
   const unread = useUnreadCount();
   const live = apiModeFromEnv() === "live";
   return (
-    <aside className="fixed inset-y-0 left-0 z-30 hidden w-[280px] flex-col overflow-hidden border-r border-rail-border bg-rail pt-8 lg:flex">
-      <Link href="/" className="mx-5 flex items-center rounded-lg" aria-label="Fog Mode home">
+    <aside className="fixed inset-y-0 left-0 z-30 hidden w-[280px] flex-col overflow-hidden border-r border-rail-border bg-rail pt-6 lg:flex">
+      <Link href="/" className="mx-5 flex items-center rounded-lg xl:ml-[30px]" aria-label="Fog Mode home">
         <Wordmark tagline size="lg" />
       </Link>
-      <nav aria-label="Main" className="mt-14 px-4">
+      <nav aria-label="Main" className="mt-14 px-4 xl:mt-[60px]">
         <ul className="flex flex-col gap-1.5">
           {NAV.map((item) => (
             <li key={item.href}>
@@ -206,10 +207,10 @@ function Sidebar() {
         </div>
       )}
       <div className="relative mt-auto">
-        <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 h-[170px] [mask-image:linear-gradient(180deg,transparent_0%,#000_38%)]">
-          <SidebarScenery />
+        <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 h-[170px] [mask-image:linear-gradient(180deg,transparent_0%,#000_45%)]">
+          <Photo src={MEDIA.viaduct} fallback={<SidebarScenery />} className="object-[50%_58%] grayscale-[0.35] !opacity-80" />
         </div>
-        <ul className="relative flex flex-col gap-0.5 px-4 pb-[150px]">
+        <ul className="relative flex flex-col gap-0.5 px-4 pb-[150px] xl:pb-[115px]">
           {live ? (
             <>
               <li>
@@ -599,7 +600,7 @@ function Shell({ children }: { children: React.ReactNode }) {
       <Sidebar />
       <div className="lg:pl-[280px]">
         <TopBar />
-        <main id="main" className="mx-auto w-full max-w-[1480px] px-4 pb-28 pt-6 sm:px-6 lg:px-8 lg:pb-16 lg:pt-7">
+        <main id="main" className="mx-auto w-full max-w-[1480px] px-4 pb-28 pt-6 sm:px-6 lg:px-8 lg:pb-16 lg:pt-7 xl:pl-[27px] xl:pr-[15px]">
           {children}
         </main>
       </div>

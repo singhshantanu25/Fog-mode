@@ -99,7 +99,7 @@ export function JourneyOverview({
       className={cn("stage min-w-0 px-5 pb-3 pt-4 sm:px-6 sm:pt-5", className)}
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 id="overview-title" className="text-[1.45rem] font-bold tracking-[-0.012em]">
+        <h2 id="overview-title" className="text-[1.45rem] font-bold tracking-[-0.012em] xl:text-[1.375rem]">
           Journey Overview
         </h2>
         <div className="flex items-center gap-2 text-xs text-muted-foreground">
