@@ -56,6 +56,13 @@ export interface SecondTrain {
 
 export interface NotificationPreferences {
   emailEnabled: boolean;
+  /**
+   * Email goes to the owner's verified account address, looked up when the
+   * alert is sent. Signed-in journeys always use this; a journey never
+   * stores its own address.
+   */
+  toAccount?: boolean;
+  /** Legacy (pre-sign-in) journeys only. Never used to send. */
   email?: string;
   smsEnabled: boolean;
   phone?: string;

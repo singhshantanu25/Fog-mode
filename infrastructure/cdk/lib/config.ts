@@ -64,7 +64,8 @@ export function readConfig(ctx: Ctx): FogModeConfig {
     railApiKeyParameterName: parameterName(str("railApiKeyParameterName")),
     geminiApiKeyParameterName: parameterName(str("geminiApiKeyParameterName")),
     geminiModel: geminiModel ? String(geminiModel) : undefined,
-    alertsTopicName: str("alertsTopicName"),
+    alertsTopicName: str("alertsTopicName", "FogModeAlerts"),
+    userAlertsTopicName: str("userAlertsTopicName", "FogMode-UserAlerts"),
     allowedOrigins: origins,
     monitorShards: shards,
   };

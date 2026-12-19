@@ -19,6 +19,24 @@ uses (`apps/web/lib/journey-schema.ts`).
 | POST | `/ai/chat` | `{ journeyId, message }` | `ChatMessage` (with optional `cards`) |
 | GET | `/trains/{trainNumber}` | | `{ schedule: TrainSchedule, cached, fetchedAt }` |
 | GET | `/connections?first=&second=[&boarding=&transfer=&destination=&date=]` | | `{ interchanges: InterchangeOption[], plan?: ConnectionPlan, issues: PlanIssue[] }` |
+| GET | `/me` | | `AccountProfile` + `emailAlertsAvailable` |
+| PUT | `/me/preferences` | `{ connectionRisk, critical, trainDelay, disruption, recovery }` (booleans) | `AccountProfile` |
+| POST | `/me/email-alerts` | `{ consent: true }` | `AccountProfile` (status `PENDING_CONFIRMATION` until the SNS link is clicked) |
+| DELETE | `/me/email-alerts` | | `AccountProfile` |
+| POST | `/me/email-alerts/test` | | 202; one per user every 2 minutes |
+
+## Sign-in
+
+Every route needs `Authorization: Bearer <Cognito ID token>` for the
+`fog-mode-web` app client. API Gateway's JWT authorizer checks the token's
+signature, issuer, audience and expiry before any Lambda runs (401 if it
+fails); the Lambda then refuses access tokens and accounts whose email isn't
+verified (403). The user's id (`sub`), email and phone come only from the
+verified claims. Journeys are owned by `sub`: another user's journey answers
+404, so ids can't be probed. A journey never carries a notification address:
+its alerts go to the owner's verified email, through that user's own
+SNS subscription (filter policy `{"userId": [sub]}`), after they consent and
+click AWS's confirmation link.
 
 `JourneyDetail` also carries `activity: ActivityEntry[]` (simulator and feed
 events in demo mode; operator events later). `AlertRecord.readAt` is set when
@@ -26,7 +44,7 @@ the passenger marks an alert as read. `Journey.transferDelayMinutes` is extra
 time reported at the change station (crowding, a closed footbridge) and is
 added to the platform-change estimate by the engine.
 
-Status codes: 400 malformed, 404 unknown journey, 409 invalid state change,
+Status codes: 400 malformed, 401 not signed in, 403 email not verified, 404 unknown journey, 429 too soon (test email, confirmation resend), 409 invalid state change,
 422 validation errors (with `fieldErrors` keyed by field name), 5xx upstream.
 
 Types: `packages/shared/src/types.ts` and `apps/web/types/api.ts`.

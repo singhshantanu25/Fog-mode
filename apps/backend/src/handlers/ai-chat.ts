@@ -5,6 +5,7 @@ import { MAX_QUESTION_CHARS, answerQuestion } from "../ai/assistant";
 import { LIVE_ENGINE_CONFIG } from "../domain/live-config";
 import { HttpError, fail, jsonBody, ok, zodFieldErrors } from "../lib/http";
 import { newId } from "../lib/ids";
+import { identityFrom, requireVerified } from "../lib/identity";
 import { awsDeps, type Deps } from "../services/deps";
 
 const bodySchema = z.object({
@@ -17,10 +18,11 @@ export function makeAiChatHandler(deps: Deps) {
   return async function chat(event: APIGatewayProxyEventV2): Promise<APIGatewayProxyStructuredResultV2> {
     const log = deps.log.child({ requestId: event.requestContext?.requestId });
     try {
+      const me = requireVerified(identityFrom(event));
       const parsed = bodySchema.safeParse(jsonBody(event));
       if (!parsed.success) throw new HttpError(422, "Check your question.", zodFieldErrors(parsed.error.issues));
       const record = await deps.journeys.get(parsed.data.journeyId);
-      if (!record || record.ownerId !== deps.ownerId) throw new HttpError(404, "We couldn't find that journey.");
+      if (!record || record.ownerId !== me.userId) throw new HttpError(404, "We couldn't find that journey.");
       const now = deps.clock();
       const [observations, layout] = await Promise.all([
         deps.observations.forJourney(record.journey),

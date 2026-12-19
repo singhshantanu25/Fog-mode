@@ -23,10 +23,19 @@ API=$(aws cloudformation describe-stacks --stack-name FogMode --region "$R" \
   --query "Stacks[0].Outputs[?OutputKey=='ApiUrl'].OutputValue" --output text)
 case "$API" in https://*.execute-api.*.amazonaws.com) ;; *) echo "Unexpected ApiUrl: $API" >&2; exit 1 ;; esac
 echo "    $API"
+# Sign-in settings. Both are public identifiers (the web client has no secret).
+POOL=$(aws cloudformation describe-stacks --stack-name FogMode --region "$R" \
+  --query "Stacks[0].Outputs[?OutputKey=='UserPoolId'].OutputValue" --output text)
+CLIENT=$(aws cloudformation describe-stacks --stack-name FogMode --region "$R" \
+  --query "Stacks[0].Outputs[?OutputKey=='UserPoolClientId'].OutputValue" --output text)
+case "$POOL" in "$R"_*) ;; *) echo "No UserPoolId output on the FogMode stack. Run cdk deploy first." >&2; exit 1 ;; esac
+case "$CLIENT" in ""|None) echo "No UserPoolClientId output on the FogMode stack. Run cdk deploy first." >&2; exit 1 ;; esac
+echo "    sign-in: user pool $POOL"
 
 echo "2/6 Building the web app in live mode (demo data off)"
 rm -rf apps/web/out
-NEXT_PUBLIC_API_BASE_URL="$API" NEXT_PUBLIC_USE_MOCKS=false npm run build -w @fog-mode/web >/tmp/fog-mode-web-build.log 2>&1 \
+NEXT_PUBLIC_API_BASE_URL="$API" NEXT_PUBLIC_USE_MOCKS=false \
+  NEXT_PUBLIC_COGNITO_USER_POOL_ID="$POOL" NEXT_PUBLIC_COGNITO_CLIENT_ID="$CLIENT" npm run build -w @fog-mode/web >/tmp/fog-mode-web-build.log 2>&1 \
   || { tail -30 /tmp/fog-mode-web-build.log; exit 1; }
 grep -rqF "$API" apps/web/out || { echo "The build doesn't contain the API address; stopping." >&2; exit 1; }
 

@@ -17,6 +17,8 @@ import { initialNextCheckAt } from "../domain/monitoring";
 import type { StoredAlert } from "../domain/evaluate";
 import { HttpError, fail, jsonBody, ok, zodFieldErrors } from "../lib/http";
 import { newId } from "../lib/ids";
+import { identityFrom, requireVerified } from "../lib/identity";
+import { handleAccount } from "./account";
 import { ConflictError, type JourneyRecord } from "../repositories/types";
 import { awsDeps, type Deps } from "../services/deps";
 import { lookupTrain } from "../services/train-lookup";
@@ -29,9 +31,10 @@ function publicAlert(a: StoredAlert): AlertRecord {
   return rest;
 }
 
-async function loadOwned(deps: Deps, id: string): Promise<JourneyRecord> {
+/** A journey of the signed-in user. Another user's journey reads as missing, so ids can't be probed. */
+async function loadOwned(deps: Deps, id: string, ownerId: string): Promise<JourneyRecord> {
   const r = await deps.journeys.get(id);
-  if (!r || r.ownerId !== deps.ownerId) throw new HttpError(404, "We couldn't find that journey.");
+  if (!r || r.ownerId !== ownerId) throw new HttpError(404, "We couldn't find that journey.");
   return r;
 }
 
@@ -81,7 +84,7 @@ async function lookupFor(deps: Deps, now: string, trainNumber: string, field: "f
  * order, and the times come from the timetables, not from the form.
  */
 async function verifiedJourney(deps: Deps, input: JourneyInput, ctx: { id: string; now: string; base?: Journey }): Promise<Journey> {
-  const journey = buildJourney(input, ctx);
+  const journey = forAccount(buildJourney(input, ctx), input);
   if (!deps.schedules) return journey; // local mock provider only
   if (!input.journeyDate) throw new HttpError(422, "Pick the date you travel.", { journeyDate: "Pick the date you travel" });
   const [first, second] = await Promise.all([
@@ -107,6 +110,21 @@ async function verifiedJourney(deps: Deps, input: JourneyInput, ctx: { id: strin
   return applyTimetable(journey, { first: first.schedule, second: second.schedule, plan, provider: deps.schedules.name, checkedAt: ctx.now });
 }
 
+/**
+ * Alerts for a signed-in journey go to the owner's verified account email,
+ * looked up when they're sent. Any address or phone number in the request is
+ * ignored, and SMS stays off (it isn't set up).
+ */
+function forAccount(journey: Journey, input: JourneyInput): Journey {
+  return {
+    ...journey,
+    preferences: {
+      ...journey.preferences,
+      notifications: { emailEnabled: input.emailEnabled, toAccount: true, smsEnabled: false, smsConsent: false },
+    },
+  };
+}
+
 const trainParam = z.string().regex(/^\d{5}$/);
 
 const cancelSchema = z.object({ status: z.literal("CANCELLED") }).strict();
@@ -118,27 +136,32 @@ export function makeApiHandler(deps: Deps) {
     try {
       const now = deps.clock();
       const id = event.pathParameters?.journeyId;
+      // Who's asking comes only from the verified token, never the request.
+      const me = requireVerified(identityFrom(event));
+      const owner = me.userId;
+      const account = await handleAccount(deps, me, event);
+      if (account) return account;
       switch (event.routeKey) {
         case "GET /journeys": {
-          const records = await deps.journeys.listByOwner(deps.ownerId);
+          const records = await deps.journeys.listByOwner(owner);
           const out = await Promise.all(records.map((r) => summarise(deps, r, now)));
           return ok(out.map((o) => o.summary));
         }
         case "POST /journeys": {
           const input = parseJourneyInput(jsonBody(event));
           const journey = await verifiedJourney(deps, input, { id: newId("jrn"), now });
-          await deps.journeys.create({ journey, ownerId: deps.ownerId, itemVersion: 0, nextCheckAt: initialNextCheckAt(journey, now) });
+          await deps.journeys.create({ journey, ownerId: owner, itemVersion: 0, nextCheckAt: initialNextCheckAt(journey, now) });
           await deps.events.publish([createEvent("JourneyCreated", SOURCE, { journeyId: journey.id }, { eventId: newId("evt"), occurredAt: now })]);
           log.info("Journey created", { journeyId: journey.id });
           return ok(journey, 201);
         }
         case "GET /journeys/{journeyId}": {
-          const r = await loadOwned(deps, id!);
+          const r = await loadOwned(deps, id!, owner);
           const { summary, observations, layout, alerts } = await summarise(deps, r, now);
           return ok({ ...summary, observations, alerts: alerts.map(publicAlert), layout, activity: [] });
         }
         case "PUT /journeys/{journeyId}": {
-          const r = await loadOwned(deps, id!);
+          const r = await loadOwned(deps, id!, owner);
           const body = jsonBody(event);
           let journey: Journey;
           if (cancelSchema.safeParse(body).success) {
@@ -157,21 +180,21 @@ export function makeApiHandler(deps: Deps) {
           return ok(journey);
         }
         case "DELETE /journeys/{journeyId}": {
-          await loadOwned(deps, id!);
+          await loadOwned(deps, id!, owner);
           await deps.alerts.deleteForJourney(id!);
           await deps.journeys.delete(id!);
           return ok(undefined, 204);
         }
         case "GET /journeys/{journeyId}/risk": {
-          const r = await loadOwned(deps, id!);
+          const r = await loadOwned(deps, id!, owner);
           return ok((await summarise(deps, r, now)).summary.assessment);
         }
         case "GET /journeys/{journeyId}/alerts": {
-          await loadOwned(deps, id!);
+          await loadOwned(deps, id!, owner);
           return ok((await deps.alerts.listByJourney(id!)).map(publicAlert));
         }
         case "GET /journeys/{journeyId}/history": {
-          const r = await loadOwned(deps, id!);
+          const r = await loadOwned(deps, id!, owner);
           const obs = await deps.observations.forJourney(r.journey);
           return ok(obs.sort((a, b) => b.observedAt.localeCompare(a.observedAt)));
         }
@@ -199,7 +222,7 @@ export function makeApiHandler(deps: Deps) {
           const parsed = readSchema.safeParse(jsonBody(event));
           if (!parsed.success) throw new HttpError(422, "Send alertIds as a list or \"ALL\".", zodFieldErrors(parsed.error.issues));
           const wanted = parsed.data.alertIds === "ALL" ? null : new Set(parsed.data.alertIds);
-          for (const r of await deps.journeys.listByOwner(deps.ownerId)) {
+          for (const r of await deps.journeys.listByOwner(owner)) {
             const keys = (await deps.alerts.listByJourney(r.journey.id))
               .filter((a) => !a.readAt && (wanted === null || wanted.has(a.alertId)))
               .map((a) => a.deduplicationKey);

@@ -18,7 +18,8 @@ import { evaluateConnection, type ConnectionEvaluation } from "../domain/evaluat
 import { makeSendNotificationHandler } from "../handlers/send-notification";
 import { createLogger } from "../lib/logger";
 import { RecordingPublisher } from "../lib/events";
-import type { Notifier } from "../notifications/notifier";
+import type { AlertSubscriptions, Notifier } from "../notifications/notifier";
+import { MemoryUserRepository } from "../repositories/users";
 import { MockTrainProvider } from "../providers/mock";
 import {
   BundledLayoutRepository,
@@ -148,19 +149,31 @@ function row(id: number, name: string, input: string, prev: string | null, r: Co
   };
 }
 
-class RecordingNotifier implements Notifier {
+/** RECORDING DOUBLE of SNS: one confirmed subscription filtered to the scenario's owner. */
+class RecordingNotifier implements Notifier, AlertSubscriptions {
   readonly mode = "sns" as const;
   sends = 0;
-  async sendEmail() {
+  async sendToUser() {
     this.sends += 1;
     return { messageId: `recording-double-${this.sends}` };
   }
+  async subscribe() {
+    return { subscriptionArn: "arn:double", state: "CONFIRMED" as const };
+  }
+  async status() {
+    return { state: "CONFIRMED" as const, filterUserId: SCENARIO_OWNER };
+  }
+  async unsubscribe() {}
 }
+const SCENARIO_OWNER = "scenario-owner";
 
 async function duplicateDelivery(): Promise<{ sends: number; outcomes: string[] }> {
   const journeys = new MemoryJourneyRepository(4);
   const alerts = new MemoryAlertRepository();
   const notifier = new RecordingNotifier();
+  const users = new MemoryUserRepository();
+  await users.ensure({ userId: SCENARIO_OWNER, email: "owner@example.com", emailVerified: true, name: "Scenario", phoneVerified: false }, T0);
+  await users.saveEmailAlerts(SCENARIO_OWNER, { status: "CONFIRMED", subscriptionArn: "arn:double" }, T0);
   const deps: Deps = {
     clock: () => T0,
     log: createLogger({ service: "scenario" }, () => {}, "error"),
@@ -174,13 +187,15 @@ async function duplicateDelivery(): Promise<{ sends: number; outcomes: string[] 
     events: new RecordingPublisher(),
     provider: new MockTrainProvider(() => T0),
     notifier,
+    subscriptions: notifier,
+    users,
     model: { model: "none", generateJson: async () => "{}" } satisfies LanguageModel,
     cache: new MemoryProviderCache(),
     schedules: null,
     lookupLimits: DEFAULT_LOOKUP_LIMITS,
   };
   const j = journey();
-  await journeys.create({ journey: j, ownerId: "public", itemVersion: 0 });
+  await journeys.create({ journey: j, ownerId: SCENARIO_OWNER, itemVersion: 0 });
   const r = evaluateConnection({ journey: j, observations: [], layout: LAYOUT, now: T0, trigger: "observation" });
   const alert = r.alerts.find((a) => a.deliveryStatus === "PENDING")!;
   await alerts.putIfAbsent(alert);

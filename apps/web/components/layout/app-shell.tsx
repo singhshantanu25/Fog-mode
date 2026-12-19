@@ -18,6 +18,8 @@ import {
   Plus,
   RotateCcw,
   Search,
+  UserRound,
+  LogOut,
 } from "lucide-react";
 import { toast } from "sonner";
 import { RISK_ORDER, type AlertRecord } from "@fog-mode/shared";
@@ -29,6 +31,7 @@ import { RISK_META, SignalDots, SignalHead } from "@/components/signal/signal";
 import { Sheet } from "@/components/ui/sheet";
 import { ConfirmDialog, Skeleton, Tooltip } from "@/components/ui/misc";
 import { apiModeFromEnv } from "@/services/api";
+import { UserMenu, useSignOut } from "@/components/auth/user-menu";
 import { useAlerts, useDemoFeed, useJourneys, useMonitoringTicker, useResetDemo } from "@/hooks/use-fog-mode";
 import { useUI } from "@/lib/ui-store";
 import { cn } from "@/lib/utils";
@@ -314,6 +317,7 @@ const TITLES: Array<[string, string]> = [
   ["/journeys/detail", "Journey"],
   ["/alerts", "Alert centre"],
   ["/assistant", "Assistant"],
+  ["/account", "Account and alerts"],
 ];
 
 function TopBar() {
@@ -356,6 +360,7 @@ function TopBar() {
             <Search className="size-[18px]" />
           </button>
           <BellButton />
+          {apiModeFromEnv() === "live" ? <UserMenu /> : null}
           <Tooltip content="Keyboard shortcuts (?)">
             <button
               type="button"
@@ -420,6 +425,20 @@ function MobileTabs() {
   );
 }
 
+function MobileAccountLinks() {
+  const doSignOut = useSignOut();
+  return (
+    <>
+      <Link href="/account/" className="flex h-11 items-center gap-3 rounded-lg px-3 text-sm hover:bg-surface-hover">
+        <UserRound className="size-4 text-volt" /> Account and alerts
+      </Link>
+      <button type="button" onClick={() => void doSignOut()} className="flex h-11 cursor-pointer items-center gap-3 rounded-lg px-3 text-left text-sm hover:bg-surface-hover">
+        <LogOut className="size-4 text-volt" /> Sign out
+      </button>
+    </>
+  );
+}
+
 function MobileMore() {
   const ui = useUI();
   return (
@@ -436,6 +455,7 @@ function MobileMore() {
             <Search className="size-4 text-volt" /> Search journeys and actions
           </button>
           {apiModeFromEnv() === "demo" ? <ResetDemoButton className="h-11 px-3 text-demo" label="Reset demo data" /> : null}
+          {apiModeFromEnv() === "live" ? <MobileAccountLinks /> : null}
         </div>
       </div>
     </Sheet>

@@ -26,6 +26,7 @@ export const DOMAIN_EVENT_TYPES = [
   "NotificationRequested",
   "NotificationSent",
   "JourneyCompleted",
+  "TestNotificationRequested",
 ] as const;
 
 export type DomainEventType = (typeof DOMAIN_EVENT_TYPES)[number];
@@ -107,6 +108,8 @@ export const payloadSchemas = {
     providerMessageId: z.string().min(1),
   }),
   JourneyCompleted: z.object({ journeyId: z.string(), reason: z.enum(["DEPARTED", "CANCELLED"]) }),
+  /** A signed-in user asked for a test email from their account page. Carries no address: SNS has it. */
+  TestNotificationRequested: z.object({ userId: z.string().min(1).max(128) }),
 } satisfies Record<DomainEventType, z.ZodType>;
 
 export type EventPayload<T extends DomainEventType> = z.infer<(typeof payloadSchemas)[T]>;

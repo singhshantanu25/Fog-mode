@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { LandingAccountLink } from "@/components/auth/landing-account-link";
 import { ArrowUpDown, CloudFog, Hourglass } from "lucide-react";
 import type { RiskState } from "@fog-mode/shared";
 import { apiModeFromEnv } from "@/services/api";
@@ -66,9 +67,7 @@ export default function LandingPage() {
           <a href="/demo/" className="hidden rounded-md px-3 py-2 text-sm font-medium hover:bg-surface-hover sm:block">
             Demo journey
           </a>
-          <Button asChild variant="secondary" size="sm">
-            <Link href="/dashboard/">Your journeys</Link>
-          </Button>
+          <LandingAccountLink />
         </nav>
       </header>
 

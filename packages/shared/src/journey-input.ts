@@ -69,7 +69,9 @@ export const journeyInputSchema = z
         ctx.addIssue({ code: "custom", path: ["secondTrainDeparture"], message: "Fog Mode watches connections up to 12 hours apart" });
       }
     }
-    if (v.emailEnabled && !z.email().safeParse(v.email ?? "").success) {
+    // Signed-in journeys send no address (alerts go to the account's
+    // verified email); an address, if one is sent at all, must be valid.
+    if (v.emailEnabled && v.email && !z.email().safeParse(v.email).success) {
       ctx.addIssue({ code: "custom", path: ["email"], message: "Enter an email address for alerts" });
     }
     if (v.smsEnabled) {
@@ -80,9 +82,7 @@ export const journeyInputSchema = z
         ctx.addIssue({ code: "custom", path: ["smsConsent"], message: "Tick this to receive SMS alerts" });
       }
     }
-    if (!v.emailEnabled && !v.smsEnabled) {
-      ctx.addIssue({ code: "custom", path: ["emailEnabled"], message: "Turn on at least one way to reach you" });
-    }
+    // Email can be off for a journey: its alerts still show in the app.
   });
 
 export type JourneyFormValues = z.input<typeof journeyInputSchema>;

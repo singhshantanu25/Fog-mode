@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Controller, useForm, useWatch, type FieldPath } from "react-hook-form";
+import { Controller, useForm, useWatch, type Control, type FieldPath } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { AnimatePresence, motion } from "motion/react";
 import {
@@ -41,12 +41,14 @@ import { journeyInputSchema, type JourneyFormValues, type JourneyInput } from "@
 import { formatCalendarDate, formatDay, formatDuration, formatTime, toLocalInputValue } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { apiModeFromEnv } from "@/services/api";
+import Link from "next/link";
+import { useAccount } from "@/hooks/use-account";
 
 const STEPS: Array<{ id: string; title: string; short: string; icon: typeof TrainFront; fields: Array<FieldPath<JourneyFormValues>> }> = [
   { id: "first", title: "First train", short: "First train", icon: TrainFront, fields: ["firstTrainNumber", "boardingStationCode", "journeyDate"] },
   { id: "second", title: "Connecting train and where you change", short: "Connection", icon: MapPin, fields: ["secondTrainNumber", "transferStationCode", "destinationName", "destinationStationCode"] },
   { id: "walk", title: "How you change trains", short: "Your walk", icon: Footprints, fields: ["expectedArrivalPlatform", "expectedDeparturePlatform", "stepFree", "walkingPace", "safetyBufferMinutes"] },
-  { id: "alerts", title: "Alerts", short: "Alerts", icon: Bell, fields: ["emailEnabled", "email", "smsEnabled", "phone", "smsConsent", "label"] },
+  { id: "alerts", title: "Alerts", short: "Alerts", icon: Bell, fields: ["emailEnabled", "label"] },
 ];
 
 const stopOptions = (stops: Array<{ code: string; name: string; arrival?: string; departure?: string }>, time: "arrival" | "departure"): ComboOption[] =>
@@ -579,62 +581,11 @@ export function JourneyForm({
 
                 {step === 3 ? (
                   <>
-                    <p className="rounded-lg bg-demo-tint px-3 py-2 text-sm text-demo sm:col-span-2">
-                      {apiModeFromEnv() === "live"
-                        ? "Email alerts are switched off for now: Fog Mode records each alert on the site but doesn't send it yet."
-                        : "Demo mode: alerts are simulated and nothing is sent."}
-                    </p>
-                    <div className="flex flex-col gap-3 sm:col-span-2">
-                      <div className="flex items-center justify-between gap-4">
-                        <Label htmlFor="emailEnabled">Email alerts</Label>
-                        <Controller control={control} name="emailEnabled" render={({ field }) => <Switch id="emailEnabled" checked={field.value} onCheckedChange={field.onChange} />} />
-                      </div>
-                      {v.emailEnabled ? (
-                        <Field label="Email address" htmlFor="email" error={err("email")}>
-                          <Input id="email" type="email" autoComplete="email" placeholder="you@example.com" className="h-11" {...register("email")} {...aria("email")} />
-                        </Field>
-                      ) : null}
-                      {err("emailEnabled") ? (
-                        <p role="alert" id="emailEnabled-error" className="text-sm text-critical">
-                          {err("emailEnabled")}
-                        </p>
-                      ) : null}
-                    </div>
-                    <div className="flex flex-col gap-3 border-t border-border pt-5 sm:col-span-2">
-                      <div className="flex items-center justify-between gap-4">
-                        <div>
-                          <Label htmlFor="smsEnabled">SMS alerts</Label>
-                          <p className="text-sm text-muted-foreground">Only urgent changes, and only with your consent.</p>
-                        </div>
-                        <Controller control={control} name="smsEnabled" render={({ field }) => <Switch id="smsEnabled" checked={field.value} onCheckedChange={field.onChange} />} />
-                      </div>
-                      {v.smsEnabled ? (
-                        <>
-                          <Field label="Mobile number" htmlFor="phone" error={err("phone")}>
-                            <Input id="phone" type="tel" autoComplete="tel" placeholder="98765 43210" className="h-11" {...register("phone")} {...aria("phone")} />
-                          </Field>
-                          <div className="flex items-start gap-3">
-                            <Controller
-                              control={control}
-                              name="smsConsent"
-                              render={({ field }) => (
-                                <Checkbox id="smsConsent" checked={field.value} onCheckedChange={(c) => field.onChange(c === true)} aria-invalid={err("smsConsent") ? true : undefined} />
-                              )}
-                            />
-                            <div>
-                              <Label htmlFor="smsConsent" className="font-normal">
-                                I agree to receive SMS alerts about this journey. Standard message rates may apply.
-                              </Label>
-                              {err("smsConsent") ? (
-                                <p role="alert" className="mt-1 text-sm text-critical">
-                                  {err("smsConsent")}
-                                </p>
-                              ) : null}
-                            </div>
-                          </div>
-                        </>
-                      ) : null}
-                    </div>
+                    {apiModeFromEnv() === "live" ? (
+                      <AccountAlertsNote enabled={Boolean(v.emailEnabled)} control={control} />
+                    ) : (
+                      <p className="rounded-lg bg-demo-tint px-3 py-2 text-sm text-demo sm:col-span-2">Demo mode: alerts are simulated and nothing is sent.</p>
+                    )}
                     <Field label="Name this journey" htmlFor="label" optional hint="So you can tell journeys apart, like “Home for Diwali”" error={err("label")} className="border-t border-border pt-5 sm:col-span-2">
                       <Input id="label" placeholder="Home for the wedding" className="h-11" {...register("label")} />
                     </Field>
@@ -759,5 +710,46 @@ export function JourneyForm({
         </div>
       </aside>
     </form>
+  );
+}
+
+/**
+ * Alerts go to the signed-in account's verified email; the journey form never
+ * asks for an address. Shows whether the account's email alerts are
+ * confirmed, with a way to finish setting them up.
+ */
+function AccountAlertsNote({ enabled, control }: { enabled: boolean; control: Control<JourneyFormValues> }) {
+  const account = useAccount();
+  const me = account.data;
+  const status = me?.emailAlerts.status;
+  return (
+    <div className="flex flex-col gap-3 sm:col-span-2">
+      <div className="flex items-center justify-between gap-4">
+        <div>
+          <Label htmlFor="emailEnabled">Email alerts for this journey</Label>
+          <p className="text-sm text-muted-foreground">Every alert also shows in the Alert centre.</p>
+        </div>
+        <Controller control={control} name="emailEnabled" render={({ field }) => <Switch id="emailEnabled" checked={Boolean(field.value)} onCheckedChange={field.onChange} />} />
+      </div>
+      {enabled ? (
+        <div className="rounded-lg border border-border bg-navy-900/60 px-3 py-2.5 text-sm">
+          {account.isPending ? (
+            <span className="text-muted-foreground">Checking your account&apos;s email alerts</span>
+          ) : status === "CONFIRMED" ? (
+            <span>
+              Alerts go to your verified email, <span className="font-semibold">{me?.email}</span>, using the categories in{" "}
+              <Link href="/account/" className="font-semibold text-link underline underline-offset-2">Account and alerts</Link>.
+            </span>
+          ) : (
+            <span>
+              Alerts will go to <span className="font-semibold">{me?.email ?? "your verified email"}</span> once you{" "}
+              <Link href="/account/" className="font-semibold text-link underline underline-offset-2">turn on email alerts</Link>{" "}
+              {status === "PENDING_CONFIRMATION" ? "and click Confirm in AWS's email" : "and confirm them"}. Until then they show in the Alert centre only.
+            </span>
+          )}
+        </div>
+      ) : null}
+      <p className="text-xs text-muted-foreground">SMS alerts aren&apos;t available yet.</p>
+    </div>
   );
 }

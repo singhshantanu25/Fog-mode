@@ -4,7 +4,8 @@ import { addMinutes, type Journey } from "@fog-mode/shared";
 import type { LanguageModel } from "../src/ai/assistant";
 import { createLogger } from "../src/lib/logger";
 import { RecordingPublisher } from "../src/lib/events";
-import type { Notifier } from "../src/notifications/notifier";
+import type { AlertSubscriptions, Notifier, SubscriptionState } from "../src/notifications/notifier";
+import { MemoryUserRepository, emailHash, newUserRecord } from "../src/repositories/users";
 import { MockTrainProvider } from "../src/providers/mock";
 import { BundledLayoutRepository, MemoryAlertRepository, MemoryEvaluationStore, MemoryJourneyRepository, MemoryObservationRepository, MemoryProviderCache } from "../src/repositories/memory";
 import { DEFAULT_LOOKUP_LIMITS } from "../src/services/train-lookup";
@@ -20,15 +21,41 @@ export class FakeClock {
   fn = () => this.now;
 }
 
-/** FAKE notifier: records what would be sent, returns an invented id. Tests only. */
-export class FakeNotifier implements Notifier {
+/**
+ * FAKE SNS: records what would be published and keeps subscriptions in
+ * memory with the same filter rule SNS applies. Returns invented ids. Tests only.
+ */
+export class FakeNotifier implements Notifier, AlertSubscriptions {
   readonly mode = "sns" as const;
-  sent: Array<{ alertId: string; subject: string }> = [];
+  sent: Array<{ userId: string; subject: string; alertId?: string; body: string }> = [];
+  subs = new Map<string, { email: string; filterUserId?: string; state: SubscriptionState }>();
   fail = false;
-  async sendEmail(alert: { alertId: string; title: string }) {
+  async sendToUser(userId: string, email: { subject: string; body: string; attributes?: Record<string, string> }) {
     if (this.fail) throw new Error("SNS unavailable (simulated)");
-    this.sent.push({ alertId: alert.alertId, subject: alert.title });
+    this.sent.push({ userId, subject: email.subject, body: email.body, alertId: email.attributes?.alertId });
     return { messageId: `fake-msg-${this.sent.length}` };
+  }
+  /** Who SNS would deliver message n to: confirmed subscriptions whose filter admits its userId. */
+  recipientsOf(n: number) {
+    const m = this.sent[n];
+    return [...this.subs.values()].filter((s) => s.state === "CONFIRMED" && m && s.filterUserId === m.userId).map((s) => s.email);
+  }
+  async subscribe(email: string, userId: string) {
+    const arn = `arn:aws:sns:ap-south-1:000000000000:FogModeUserAlerts:${userId}-${email.length}`;
+    if (!this.subs.has(arn)) this.subs.set(arn, { email, filterUserId: userId, state: "PENDING" });
+    return { subscriptionArn: arn, state: this.subs.get(arn)!.state };
+  }
+  async status(arn: string) {
+    const s = this.subs.get(arn);
+    return s ? { state: s.state, filterUserId: s.filterUserId } : { state: "MISSING" as const };
+  }
+  async unsubscribe(arn: string) {
+    this.subs.delete(arn);
+  }
+  /** What clicking the link in SNS's confirmation email does. */
+  confirm(arn: string) {
+    const s = this.subs.get(arn);
+    if (s) s.state = "CONFIRMED";
   }
 }
 
@@ -52,6 +79,17 @@ export function testDeps(overrides: Partial<Deps> = {}) {
   const lines: string[] = [];
   const journeys = (overrides.journeys as MemoryJourneyRepository | undefined) ?? new MemoryJourneyRepository(4);
   const alerts = (overrides.alerts as MemoryAlertRepository | undefined) ?? new MemoryAlertRepository();
+  // With a fake SNS, USER_A starts with a confirmed, filtered subscription
+  // (as if they had clicked the link in SNS's email), unless a test says otherwise.
+  const users = (overrides.users as MemoryUserRepository | undefined) ?? new MemoryUserRepository();
+  const fake = overrides.notifier instanceof FakeNotifier ? overrides.notifier : null;
+  if (fake && overrides.subscriptions === undefined) {
+    const arn = `arn:aws:sns:ap-south-1:000000000000:FogModeUserAlerts:${USER_A.sub}`;
+    fake.subs.set(arn, { email: USER_A.email, filterUserId: USER_A.sub, state: "CONFIRMED" });
+    const rec = newUserRecord({ userId: USER_A.sub, email: USER_A.email, emailVerified: true, name: USER_A.name ?? "", phoneVerified: false }, T0);
+    rec.emailAlerts = { status: "CONFIRMED", subscriptionArn: arn, subscribedEmailHash: emailHash(USER_A.email), sentTo: "as•••@example.com", consentAt: T0 };
+    users.items.set(USER_A.sub, rec);
+  }
   const deps: Deps = {
     clock: clock.fn,
     log: createLogger({ service: "test" }, (l) => lines.push(l), "debug"),
@@ -65,6 +103,8 @@ export function testDeps(overrides: Partial<Deps> = {}) {
     events,
     provider,
     notifier: null,
+    subscriptions: fake,
+    users,
     model: new FakeModel(),
     cache: new MemoryProviderCache(),
     schedules: null,
@@ -81,13 +121,32 @@ export function ebEvent(e: DomainEvent): EventBridgeEvent<string, unknown> {
   };
 }
 
-export function apiEvent(routeKey: string, opts: { body?: unknown; journeyId?: string; rawBody?: string } = {}) {
+/** Claims as API Gateway's JWT authorizer passes them, after verifying a Cognito ID token. */
+export interface TestUser {
+  sub: string;
+  email: string;
+  email_verified?: string;
+  name?: string;
+  phone_number?: string;
+  phone_number_verified?: string;
+}
+export const USER_A: TestUser = { sub: "user-a", email: "asha@example.com", email_verified: "true", name: "Asha Verma", phone_number: "+919876543210", phone_number_verified: "false" };
+export const USER_B: TestUser = { sub: "user-b", email: "bilal@example.com", email_verified: "true", name: "Bilal Khan" };
+
+export function apiEvent(
+  routeKey: string,
+  opts: { body?: unknown; journeyId?: string; rawBody?: string; user?: TestUser | null; path?: Record<string, string> } = {},
+) {
+  const user = opts.user === undefined ? USER_A : opts.user;
   return {
     routeKey,
     rawPath: "/", rawQueryString: "", headers: {}, isBase64Encoded: false, version: "2.0",
-    pathParameters: opts.journeyId ? { journeyId: opts.journeyId } : undefined,
+    pathParameters: opts.journeyId ? { journeyId: opts.journeyId, ...opts.path } : opts.path,
     body: opts.rawBody ?? (opts.body === undefined ? undefined : JSON.stringify(opts.body)),
-    requestContext: { requestId: "req-1" },
+    requestContext: {
+      requestId: "req-1",
+      ...(user ? { authorizer: { jwt: { claims: { token_use: "id", email_verified: "true", ...user }, scopes: null } } } : {}),
+    },
   } as never;
 }
 

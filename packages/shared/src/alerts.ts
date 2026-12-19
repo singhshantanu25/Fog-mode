@@ -38,7 +38,7 @@ export function emptyAlertMemory(): AlertMemory {
 export function notificationChannels(journey: Journey): NotificationChannel[] {
   const n = journey.preferences.notifications;
   const channels: NotificationChannel[] = [];
-  if (n.emailEnabled && n.email) channels.push("EMAIL");
+  if (n.emailEnabled && (n.toAccount || n.email)) channels.push("EMAIL");
   if (n.smsEnabled && n.smsConsent && n.phone) channels.push("SMS");
   return channels;
 }

@@ -36,8 +36,9 @@ describe("FogModeStack (notifications disabled, the default)", () => {
     t = synth();
   });
 
-  it("creates four tables with the expected keys and TTL", () => {
-    t.resourceCountIs("AWS::DynamoDB::Table", 4);
+  it("creates five tables with the expected keys and TTL", () => {
+    t.resourceCountIs("AWS::DynamoDB::Table", 5);
+    t.hasResourceProperties("AWS::DynamoDB::Table", { TableName: "FogMode-Users", KeySchema: [{ AttributeName: "userId", KeyType: "HASH" }] });
     t.hasResourceProperties("AWS::DynamoDB::Table", {
       TableName: "FogMode-Journeys",
       KeySchema: [{ AttributeName: "journeyId", KeyType: "HASH" }],
@@ -128,7 +129,7 @@ describe("FogModeStack (notifications disabled, the default)", () => {
     t.hasResourceProperties("AWS::Events::Rule", {
       EventPattern: { "detail-type": ["JourneyCreated", "JourneyUpdated", "TrainStatusUpdated", "TrainStatusUnavailable"] },
     });
-    t.hasResourceProperties("AWS::Events::Rule", { EventPattern: { "detail-type": ["NotificationRequested"] } });
+    t.hasResourceProperties("AWS::Events::Rule", { EventPattern: { "detail-type": ["NotificationRequested", "TestNotificationRequested"] } });
   });
 
   it("schedules the dispatcher every 2 minutes", () => {
@@ -145,12 +146,17 @@ describe("FogModeStack (notifications disabled, the default)", () => {
       "GET /journeys/{journeyId}/alerts",
       "GET /journeys/{journeyId}/history",
       "GET /journeys/{journeyId}/risk",
+      "GET /me",
       "GET /trains/{trainNumber}",
       "POST /ai/chat",
       "POST /alerts/read",
       "POST /journeys",
+      "POST /me/email-alerts",
+      "POST /me/email-alerts/test",
       "PUT /journeys/{journeyId}",
-    ]);
+      "PUT /me/preferences",
+      "DELETE /me/email-alerts",
+    ].sort());
     t.hasResourceProperties("AWS::ApiGatewayV2::Stage", {
       StageName: "$default",
       DefaultRouteSettings: { ThrottlingRateLimit: 10, ThrottlingBurstLimit: 20 },
@@ -224,24 +230,65 @@ describe("FogModeStack (notifications disabled, the default)", () => {
 });
 
 describe("FogModeStack with SNS email turned on", () => {
-  it("imports her existing topic and lets only the notifier publish to it", () => {
+  it("creates one per-user alerts topic, with no subscriptions of its own, and limits who may touch it", () => {
     const t = synth({ notificationsMode: "sns", geminiModel: "a-model-id" });
-    t.resourceCountIs("AWS::SNS::Topic", 0);
+    t.resourceCountIs("AWS::SNS::Topic", 1);
+    t.hasResourceProperties("AWS::SNS::Topic", { TopicName: "FogMode-UserAlerts", DisplayName: "Fog Mode" });
+    // Subscriptions are made per user at runtime, each with its own filter.
     t.resourceCountIs("AWS::SNS::Subscription", 0);
     t.hasResourceProperties("AWS::Lambda::Function", {
       FunctionName: "fog-mode-send-notification",
-      Environment: { Variables: Match.objectLike({ NOTIFICATIONS_MODE: "sns", ALERTS_TOPIC_ARN: Match.anyValue() }) },
+      Environment: { Variables: Match.objectLike({ NOTIFICATIONS_MODE: "sns", ALERTS_TOPIC_ARN: Match.anyValue(), USERS_TABLE: Match.anyValue() }) },
     });
-    const notifier = Object.values(t.findResources("AWS::Lambda::Function", { Properties: { FunctionName: "fog-mode-send-notification" } }))[0];
-    const arn = JSON.stringify((notifier as { Properties: { Environment: { Variables: { ALERTS_TOPIC_ARN: unknown } } } }).Properties.Environment.Variables.ALERTS_TOPIC_ARN);
-    expect(arn).toContain(":sns:ap-south-1:111111111111:FogModeAlerts");
-    expect(JSON.stringify(policiesFor(t, "fog-mode-send-notification"))).toContain("sns:Publish");
-    for (const f of ["fog-mode-api", "fog-mode-evaluate-connection", "fog-mode-ai-chat"]) {
-      expect(JSON.stringify(policiesFor(t, f))).not.toContain("sns:Publish");
+    const notify = JSON.stringify(policiesFor(t, "fog-mode-send-notification"));
+    expect(notify).toContain("sns:Publish");
+    expect(notify).toContain("sns:GetSubscriptionAttributes");
+    expect(notify).not.toContain("sns:Subscribe");
+    const api = JSON.stringify(policiesFor(t, "fog-mode-api"));
+    expect(api).toContain("sns:Subscribe");
+    expect(api).toContain("sns:Unsubscribe");
+    expect(api).not.toContain("sns:Publish");
+    for (const f of ["fog-mode-evaluate-connection", "fog-mode-ai-chat", "fog-mode-dispatch", "fog-mode-fetch-train-status"]) {
+      expect(JSON.stringify(policiesFor(t, f))).not.toMatch(/sns:/);
     }
     t.hasResourceProperties("AWS::Lambda::Function", {
       FunctionName: "fog-mode-ai-chat",
       Environment: { Variables: Match.objectLike({ GEMINI_MODEL: "a-model-id" }) },
+    });
+  });
+
+  it("protects every route with a Cognito JWT check for the web client", () => {
+    const t = synth();
+    t.hasResourceProperties("AWS::ApiGatewayV2::Authorizer", {
+      AuthorizerType: "JWT",
+      IdentitySource: ["$request.header.Authorization"],
+      JwtConfiguration: Match.objectLike({ Audience: [Match.anyValue()] }),
+    });
+    for (const r of Object.values(t.findResources("AWS::ApiGatewayV2::Route"))) {
+      expect((r as { Properties: { AuthorizationType: string } }).Properties.AuthorizationType).toBe("JWT");
+    }
+    t.hasResourceProperties("AWS::ApiGatewayV2::Api", { CorsConfiguration: Match.objectLike({ AllowHeaders: ["content-type", "authorization"] }) });
+  });
+
+  it("sets up a free Cognito pool: email sign-in, email codes, no SMS", () => {
+    const t = synth();
+    t.hasResourceProperties("AWS::Cognito::UserPool", {
+      UserPoolTier: "LITE",
+      UsernameAttributes: ["email"],
+      AutoVerifiedAttributes: ["email"],
+      MfaConfiguration: "OFF",
+      EmailConfiguration: { EmailSendingAccount: "COGNITO_DEFAULT" },
+      UserAttributeUpdateSettings: { AttributesRequireVerificationBeforeUpdate: ["email"] },
+      DeletionProtection: "ACTIVE",
+    });
+    const pool = JSON.stringify(t.findResources("AWS::Cognito::UserPool"));
+    expect(pool).not.toContain("SmsConfiguration");
+    t.resourceCountIs("AWS::IAM::Role", Object.keys(t.findResources("AWS::Lambda::Function")).length + 1);
+    t.hasResourceProperties("AWS::Cognito::UserPoolClient", {
+      GenerateSecret: false,
+      ExplicitAuthFlows: Match.arrayWith(["ALLOW_USER_PASSWORD_AUTH", "ALLOW_REFRESH_TOKEN_AUTH"]),
+      PreventUserExistenceErrors: "ENABLED",
+      EnableTokenRevocation: true,
     });
   });
 });

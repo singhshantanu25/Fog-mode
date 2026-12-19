@@ -1,4 +1,7 @@
-import type { AlertRecord, Journey } from "@fog-mode/shared";
+import type { AccountProfile, AlertRecord, Journey, NotificationCategoryPrefs } from "@fog-mode/shared";
+import { idToken, signOut } from "@/lib/auth/session";
+
+export type AccountView = AccountProfile & { emailAlertsAvailable: boolean };
 import type { JourneyInput } from "@/lib/journey-schema";
 import type { AlertQuery, ChatMessage, JourneyDetail, JourneySummary, SimulationResult, TrainLookup } from "@/types/api";
 import { ApiError, type FogModeApi } from "./api";
@@ -14,15 +17,28 @@ export class HttpApi implements FogModeApi {
 
   constructor(private readonly baseUrl: string) {}
 
-  private async request<T>(path: string, init?: RequestInit): Promise<T> {
+  /**
+   * Every call carries the signed-in user's Cognito ID token. API Gateway
+   * verifies it before the backend runs; the backend takes the user's id and
+   * email only from that verified token.
+   */
+  private async request<T>(path: string, init?: RequestInit, retried = false): Promise<T> {
+    const token = await idToken(retried);
+    if (!token) throw new ApiError("Sign in to continue.", 401);
     let res: Response;
     try {
       res = await fetch(`${this.baseUrl.replace(/\/$/, "")}${path}`, {
         ...init,
-        headers: { "Content-Type": "application/json", ...(init?.headers ?? {}) },
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}`, ...(init?.headers ?? {}) },
       });
     } catch {
       throw new ApiError("Can't reach Fog Mode right now. Check your connection and try again.", 0);
+    }
+    // An expired or revoked token: refresh once, then give up and sign out.
+    if (res.status === 401 && !retried) return this.request<T>(path, init, true);
+    if (res.status === 401) {
+      await signOut();
+      throw new ApiError("Your session ended. Sign in again.", 401);
     }
     const body = (await res.json().catch(() => ({}))) as {
       data?: T;
@@ -32,6 +48,22 @@ export class HttpApi implements FogModeApi {
       throw new ApiError(body.error?.message ?? `Request failed (${res.status})`, res.status, body.error?.fieldErrors);
     }
     return body.data as T;
+  }
+
+  getAccount() {
+    return this.request<AccountView>("/me");
+  }
+  savePreferences(prefs: NotificationCategoryPrefs) {
+    return this.request<AccountView>("/me/preferences", { method: "PUT", body: JSON.stringify(prefs) });
+  }
+  enableEmailAlerts() {
+    return this.request<AccountView>("/me/email-alerts", { method: "POST", body: JSON.stringify({ consent: true }) });
+  }
+  disableEmailAlerts() {
+    return this.request<AccountView>("/me/email-alerts", { method: "DELETE" });
+  }
+  async sendTestEmail() {
+    await this.request<{ queued: boolean }>("/me/email-alerts/test", { method: "POST" });
   }
 
   listJourneys() {

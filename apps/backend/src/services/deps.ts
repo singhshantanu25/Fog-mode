@@ -5,7 +5,8 @@ import { systemClock, type Clock } from "../lib/clock";
 import { EventBridgePublisher, type EventPublisher } from "../lib/events";
 import { createLogger, type Logger } from "../lib/logger";
 import { ParameterStoreReader } from "../lib/secrets";
-import { SnsNotifier, type Notifier } from "../notifications/notifier";
+import { SnsNotifier, type AlertSubscriptions, type Notifier } from "../notifications/notifier";
+import { DynamoUserRepository, type UserRepository } from "../repositories/users";
 import { MockTrainProvider } from "../providers/mock";
 import { RailRadarProvider } from "../providers/railradar";
 import { RailRadarScheduleClient, type ScheduleSource } from "../providers/railradar-schedule";
@@ -30,6 +31,10 @@ import type { AlertRepository, EvaluationStore, JourneyRepository, LayoutReposit
 export interface Deps {
   clock: Clock;
   log: Logger;
+  /**
+   * Owner of journeys made before sign-in existed ("public"). Requests now
+   * take their owner from the verified token, never from here.
+   */
   ownerId: string;
   shards: number;
   journeys: JourneyRepository;
@@ -41,6 +46,10 @@ export interface Deps {
   events: EventPublisher;
   provider: TrainDataProvider;
   notifier: Notifier | null;
+  /** Per-user SNS email subscriptions; null when notifications are disabled. */
+  subscriptions: AlertSubscriptions | null;
+  /** Notification preferences and subscription state, keyed by Cognito sub. */
+  users: UserRepository;
   model: LanguageModel;
   /** Timetable cache and the provider's monthly call tally. */
   cache: ProviderCache;
@@ -52,11 +61,7 @@ export interface Deps {
   lookupLimits: LookupLimits;
 }
 
-/**
- * There is no sign-in yet, so every journey belongs to one owner. The table
- * already has a byOwner index, so adding Cognito later only changes where
- * this value comes from.
- */
+/** Owner id stored on journeys created before sign-in. Nobody can sign in as it. */
 export const DEFAULT_OWNER_ID = "public";
 
 let cached: Deps | undefined;
@@ -86,7 +91,8 @@ export function awsDeps(service: string): Deps {
     const secretName = requireEnv("RAIL_API_KEY_PARAMETER");
     return new RailRadarScheduleClient({ baseUrl: requireEnv("RAIL_API_BASE_URL"), apiKey: () => secrets.apiKey(secretName) });
   });
-  const notifier = lazy(() => (notificationsMode() === "sns" ? new SnsNotifier(requireEnv("ALERTS_TOPIC_ARN")) : null));
+  const sns = lazy(() => (notificationsMode() === "sns" ? new SnsNotifier(requireEnv("ALERTS_TOPIC_ARN")) : null));
+  const users = lazy(() => new DynamoUserRepository(doc, requireEnv("USERS_TABLE")));
   const model = lazy(() => {
     const secretName = requireEnv("GEMINI_API_KEY_PARAMETER");
     return new GeminiModel(requireEnv("GEMINI_MODEL"), () => secrets.apiKey(secretName));
@@ -103,7 +109,9 @@ export function awsDeps(service: string): Deps {
     get layouts() { return layouts(); },
     get events() { return events(); },
     get provider() { return provider(); },
-    get notifier() { return notifier(); },
+    get notifier() { return sns(); },
+    get subscriptions() { return sns(); },
+    get users() { return users(); },
     get model() { return model(); },
     get cache() { return cache(); },
     get schedules() { return schedules(); },

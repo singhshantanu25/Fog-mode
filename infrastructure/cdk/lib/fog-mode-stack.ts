@@ -9,6 +9,17 @@ import {
   type StackProps,
 } from "aws-cdk-lib";
 import { CorsHttpMethod, HttpApi, HttpMethod, HttpStage } from "aws-cdk-lib/aws-apigatewayv2";
+import { HttpJwtAuthorizer } from "aws-cdk-lib/aws-apigatewayv2-authorizers";
+import {
+  AccountRecovery,
+  ClientAttributes,
+  FeaturePlan,
+  Mfa,
+  UserPool,
+  UserPoolEmail,
+  VerificationEmailStyle,
+} from "aws-cdk-lib/aws-cognito";
+import { PolicyStatement } from "aws-cdk-lib/aws-iam";
 import { HttpLambdaIntegration } from "aws-cdk-lib/aws-apigatewayv2-integrations";
 import { Alarm, ComparisonOperator, TreatMissingData } from "aws-cdk-lib/aws-cloudwatch";
 import { AttributeType, BillingMode, ProjectionType, Table } from "aws-cdk-lib/aws-dynamodb";
@@ -37,7 +48,11 @@ export interface FogModeConfig {
    * surveyed layouts from the StationTransfers table, or the conservative default.
    */
   allowIllustrativeLayouts: boolean;
-  /** "disabled" (default) never publishes; "sns" publishes email alerts to the imported topic. */
+  /**
+   * "disabled" never publishes. "sns" creates the per-user alerts topic and
+   * lets signed-in users subscribe their verified email to it (each
+   * subscription filtered to that user's own messages).
+   */
   notificationsMode: "disabled" | "sns";
   /** "railradar" for live data. "mock" exists only for local tests and is refused here. */
   railProvider: "railradar";
@@ -50,8 +65,14 @@ export interface FogModeConfig {
   geminiApiKeyParameterName: string;
   /** Gemini model id. Left unset until she picks one; the assistant then answers 502 "not configured". */
   geminiModel?: string;
-  /** SNS topic she creates by hand. The stack imports it and never creates or subscribes anything. */
+  /**
+   * Name of the old hand-made topic from before sign-in. No longer used:
+   * a shared topic without per-user filters would send everyone's alerts to
+   * every subscriber. Kept so older cdk.json files still parse.
+   */
   alertsTopicName: string;
+  /** Topic the stack creates for per-user alerts (notificationsMode "sns"). */
+  userAlertsTopicName: string;
   allowedOrigins: string[];
   monitorShards: number;
 }
@@ -69,12 +90,13 @@ export const CAPACITY = {
   observations: 4,
   alerts: 3,
   transfers: 1,
+  users: 2,
 } as const;
 
 const ROUTES = {
   "fetch-train-status": ["TrainStatusCheckRequested"],
   "evaluate-connection": ["JourneyCreated", "JourneyUpdated", "TrainStatusUpdated", "TrainStatusUnavailable"],
-  "send-notification": ["NotificationRequested"],
+  "send-notification": ["NotificationRequested", "TestNotificationRequested"],
 } as const;
 
 export class FogModeStack extends Stack {
@@ -86,7 +108,7 @@ export class FogModeStack extends Stack {
 
     // ---------------------------------------------------------------- data
     // Provisioned capacity kept inside DynamoDB's always-free 25 read and 25
-    // write units per region (16 of each are used here, see CAPACITY), so the
+    // write units per region (18 of each are used here, see CAPACITY), so the
     // tables cost nothing. No auto scaling: it would add CloudWatch alarms.
     // Every routine read is a key lookup or an index query.
     const journeys = new Table(this, "Journeys", {
@@ -149,6 +171,64 @@ export class FogModeStack extends Stack {
       removalPolicy: RemovalPolicy.DESTROY,
     });
 
+    // Notification preferences and the SNS subscription per signed-in user.
+    // Email and phone stay in Cognito; see apps/backend/src/repositories/users.ts.
+    const users = new Table(this, "Users", {
+      tableName: "FogMode-Users",
+      partitionKey: { name: "userId", type: AttributeType.STRING },
+      billingMode: BillingMode.PROVISIONED,
+      readCapacity: CAPACITY.users,
+      writeCapacity: CAPACITY.users,
+      removalPolicy: RemovalPolicy.RETAIN,
+    });
+
+    // ------------------------------------------------------------- sign-in
+    // Cognito Lite: 10,000 monthly active users free, with no end date.
+    // Verification and reset codes go out with Cognito's own email sender
+    // (50 a day, no SES set-up). No SMS: phone numbers are stored but not
+    // verified, because SMS costs money and India needs DLT registration.
+    const userPool = new UserPool(this, "UserPool", {
+      userPoolName: "fog-mode-users",
+      featurePlan: FeaturePlan.LITE,
+      selfSignUpEnabled: true,
+      signInAliases: { email: true },
+      signInCaseSensitive: false,
+      autoVerify: { email: true },
+      // An email change only takes effect once the new address is verified.
+      keepOriginal: { email: true },
+      standardAttributes: {
+        fullname: { required: true, mutable: true },
+        email: { required: true, mutable: true },
+        phoneNumber: { required: false, mutable: true },
+      },
+      passwordPolicy: { minLength: 8, requireLowercase: true, requireUppercase: true, requireDigits: true, requireSymbols: false, tempPasswordValidity: Duration.days(3) },
+      accountRecovery: AccountRecovery.EMAIL_ONLY,
+      email: UserPoolEmail.withCognito(),
+      userVerification: {
+        emailStyle: VerificationEmailStyle.CODE,
+        emailSubject: "Your Fog Mode verification code",
+        emailBody: "Your Fog Mode verification code is {####}. Enter it on the Fog Mode verification page. If you didn't sign up, ignore this email.",
+      },
+      mfa: Mfa.OFF,
+      enableSmsRole: false,
+      deletionProtection: true,
+      removalPolicy: RemovalPolicy.RETAIN,
+    });
+    const webClient = userPool.addClient("WebClient", {
+      userPoolClientName: "fog-mode-web",
+      generateSecret: false,
+      authFlows: { userPassword: true },
+      // "Email or password is wrong" either way, so sign-in can't reveal who has an account.
+      preventUserExistenceErrors: true,
+      disableOAuth: true,
+      enableTokenRevocation: true,
+      idTokenValidity: Duration.hours(1),
+      accessTokenValidity: Duration.hours(1),
+      refreshTokenValidity: Duration.days(30),
+      readAttributes: new ClientAttributes().withStandardAttributes({ email: true, emailVerified: true, fullname: true, phoneNumber: true, phoneNumberVerified: true }),
+      writeAttributes: new ClientAttributes().withStandardAttributes({ email: true, fullname: true, phoneNumber: true }),
+    });
+
     // -------------------------------------------------- events and secrets
     const bus = new EventBus(this, "Bus", { eventBusName: "FogModeEventBus" });
 
@@ -161,16 +241,21 @@ export class FogModeStack extends Stack {
 
     const railKey = StringParameter.fromSecureStringParameterAttributes(this, "RailKey", { parameterName: cfg.railApiKeyParameterName });
     const geminiKey = StringParameter.fromSecureStringParameterAttributes(this, "GeminiKey", { parameterName: cfg.geminiApiKeyParameterName });
+    // One topic; every subscription carries a filter policy for its own
+    // user, and every message a userId attribute, so SNS delivers each alert
+    // to its owner's confirmed address only.
     const topic =
       cfg.notificationsMode === "sns"
-        ? Topic.fromTopicArn(this, "Alerts", this.formatArn({ service: "sns", resource: cfg.alertsTopicName }))
+        ? new Topic(this, "UserAlerts", { topicName: cfg.userAlertsTopicName, displayName: "Fog Mode", enforceSSL: true })
         : undefined;
+    const subscriptionArns = topic ? `${topic.topicArn}:*` : undefined;
 
     const baseEnv: Record<string, string> = {
       JOURNEYS_TABLE: journeys.tableName,
       OBSERVATIONS_TABLE: observations.tableName,
       ALERTS_TABLE: alerts.tableName,
       TRANSFERS_TABLE: transfers.tableName,
+      USERS_TABLE: users.tableName,
       EVENT_BUS_NAME: bus.eventBusName,
       OWNER_ID: "public",
       MONITOR_SHARDS: String(cfg.monitorShards),
@@ -227,7 +312,8 @@ export class FogModeStack extends Stack {
     };
     // The journey API looks up timetables (train identification, station
     // suggestions, checks on save), so it reads the RailRadar key too.
-    const journeyApi = fn("JourneyApi", "api", { timeout: 15, env: railEnv });
+    const snsEnv = { NOTIFICATIONS_MODE: cfg.notificationsMode, ...(topic ? { ALERTS_TOPIC_ARN: topic.topicArn } : {}) };
+    const journeyApi = fn("JourneyApi", "api", { timeout: 15, env: { ...railEnv, ...snsEnv } });
     const assistant = fn("AiAssistant", "ai-chat", {
       timeout: 30,
       env: {
@@ -245,10 +331,7 @@ export class FogModeStack extends Stack {
     const notify = fn("SendNotification", "send-notification", {
       timeout: 15,
       async: true,
-      env: {
-        NOTIFICATIONS_MODE: cfg.notificationsMode,
-        ...(topic ? { ALERTS_TOPIC_ARN: topic.topicArn } : {}),
-      },
+      env: snsEnv,
     });
 
     // -------------------------------------------- least-privilege grants
@@ -260,6 +343,13 @@ export class FogModeStack extends Stack {
     railKey.grantRead(journeyApi);
     transfers.grantReadData(journeyApi);
     bus.grantPutEventsTo(journeyApi);
+    users.grantReadWriteData(journeyApi);
+    if (topic && subscriptionArns) {
+      // Subscribe a signed-in user's verified email (with their filter), read
+      // its confirmation state, and unsubscribe it. Nothing else on SNS.
+      journeyApi.addToRolePolicy(new PolicyStatement({ actions: ["sns:Subscribe"], resources: [topic.topicArn] }));
+      journeyApi.addToRolePolicy(new PolicyStatement({ actions: ["sns:GetSubscriptionAttributes", "sns:Unsubscribe"], resources: [subscriptionArns] }));
+    }
 
     journeys.grantReadData(assistant);
     observations.grantReadData(assistant);
@@ -282,7 +372,11 @@ export class FogModeStack extends Stack {
     journeys.grantReadData(notify);
     alerts.grantReadWriteData(notify);
     bus.grantPutEventsTo(notify);
+    users.grantReadWriteData(notify);
     topic?.grantPublish(notify);
+    if (subscriptionArns) {
+      notify.addToRolePolicy(new PolicyStatement({ actions: ["sns:GetSubscriptionAttributes"], resources: [subscriptionArns] }));
+    }
 
     // --------------------------------------------------------- event rules
     const targets = { "fetch-train-status": fetchStatus, "evaluate-connection": evaluate, "send-notification": notify };
@@ -315,13 +409,23 @@ export class FogModeStack extends Stack {
     });
 
     // ------------------------------------------------------------- HTTP API
+    // Every route needs a valid Cognito ID token for this app's client:
+    // API Gateway checks its signature, issuer, audience and expiry before
+    // any Lambda runs, and passes the verified claims to it. CORS preflight
+    // (OPTIONS) is answered by API Gateway itself.
+    const authorizer = new HttpJwtAuthorizer("CognitoAuthorizer", `https://cognito-idp.${this.region}.amazonaws.com/${userPool.userPoolId}`, {
+      authorizerName: "fog-mode-cognito",
+      jwtAudience: [webClient.userPoolClientId],
+      identitySource: ["$request.header.Authorization"],
+    });
     this.api = new HttpApi(this, "Api", {
       apiName: "fog-mode-api",
       createDefaultStage: false,
+      defaultAuthorizer: authorizer,
       corsPreflight: {
         allowOrigins: cfg.allowedOrigins,
         allowMethods: [CorsHttpMethod.GET, CorsHttpMethod.POST, CorsHttpMethod.PUT, CorsHttpMethod.DELETE],
-        allowHeaders: ["content-type"],
+        allowHeaders: ["content-type", "authorization"],
         maxAge: Duration.hours(1),
       },
     });
@@ -346,6 +450,11 @@ export class FogModeStack extends Stack {
     route(HttpMethod.POST, "/alerts/read");
     route(HttpMethod.GET, "/trains/{trainNumber}");
     route(HttpMethod.GET, "/connections");
+    route(HttpMethod.GET, "/me");
+    route(HttpMethod.PUT, "/me/preferences");
+    route(HttpMethod.POST, "/me/email-alerts");
+    route(HttpMethod.DELETE, "/me/email-alerts");
+    route(HttpMethod.POST, "/me/email-alerts/test");
     route(HttpMethod.POST, "/ai/chat", new HttpLambdaIntegration("AssistantIntegration", assistant));
 
     // ---------------------------------------------------------------- notes
@@ -358,8 +467,11 @@ export class FogModeStack extends Stack {
     if (cfg.notificationsMode === "disabled") {
       Annotations.of(notify).addInfo("Notifications are disabled: alerts are stored with deliveryStatus DISABLED and nothing is published.");
     }
+    if (topic) new CfnOutput(this, "UserAlertsTopicArn", { value: topic.topicArn });
 
     new CfnOutput(this, "ApiUrl", { value: this.api.apiEndpoint, description: "Set NEXT_PUBLIC_API_BASE_URL to this" });
+    new CfnOutput(this, "UserPoolId", { value: userPool.userPoolId, description: "Set NEXT_PUBLIC_COGNITO_USER_POOL_ID to this" });
+    new CfnOutput(this, "UserPoolClientId", { value: webClient.userPoolClientId, description: "Set NEXT_PUBLIC_COGNITO_CLIENT_ID to this" });
     new CfnOutput(this, "EventBusName", { value: bus.eventBusName });
     new CfnOutput(this, "DeadLetterQueueUrl", { value: dlq.queueUrl });
   }

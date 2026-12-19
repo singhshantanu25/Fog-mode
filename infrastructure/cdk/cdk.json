@@ -1,7 +1,7 @@
 {
   "app": "npx tsx bin/fog-mode.ts",
   "context": {
-    "notificationsMode": "disabled",
+    "notificationsMode": "sns",
     "railProvider": "railradar",
     "railApiBaseUrl": "https://api.railradar.in",
     "railApiKeyParameterName": "/fog-mode/railradar/api-key",

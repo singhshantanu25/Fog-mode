@@ -7,6 +7,7 @@ import { MotionConfig } from "motion/react";
 import { Toaster } from "sonner";
 import { TooltipProvider } from "@/components/ui/misc";
 import { UIProvider } from "@/lib/ui-store";
+import { useSession } from "@/lib/auth/use-session";
 
 /**
  * The demo page and the live app keep separate data. Moving between them
@@ -27,6 +28,21 @@ function DemoScopeGuard() {
   return null;
 }
 
+/** A different (or no) signed-in user empties the cache, so one person's data never shows for another. */
+function SessionScopeGuard() {
+  const client = useQueryClient();
+  const session = useSession();
+  const who = session.status === "signedIn" ? session.user.userId : session.status;
+  const last = useRef(who);
+  useEffect(() => {
+    if (last.current !== who && who !== "loading") {
+      if (last.current !== "loading") client.clear();
+      last.current = who;
+    }
+  }, [who, client]);
+  return null;
+}
+
 export function Providers({ children }: { children: React.ReactNode }) {
   const [client] = useState(
     () =>
@@ -39,6 +55,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
   return (
     <QueryClientProvider client={client}>
       <DemoScopeGuard />
+      <SessionScopeGuard />
       {/* "user" follows the operating system's reduced-motion setting. */}
       <MotionConfig reducedMotion="user">
         <UIProvider>

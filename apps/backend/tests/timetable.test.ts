@@ -194,7 +194,7 @@ function route(routeKey: string, opts: { trainNumber?: string; query?: Record<st
     pathParameters: { ...(opts.trainNumber ? { trainNumber: opts.trainNumber } : {}), ...(opts.journeyId ? { journeyId: opts.journeyId } : {}) },
     queryStringParameters: opts.query,
     body: opts.body === undefined ? undefined : JSON.stringify(opts.body),
-    requestContext: { requestId: "req-1" },
+    requestContext: { requestId: "req-1", authorizer: { jwt: { claims: { sub: "user-a", email: "asha@example.com", email_verified: "true", name: "Asha Verma", token_use: "id" } } } },
   } as never;
 }
 

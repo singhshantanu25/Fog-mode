@@ -1,3 +1,4 @@
+import { signInForScript } from "./sign-in";
 /**
  * Live pipeline check against the deployed API (run it after a redeploy).
  *
@@ -22,6 +23,10 @@
  *  5. Deletes the test journey and its alerts, always, even if a step fails,
  *     and checks it is gone.
  *
+ * Since sign-in arrived, it signs in as you first (--email, --client-id;
+ * the password is asked for in the terminal with echo off), and the test
+ * journey belongs to your account.
+ *
  * It uses no AWS credentials and prints no keys. Every step must pass; the
  * exit code is 1 otherwise.
  */
@@ -35,6 +40,9 @@ const value = (name: string) => {
 const api = value("api")?.replace(/\/$/, "");
 const askAi = !args.includes("--no-ai");
 const FIRST = value("first") ?? "12488";
+const EMAIL = value("email");
+const CLIENT_ID = value("client-id");
+let token = "";
 const SECOND = value("second") ?? "15484";
 
 const QUESTIONS = [
@@ -55,7 +63,7 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<{ 
   const started = Date.now();
   const res = await fetch(`${api}${path}`, {
     method,
-    headers: body ? { "content-type": "application/json" } : undefined,
+    headers: { authorization: `Bearer ${token}`, ...(body ? { "content-type": "application/json" } : {}) },
     body: body ? JSON.stringify(body) : undefined,
     signal: AbortSignal.timeout(30_000),
   });
@@ -91,6 +99,19 @@ async function main() {
     record("arguments", false, "pass --api with the ApiUrl output of the FogMode stack");
     return;
   }
+  if (!EMAIL || !CLIENT_ID) {
+    record("arguments", false, "pass --email (your Fog Mode sign-in) and --client-id (the UserPoolClientId output)");
+    return;
+  }
+  try {
+    token = await signInForScript({ clientId: CLIENT_ID, region: api.split(".")[2]!, email: EMAIL });
+    record("signed in", true, "ID token from Cognito");
+  } catch (e) {
+    record("signed in", false, (e as Error).message);
+    return;
+  }
+  const noAuth = await fetch(`${api}/journeys`);
+  record("API refuses a request without a token", noAuth.status === 401, `HTTP ${noAuth.status}`);
 
   // 0. Real timetables, through the deployed API.
   const t1 = await call<{ schedule: { name: string; stops: Array<{ code: string; departure?: string }> }; cached: boolean }>("GET", `/trains/${FIRST}`);
@@ -124,7 +145,8 @@ async function main() {
       firstTrainArrival: `${istDay(days)}T00:00`, secondTrainDeparture: `${istDay(days)}T00:01`,
       destinationName: "Last stop",
       stepFree: false, walkingPace: "normal", safetyBufferMinutes: 5,
-      emailEnabled: true, email: "pipeline-test@example.com", smsEnabled: false, smsConsent: false,
+      // Email off for the test journey: nothing is emailed even if your alerts are on.
+      emailEnabled: false, smsEnabled: false, smsConsent: false,
     };
     created = await call<{ id: string }>("POST", "/journeys", input);
     if (created.status !== 422 || !/run/i.test(created.error ?? "")) break;
