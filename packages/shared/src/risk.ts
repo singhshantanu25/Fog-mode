@@ -191,6 +191,15 @@ export interface AssessInput {
   now: string;
   previousState: RiskState | null;
   config?: EngineConfig;
+  /**
+   * How often the live backend is actually polling the first train right
+   * now (its adaptive polling policy). When given, freshness and the next
+   * check are judged against it instead of the config's fixed schedule, so
+   * a deliberately slower poll on a comfortable connection doesn't read as
+   * "updates have gone quiet", and a faster one isn't held to a slow one's
+   * looser limits.
+   */
+  pollIntervalMinutes?: number;
 }
 
 /**
@@ -260,7 +269,10 @@ export function assessRisk(input: AssessInput): RiskAssessment {
   const departureObs = latestObservation(observations, "DEPARTURE_PLATFORM");
   const age = dataAgeMinutes(arrivalObs, now);
   // Polling cadence follows the timetable, as the dispatcher does.
-  const interval = checkIntervalMinutes(exactMinutesBetween(now, journey.secondTrain.scheduledDeparture), config);
+  const interval =
+    input.pollIntervalMinutes !== undefined && Number.isFinite(input.pollIntervalMinutes) && input.pollIntervalMinutes > 0
+      ? input.pollIntervalMinutes
+      : checkIntervalMinutes(exactMinutesBetween(now, journey.secondTrain.scheduledDeparture), config);
   const departureEstimate = estimateDeparture(journey, departureObs, now, interval, config);
   const minutesToDeparture = exactMinutesBetween(now, departureEstimate.planned);
   const freshness = classifyFreshness(age, config, interval);

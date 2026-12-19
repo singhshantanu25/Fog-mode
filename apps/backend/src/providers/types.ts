@@ -52,6 +52,30 @@ export type ProviderErrorCode =
   | "AUTH_FAILED"
   | "TIMEOUT";
 
+/**
+ * RailRadar's rate-limit headers, as documented on its Rate limits page
+ * (railradar.in/docs/rate-limits, read 19 Dec 2026). Sent on every response
+ * from a valid key, 429s included; not on 401/403. Plans without a monthly
+ * cap send only the two per-minute headers.
+ */
+export interface RateLimitInfo {
+  /** X-RateLimit-Limit-Month */
+  limitMonth?: number;
+  /** X-RateLimit-Remaining-Month */
+  remainingMonth?: number;
+  /** X-RateLimit-Limit-Min */
+  limitMin?: number;
+  /** X-RateLimit-Remaining-Min */
+  remainingMin?: number;
+}
+
+/** What the last request to the provider got back, for the quota manager. */
+export interface ProviderResponseInfo {
+  status: number;
+  at: string;
+  rateLimit: RateLimitInfo;
+}
+
 export class ProviderError extends Error {
   constructor(
     readonly code: ProviderErrorCode,
@@ -70,12 +94,16 @@ export interface RunRequest {
   scheduledAt: string;
   /** Day the run left its origin (YYYY-MM-DD), when the timetable told us. */
   startDate?: string;
+  /** Ask the provider to bypass its cache. Only for justified CRITICAL polls. */
+  authoritative?: boolean;
 }
 
 export interface TrainDataProvider {
   readonly name: string;
   /** Requests made to the provider so far by this instance, for the monthly tally. */
   readonly callsMade?: number;
+  /** Every response seen by this instance since the last drain, oldest first. */
+  drainResponses?(): ProviderResponseInfo[];
   /** Fetch the run of `trainNumber` that calls at `stationCode` around `scheduledAt`. */
   getRun(request: RunRequest): Promise<TrainRunSnapshot>;
 }

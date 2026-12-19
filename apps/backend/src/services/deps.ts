@@ -22,6 +22,10 @@ import {
   docClient,
 } from "../repositories/dynamo";
 import type { AlertRepository, EvaluationStore, JourneyRepository, LayoutRepository, ObservationRepository, ProviderCache } from "../repositories/types";
+import { DynamoQuotaStore, DynamoTrainRunRepository, type TrainRunRepository } from "../repositories/monitoring";
+import { DEFAULT_QUOTA_CONFIG, QuotaManager, type QuotaConfig } from "./quota";
+import type { PollingPolicy } from "@fog-mode/shared";
+import { LIVE_POLLING_POLICY } from "../domain/live-config";
 
 /**
  * Everything a handler needs, injected so unit tests can pass in-memory
@@ -59,6 +63,34 @@ export interface Deps {
    */
   schedules: ScheduleSource | null;
   lookupLimits: LookupLimits;
+  /** Train-run registry: one record per train and date, shared by every journey on it. */
+  runs: TrainRunRepository;
+  /** Central RailRadar quota manager. */
+  quota: QuotaManager;
+  /** Adaptive polling policy. */
+  policy: PollingPolicy;
+}
+
+/** Quota settings from the environment (all optional; defaults match RailRadar's free plan). */
+export function quotaConfigFromEnv(env: NodeJS.ProcessEnv = process.env): QuotaConfig {
+  const num = (name: string, fallback: number, min: number, max: number) => {
+    const raw = env[name]?.trim();
+    if (!raw) return fallback;
+    const n = Number(raw);
+    if (!Number.isInteger(n) || n < min || n > max) throw new Error(`${name} must be a whole number from ${min} to ${max}`);
+    return n;
+  };
+  const reset = env.RAIL_BILLING_RESET_DAY?.trim();
+  return {
+    monthlyLimit: num("RAIL_MONTHLY_LIMIT", DEFAULT_QUOTA_CONFIG.monthlyLimit, 1, 10_000_000),
+    minuteLimit: num("RAIL_MINUTE_LIMIT", DEFAULT_QUOTA_CONFIG.minuteLimit, 1, 100_000),
+    criticalReserve: num("RAIL_CRITICAL_RESERVE", DEFAULT_QUOTA_CONFIG.criticalReserve, 0, 100_000),
+    reserve: num("RAIL_QUOTA_RESERVE", DEFAULT_QUOTA_CONFIG.reserve, 0, 1_000_000),
+    lookupReserve: num("RAIL_MONITORING_RESERVE", DEFAULT_QUOTA_CONFIG.lookupReserve, 0, 1_000_000),
+    minuteSafety: num("RAIL_MINUTE_SAFETY", DEFAULT_QUOTA_CONFIG.minuteSafety, 0, 1000),
+    exhaustedProbeHours: num("RAIL_EXHAUSTED_PROBE_HOURS", DEFAULT_QUOTA_CONFIG.exhaustedProbeHours, 1, 744),
+    ...(reset ? { billingResetDay: num("RAIL_BILLING_RESET_DAY", 1, 1, 28) } : {}),
+  };
 }
 
 /** Owner id stored on journeys created before sign-in. Nobody can sign in as it. */
@@ -93,6 +125,8 @@ export function awsDeps(service: string): Deps {
   });
   const sns = lazy(() => (notificationsMode() === "sns" ? new SnsNotifier(requireEnv("ALERTS_TOPIC_ARN")) : null));
   const users = lazy(() => new DynamoUserRepository(doc, requireEnv("USERS_TABLE")));
+  const runs = lazy(() => new DynamoTrainRunRepository(doc, requireEnv("OBSERVATIONS_TABLE")));
+  const quota = lazy(() => new QuotaManager(new DynamoQuotaStore(doc, requireEnv("OBSERVATIONS_TABLE")), cache(), quotaConfigFromEnv()));
   const model = lazy(() => {
     const secretName = requireEnv("GEMINI_API_KEY_PARAMETER");
     return new GeminiModel(requireEnv("GEMINI_MODEL"), () => secrets.apiKey(secretName));
@@ -115,6 +149,9 @@ export function awsDeps(service: string): Deps {
     get model() { return model(); },
     get cache() { return cache(); },
     get schedules() { return schedules(); },
+    get runs() { return runs(); },
+    get quota() { return quota(); },
+    policy: LIVE_POLLING_POLICY,
     lookupLimits: {
       monthlyLookupCap: Number(optionalEnv("LOOKUP_MONTHLY_CAP", String(DEFAULT_LOOKUP_LIMITS.monthlyLookupCap))),
       monthlyProviderLimit: Number(optionalEnv("RAIL_MONTHLY_LIMIT", String(DEFAULT_LOOKUP_LIMITS.monthlyProviderLimit))),

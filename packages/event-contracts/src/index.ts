@@ -56,6 +56,12 @@ export const payloadSchemas = {
     /** Day the run left its origin, from the timetable, when known. Saves the provider a guess. */
     startDate: runDate.optional(),
     watches: z.array(trainWatch).min(1).max(200),
+    /** Who needs this fetch most; the quota manager holds back low-priority calls first. */
+    priority: z.enum(["CRITICAL", "HIGH", "NORMAL", "LOW", "MANUAL"]).optional(),
+    /** Ask RailRadar to bypass its cache (authoritative=true). Only for CRITICAL, quota permitting. */
+    authoritative: z.boolean().optional(),
+    /** A fetch of this run within this many seconds of the last one is skipped (dedup across invocations). */
+    minGapSeconds: z.number().int().min(0).max(3600).optional(),
   }),
   TrainStatusUpdated: z.object({
     trainNumber,
@@ -70,7 +76,7 @@ export const payloadSchemas = {
     serviceDate: runDate,
     journeyIds: z.array(z.string()).min(1).max(200),
     provider: z.string(),
-    reason: z.enum(["RATE_LIMITED", "NOT_FOUND", "NOT_RUNNING", "UPSTREAM_ERROR", "INVALID_RESPONSE", "STATION_NOT_ON_ROUTE", "AUTH_FAILED", "TIMEOUT"]),
+    reason: z.enum(["RATE_LIMITED", "NOT_FOUND", "NOT_RUNNING", "UPSTREAM_ERROR", "INVALID_RESPONSE", "STATION_NOT_ON_ROUTE", "AUTH_FAILED", "TIMEOUT", "MINUTE_LIMIT", "MONTHLY_QUOTA"]),
     retryAfterSeconds: z.number().int().nonnegative().optional(),
   }),
   TrainDataBecameStale: z.object({ journeyId: z.string(), dataAgeMinutes: z.number().nullable() }),

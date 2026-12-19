@@ -10,3 +10,6 @@ export * from "./demo-routes";
 export * from "./journey-input";
 export * from "./schedule";
 export * from "./account";
+export * from "./polling";
+export * from "./data-freshness";
+export * from "./assistant-policy";

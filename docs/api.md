@@ -13,6 +13,7 @@ uses (`apps/web/lib/journey-schema.ts`).
 | PUT | `/journeys/{journeyId}` | `JourneyInput` or `{ status: "CANCELLED" }` | `Journey` |
 | DELETE | `/journeys/{journeyId}` | | 204 |
 | GET | `/journeys/{journeyId}/risk` | | `RiskAssessment` |
+| POST | `/journeys/{journeyId}/refresh` | | `{ requested, recent, message }` (202). Quota-checked manual refresh, at most every 3 min per train run; 429 with the reason when the quota manager holds it back |
 | GET | `/journeys/{journeyId}/alerts` | | `AlertRecord[]` |
 | GET | `/journeys/{journeyId}/history` | | `TrainObservation[]` |
 | POST | `/alerts/read` | `{ alertIds: string[] \| "ALL" }` | 204 |

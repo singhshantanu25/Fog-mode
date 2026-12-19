@@ -3,6 +3,7 @@
 import { useSyncExternalStore } from "react";
 import { getApi } from "@/services/api";
 import type { ChatMessage } from "@/types/api";
+import type { DisclosureContext } from "@fog-mode/shared";
 
 /**
  * Conversations per journey, shared by the floating panel and the assistant
@@ -15,9 +16,11 @@ interface ChatState {
   errors: Record<string, string | undefined>;
   /** Replies still to be revealed word by word. */
   streaming: Record<string, boolean>;
+  /** Per conversation: what it has been told about each train's data, so a warning isn't repeated. */
+  contexts: Record<string, DisclosureContext | undefined>;
 }
 
-let state: ChatState = { threads: {}, pending: {}, errors: {}, streaming: {} };
+let state: ChatState = { threads: {}, pending: {}, errors: {}, streaming: {}, contexts: {} };
 const listeners = new Set<() => void>();
 const set = (next: Partial<ChatState>) => {
   state = { ...state, ...next };
@@ -52,10 +55,11 @@ export async function sendChat(journeyId: string, text: string) {
     errors: { ...state.errors, [journeyId]: undefined },
   });
   try {
-    const reply = await (await getApi()).chat(journeyId, content);
+    const reply = await (await getApi()).chat(journeyId, content, state.contexts[journeyId]);
     set({
       threads: { ...state.threads, [journeyId]: [...(state.threads[journeyId] ?? []), reply] },
       streaming: { ...state.streaming, [reply.id]: true },
+      contexts: { ...state.contexts, [journeyId]: reply.context ?? state.contexts[journeyId] },
     });
   } catch (e) {
     set({ errors: { ...state.errors, [journeyId]: e instanceof Error ? e.message : "The assistant couldn't answer. Try again." } });
@@ -64,8 +68,11 @@ export async function sendChat(journeyId: string, text: string) {
   }
 }
 
+/** A new conversation starts with a fresh disclosure context. */
 export function clearChat(journeyId: string) {
   const threads = { ...state.threads };
   delete threads[journeyId];
-  set({ threads });
+  const contexts = { ...state.contexts };
+  delete contexts[journeyId];
+  set({ threads, contexts });
 }

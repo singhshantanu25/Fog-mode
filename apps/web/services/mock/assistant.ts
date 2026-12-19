@@ -1,4 +1,4 @@
-import { DEFAULT_ENGINE_CONFIG } from "@fog-mode/shared";
+import { DEFAULT_ENGINE_CONFIG, decideDisclosure, type DisclosureContext, type QuestionKind } from "@fog-mode/shared";
 import { formatDuration, formatTime } from "@/lib/format";
 import type { AnswerCard, JourneyDetail } from "@/types/api";
 
@@ -20,11 +20,66 @@ export interface AssistantReply {
   content: string;
   grounding: string[];
   cards?: AnswerCard[];
+  questionKind?: QuestionKind;
+  /** Shown under the answer only when old data matters to it (same policy as the live assistant). */
+  freshnessDisclosure?: string | null;
+  context?: DisclosureContext;
+}
+
+/** Same disclosure policy as the live assistant; the demo's wording of the note. */
+export function answer(question: string, detail: JourneyDetail, context?: DisclosureContext): AssistantReply {
+  const decision = decideDisclosure({
+    question,
+    journeyId: detail.journey.id,
+    trains: detail.dataStatus ?? [],
+    uncertain: detail.assessment.uncertain,
+    context,
+    now: new Date().toISOString(),
+  });
+  const reply = decision.kind === "GENERAL" ? generalAnswer(question, detail) ?? baseAnswer(question, detail) : baseAnswer(question, detail);
+  const note = decision.mention
+    .map((m) =>
+      m.freshness === "UNAVAILABLE" || !m.providerUpdatedAt
+        ? m.level === "brief"
+          ? `Still no update for train ${m.trainNumber}.`
+          : `There's no update for train ${m.trainNumber} yet, so its times are from the timetable.`
+        : m.level === "brief"
+          ? `Still nothing newer than ${formatTime(m.providerUpdatedAt)} for train ${m.trainNumber}.`
+          : `The last update for train ${m.trainNumber} came at ${formatTime(m.providerUpdatedAt)}${m.ageMinutes !== null ? `, ${m.ageMinutes} min ago` : ""}; there's nothing newer yet.`,
+    )
+    .join(" ");
+  const showData = decision.kind === "TRAIN_STATUS" || decision.kind === "CONNECTION_SAFETY";
+  return {
+    ...reply,
+    grounding: showData ? reply.grounding : [],
+    cards: decision.kind === "GENERAL" ? undefined : reply.cards,
+    questionKind: decision.kind,
+    freshnessDisclosure: note || null,
+    context: decision.context,
+  };
+}
+
+/** Answers that need no live data at all. */
+function generalAnswer(question: string, detail: JourneyDetail): AssistantReply | null {
+  const q = question.toLowerCase();
+  if (/buffer|spare time/.test(q)) {
+    return { content: "Connection buffer is your spare time: the connecting train's expected departure, minus your first train's expected arrival, the time to change platforms and your safety margin.", grounding: [] };
+  }
+  if (/(change|edit|cancel).*journey|journey.*(change|edit)/.test(q)) {
+    return { content: "Open the journey and choose Edit to change trains, stations or your preferences, or Cancel monitoring to stop watching it.", grounding: [] };
+  }
+  if (/how (does|do).*(work|fog mode)|risk calculation|explain/.test(q)) {
+    return {
+      content: `Fog Mode watches your first train into ${detail.journey.transferStation.name}, works out how long the platform change takes, and compares that with when your connecting train leaves. It tells you when the spare time changes enough to matter.`,
+      grounding: [],
+    };
+  }
+  return null;
 }
 
 const TONE = { CLEAR: "clear", WATCH: "watch", AT_RISK: "risk", CRITICAL: "critical" } as const;
 
-export function answer(question: string, detail: JourneyDetail): AssistantReply {
+function baseAnswer(question: string, detail: JourneyDetail): AssistantReply {
   const q = question.toLowerCase();
   const { journey: j, assessment: a } = detail;
   const station = j.transferStation.name;
@@ -65,10 +120,6 @@ export function answer(question: string, detail: JourneyDetail): AssistantReply 
     };
   }
 
-  const staleNote =
-    a.freshness === "STALE"
-      ? ` One caveat: the last confirmed update for ${t1} was ${a.dataAgeMinutes ?? "a while"} min ago, so treat this as a cautious estimate rather than a certainty.`
-      : "";
 
   if (/(alternative|backup|other train|next train|option|if i miss|missed)/.test(q)) {
     return {
@@ -105,7 +156,7 @@ export function answer(question: string, detail: JourneyDetail): AssistantReply 
               : []),
             { label: "Critical after", value: `+${Math.max(1, toCritical)} min`, tone: "critical", note: "more delay" },
           ];
-    return { content: parts.join(" ") + staleNote, grounding, cards };
+    return { content: parts.join(" "), grounding, cards };
   }
 
   if (/(platform).*(chang|moved|differ)|has my platform|which platform/.test(q)) {
@@ -148,14 +199,14 @@ export function answer(question: string, detail: JourneyDetail): AssistantReply 
 
   if (/(why|reason|explain)/.test(q)) {
     return {
-      content: `Your connection is ${STATE_WORDS[a.state]} because: ${a.reasons.map((r) => r.replace(/\.$/, "")).join("; ")}.${staleNote}`,
+      content: `Your connection is ${STATE_WORDS[a.state]} because: ${a.reasons.map((r) => r.replace(/\.$/, "")).join("; ")}.`,
       grounding,
       cards: [spare, arrivalCard, transferCard],
     };
   }
 
   if (/(what should|do now|next step|advice|what do i)/.test(q)) {
-    return { content: a.recommendedAction + staleNote, grounding, cards: [spare] };
+    return { content: a.recommendedAction, grounding, cards: [spare] };
   }
 
   if (/(platform|walk|change|transfer|footbridge|lift)/.test(q)) {
@@ -183,7 +234,7 @@ export function answer(question: string, detail: JourneyDetail): AssistantReply 
       ? `With about ${formatDuration(a.transfer.minutes)} to change platforms and your ${a.safetyBufferMinutes} min margin, you'd have ${a.bufferMinutes} min spare before ${t2} leaves at ${formatTime(j.secondTrain.scheduledDeparture)}.`
       : `With about ${formatDuration(a.transfer.minutes)} to change platforms and your ${a.safetyBufferMinutes} min margin, you'd be ${Math.abs(a.bufferMinutes)} min short of ${t2}'s ${formatTime(j.secondTrain.scheduledDeparture)} departure.`;
   return {
-    content: `${arrival} ${verdict} Right now the connection looks ${STATE_WORDS[a.state]}.${staleNote}`,
+    content: `${arrival} ${verdict} Right now the connection looks ${STATE_WORDS[a.state]}.`,
     grounding,
     cards: [arrivalCard, transferCard, spare],
   };

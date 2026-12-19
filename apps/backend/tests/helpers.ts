@@ -1,6 +1,6 @@
 import type { EventBridgeEvent } from "aws-lambda";
 import type { DomainEvent } from "@fog-mode/event-contracts";
-import { addMinutes, type Journey } from "@fog-mode/shared";
+import { addMinutes, DEFAULT_POLLING_POLICY, type Journey } from "@fog-mode/shared";
 import type { LanguageModel } from "../src/ai/assistant";
 import { createLogger } from "../src/lib/logger";
 import { RecordingPublisher } from "../src/lib/events";
@@ -10,6 +10,8 @@ import { MockTrainProvider } from "../src/providers/mock";
 import { BundledLayoutRepository, MemoryAlertRepository, MemoryEvaluationStore, MemoryJourneyRepository, MemoryObservationRepository, MemoryProviderCache } from "../src/repositories/memory";
 import { DEFAULT_LOOKUP_LIMITS } from "../src/services/train-lookup";
 import type { Deps } from "../src/services/deps";
+import { MemoryQuotaStore, MemoryTrainRunRepository } from "../src/repositories/monitoring";
+import { DEFAULT_QUOTA_CONFIG, QuotaManager } from "../src/services/quota";
 
 export const T0 = "2026-12-20T03:00:00.000Z"; // 08:30 IST
 
@@ -90,7 +92,11 @@ export function testDeps(overrides: Partial<Deps> = {}) {
     rec.emailAlerts = { status: "CONFIRMED", subscriptionArn: arn, subscribedEmailHash: emailHash(USER_A.email), sentTo: "as•••@example.com", consentAt: T0 };
     users.items.set(USER_A.sub, rec);
   }
+  const cache = (overrides.cache as MemoryProviderCache | undefined) ?? new MemoryProviderCache();
   const deps: Deps = {
+    runs: new MemoryTrainRunRepository(),
+    quota: new QuotaManager(new MemoryQuotaStore(), cache, DEFAULT_QUOTA_CONFIG),
+    policy: DEFAULT_POLLING_POLICY,
     clock: clock.fn,
     log: createLogger({ service: "test" }, (l) => lines.push(l), "debug"),
     ownerId: "public",
@@ -106,7 +112,7 @@ export function testDeps(overrides: Partial<Deps> = {}) {
     subscriptions: fake,
     users,
     model: new FakeModel(),
-    cache: new MemoryProviderCache(),
+    cache,
     schedules: null,
     lookupLimits: DEFAULT_LOOKUP_LIMITS,
     ...overrides,

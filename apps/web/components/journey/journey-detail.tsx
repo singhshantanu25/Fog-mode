@@ -25,6 +25,7 @@ import { useUI } from "@/lib/ui-store";
 import { cn } from "@/lib/utils";
 import type { JourneyDetail } from "@/types/api";
 import { apiModeFromEnv } from "@/services/api";
+import { DataFreshnessPanel } from "@/components/journey/data-freshness";
 
 function Card({ title, children, className, aside }: { title: string; children: React.ReactNode; className?: string; aside?: React.ReactNode }) {
   return (
@@ -264,6 +265,7 @@ function Detail({ data, now }: { data: JourneyDetail; now: number }) {
             </Card>
           ) : null}
 
+          <DataFreshnessPanel journeyId={j.id} dataStatus={data.dataStatus} live={apiModeFromEnv() === "live" && !j.isDemo} monitoring={active} />
           <Tabs defaultValue="alerts" className="panel min-w-0 p-5">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <TabsList className="max-w-full overflow-x-auto scrollbar-thin">

@@ -32,6 +32,9 @@ import {
 import type { Deps } from "../services/deps";
 import { DEFAULT_LOOKUP_LIMITS } from "../services/train-lookup";
 import type { LanguageModel } from "../ai/assistant";
+import { MemoryQuotaStore, MemoryTrainRunRepository } from "../repositories/monitoring";
+import { DEFAULT_QUOTA_CONFIG, QuotaManager } from "../services/quota";
+import { DEFAULT_POLLING_POLICY } from "@fog-mode/shared";
 
 export const T0 = "2026-12-20T03:00:00.000Z"; // 08:30 IST
 const LAYOUT = findStation("PRYJ"); // ILLUSTRATIVE demo layout, labelled as such in the output
@@ -174,6 +177,7 @@ async function duplicateDelivery(): Promise<{ sends: number; outcomes: string[] 
   const users = new MemoryUserRepository();
   await users.ensure({ userId: SCENARIO_OWNER, email: "owner@example.com", emailVerified: true, name: "Scenario", phoneVerified: false }, T0);
   await users.saveEmailAlerts(SCENARIO_OWNER, { status: "CONFIRMED", subscriptionArn: "arn:double" }, T0);
+  const cache = new MemoryProviderCache();
   const deps: Deps = {
     clock: () => T0,
     log: createLogger({ service: "scenario" }, () => {}, "error"),
@@ -190,9 +194,12 @@ async function duplicateDelivery(): Promise<{ sends: number; outcomes: string[] 
     subscriptions: notifier,
     users,
     model: { model: "none", generateJson: async () => "{}" } satisfies LanguageModel,
-    cache: new MemoryProviderCache(),
+    cache,
     schedules: null,
     lookupLimits: DEFAULT_LOOKUP_LIMITS,
+    runs: new MemoryTrainRunRepository(),
+    quota: new QuotaManager(new MemoryQuotaStore(), cache, DEFAULT_QUOTA_CONFIG),
+    policy: DEFAULT_POLLING_POLICY,
   };
   const j = journey();
   await journeys.create({ journey: j, ownerId: SCENARIO_OWNER, itemVersion: 0 });

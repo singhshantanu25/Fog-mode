@@ -1,6 +1,9 @@
 import type {
   AlertRecord,
+  DisclosureContext,
   Journey,
+  QuestionKind,
+  TrainDataStatus,
   RiskAssessment,
   RiskState,
   StationLayout,
@@ -25,6 +28,18 @@ export interface JourneySummary {
   latestObservation?: TrainObservation;
   /** Latest reported position of the first train (approaching, at or leaving a station). */
   latestLocation?: TrainObservation;
+  /**
+   * Each train's data freshness: RailRadar's own last update, Fog Mode's last
+   * fetch, the age, monitoring state and next planned check.
+   */
+  dataStatus?: TrainDataStatus[];
+}
+
+/** Answer to a manual refresh request. */
+export interface RefreshResult {
+  requested: string[];
+  recent: string[];
+  message: string;
 }
 
 export interface JourneyDetail extends JourneySummary {
@@ -101,6 +116,11 @@ export interface ChatMessage {
   cards?: AnswerCard[];
   /** "mock" until the Gemini API is connected. */
   source?: "mock" | "ai";
+  questionKind?: QuestionKind;
+  /** One short note about old railway data, only when it matters to this answer. Shown under it, never appended. */
+  freshnessDisclosure?: string | null;
+  /** What this conversation has been told about each train's data; sent back with the next question. */
+  context?: DisclosureContext;
 }
 
 export interface AlertQuery {

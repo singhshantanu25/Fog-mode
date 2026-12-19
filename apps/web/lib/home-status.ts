@@ -1,4 +1,4 @@
-import type { Journey, RiskAssessment } from "@fog-mode/shared";
+import type { Journey, RiskAssessment, TrainDataStatus } from "@fog-mode/shared";
 
 /** "00:34" style durations, as on a departure board. Negative keeps a minus. */
 export function clockDuration(minutes: number): string {
@@ -10,11 +10,15 @@ export function clockDuration(minutes: number): string {
 export type StatusTone = "clear" | "watch" | "risk" | "neutral";
 
 /** What the status panel's chip may truthfully say about the data behind the state. */
-export function feedLabel(j: Journey, a: RiskAssessment): { text: string; live: boolean } {
+export function feedLabel(j: Journey, a: RiskAssessment, data?: TrainDataStatus[]): { text: string; live: boolean } {
   if (j.isDemo) return { text: "DEMO", live: false };
   if (j.status !== "MONITORING") return { text: j.status === "COMPLETED" ? "FINISHED" : "NOT MONITORED", live: false };
-  if (a.freshness === "STALE") return { text: "DATA STALE", live: false };
+  const first = data?.find((s) => s.role === "FIRST");
+  if (first?.monitoringStatus === "PAUSED_MONTHLY_QUOTA") return { text: "UPDATES PAUSED", live: false };
+  if (a.freshness === "STALE" || first?.freshness === "STALE") return { text: "DATA STALE", live: false };
   if (a.arrival.basis !== "observed") return { text: "TIMETABLE", live: false };
+  // LIVE only for data RailRadar updated in the last few minutes; older data says how old it is.
+  if (first && first.freshness !== "FRESH") return { text: first.ageMinutes !== null ? `UPDATED ${first.ageMinutes} MIN AGO` : "TIMETABLE", live: false };
   return { text: "LIVE", live: true };
 }
 

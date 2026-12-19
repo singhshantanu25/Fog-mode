@@ -50,9 +50,9 @@ describe("buildJourney", () => {
 });
 
 describe("monitoring plan", () => {
-  it("waits for the 4-hour window before polling", () => {
-    expect(initialNextCheckAt(journey(), T0)).toBe(T0); // window (from 02:20Z) is already open
-    expect(initialNextCheckAt(journey(), "2026-12-19T20:00:00.000Z")).toBe("2026-12-20T02:20:00.000Z");
+  it("waits for the 6-hour window before polling", () => {
+    expect(initialNextCheckAt(journey(), T0)).toBe(T0); // window (from 00:20Z) is already open
+    expect(initialNextCheckAt(journey(), "2026-12-19T20:00:00.000Z")).toBe("2026-12-20T00:20:00.000Z");
   });
   it("shares one provider call per train run across journeys", () => {
     const a = journey({}, "jrn_a");

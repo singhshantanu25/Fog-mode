@@ -3,13 +3,15 @@
 import Link from "next/link";
 import { motion, useReducedMotion } from "motion/react";
 import { ArrowRight, Info, RotateCw, TrainFront } from "lucide-react";
-import type { Journey, RiskAssessment, TrainObservation } from "@fog-mode/shared";
+import type { Journey, RiskAssessment, TrainDataStatus, TrainObservation } from "@fog-mode/shared";
 import { ConnectionSummary } from "@/components/journey/connection-summary";
 import { AlertItem } from "@/components/journey/journey-parts";
 import { JourneyRoute, RouteLine, trainStatusText, useTrainLocation, type LineStop } from "@/components/rail/journey-route";
 import { RISK_COLOR } from "@/components/signal/signal";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/misc";
-import { useAlerts, useJourney } from "@/hooks/use-fog-mode";
+import { useAlerts, useJourney, useRefreshJourney } from "@/hooks/use-fog-mode";
+import { DataFreshnessPanel, FreshnessBadge, railwayUpdateLine } from "@/components/journey/data-freshness";
+import { apiModeFromEnv } from "@/services/api";
 import { formatTime } from "@/lib/format";
 import { EASE_OUT } from "@/lib/motion";
 import { explainConnection } from "@/lib/passenger";
@@ -63,6 +65,10 @@ export function JourneyOverview({
 }) {
   const reduce = useReducedMotion();
   const detail = useJourney(j.id);
+  const refresh = useRefreshJourney();
+  const live = apiModeFromEnv() === "live" && !j.isDemo;
+  const data = detail.data?.dataStatus;
+  const update = railwayUpdateLine(data);
   const { route, loc } = useTrainLocation(j, a, now, location);
   const progress = loc ? loc.progress : j.status === "COMPLETED" ? 1 : 0;
   const code = j.transferStation.code;
@@ -84,16 +90,25 @@ export function JourneyOverview({
           Journey Overview
         </h2>
         <div className="flex items-center gap-2 text-xs text-muted-foreground">
-          <span>
-            Last updated: <span className="font-mono tabular text-foreground">{formatTime(a.computedAt)}</span> IST
-          </span>
+          {/* The railway's own update time, never the time this page was recalculated. */}
+          {update ? (
+            <span className="inline-flex items-center gap-1.5">
+              {update.text}
+              <FreshnessBadge freshness={update.freshness} />
+            </span>
+          ) : (
+            <span>
+              Recalculated <span className="font-mono tabular text-foreground">{formatTime(a.computedAt)}</span> IST
+            </span>
+          )}
           <button
             type="button"
-            onClick={() => void detail.refetch()}
-            aria-label="Refresh this journey"
+            onClick={() => (live && j.status === "MONITORING" ? refresh.mutate(j.id) : void detail.refetch())}
+            aria-label={live ? "Ask for a fresh railway update" : "Refresh this journey"}
+            title={refresh.error instanceof Error ? refresh.error.message : refresh.data?.message}
             className="grid size-8 cursor-pointer place-items-center rounded-lg text-muted-foreground transition hover:bg-surface-hover hover:text-foreground active:scale-95"
           >
-            <RotateCw className={cn("size-4", detail.isFetching && "animate-spin")} />
+            <RotateCw className={cn("size-4", (detail.isFetching || refresh.isPending) && "animate-spin")} />
           </button>
         </div>
       </div>
@@ -144,12 +159,26 @@ export function JourneyOverview({
         </div>
       </div>
 
-      <OverviewTabs journey={j} assessment={a} now={now} location={location} />
+      <OverviewTabs journey={j} assessment={a} now={now} location={location} dataStatus={data} live={live} />
     </motion.section>
   );
 }
 
-function OverviewTabs({ journey: j, assessment: a, now, location }: { journey: Journey; assessment: RiskAssessment; now: number; location?: TrainObservation }) {
+function OverviewTabs({
+  journey: j,
+  assessment: a,
+  now,
+  location,
+  dataStatus,
+  live,
+}: {
+  journey: Journey;
+  assessment: RiskAssessment;
+  now: number;
+  location?: TrainObservation;
+  dataStatus?: TrainDataStatus[];
+  live: boolean;
+}) {
   const alerts = useAlerts({ journeyId: j.id });
   const list = alerts.data ?? [];
   const active = j.status === "MONITORING";
@@ -226,6 +255,7 @@ function OverviewTabs({ journey: j, assessment: a, now, location }: { journey: J
         <div className="rounded-xl border border-border bg-paper-50 px-3 pb-3 pt-4 sm:px-5">
           <JourneyRoute journey={j} assessment={a} now={now} location={location} />
         </div>
+        <DataFreshnessPanel journeyId={j.id} dataStatus={dataStatus} live={live} monitoring={j.status === "MONITORING"} className="mt-3" />
       </TabsContent>
 
       <TabsContent value="risk" className="pt-4">

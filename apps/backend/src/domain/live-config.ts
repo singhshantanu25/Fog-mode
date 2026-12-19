@@ -1,21 +1,32 @@
-import { DEFAULT_ENGINE_CONFIG, type EngineConfig } from "@fog-mode/shared";
+import { DEFAULT_ENGINE_CONFIG, DEFAULT_POLLING_POLICY, pollingPolicyWithOverrides, type EngineConfig, type PollingPolicy } from "@fog-mode/shared";
+
+/**
+ * Adaptive polling policy for RailRadar (see packages/shared/src/polling.ts).
+ * Optional JSON overrides in RAIL_POLLING_POLICY, e.g.
+ * {"firstTrain":{"near":10},"windowStartMinutes":240}. Invalid values throw
+ * at start-up.
+ */
+export const LIVE_POLLING_POLICY: PollingPolicy = pollingPolicyWithOverrides(
+  DEFAULT_POLLING_POLICY,
+  typeof process === "undefined" ? undefined : process.env.RAIL_POLLING_POLICY,
+);
 
 /**
  * Engine settings for the live backend. Identical to the demo defaults except
- * the check schedule, which matches how often we really poll the railway
- * provider (every 15 min from 4 h out, every 5 min in the final hour). The
- * engine judges freshness against this interval, so it must match reality:
- * the demo's 1-minute final-hour cadence would mark live data stale.
+ * the check schedule, which follows the polling policy's first-train tiers
+ * (the evaluator also passes the interval actually chosen for each journey,
+ * so freshness is judged against real polling, not a guess).
  */
 const BASE_LIVE_CONFIG: EngineConfig = {
   ...DEFAULT_ENGINE_CONFIG,
   monitoring: {
     schedule: [
-      [240, 15],
-      [60, 15],
-      [Number.NEGATIVE_INFINITY, 5],
+      [LIVE_POLLING_POLICY.thresholds.far, LIVE_POLLING_POLICY.firstTrain.far],
+      [LIVE_POLLING_POLICY.thresholds.mid, LIVE_POLLING_POLICY.firstTrain.mid],
+      [LIVE_POLLING_POLICY.thresholds.near, LIVE_POLLING_POLICY.firstTrain.near],
+      [Number.NEGATIVE_INFINITY, LIVE_POLLING_POLICY.firstTrain.imminent],
     ],
-    liveChecksStartMinutes: 240,
+    liveChecksStartMinutes: LIVE_POLLING_POLICY.windowStartMinutes,
   },
 };
 
@@ -77,7 +88,7 @@ export const LIVE_ENGINE_CONFIG: EngineConfig = engineConfigWithOverrides(
 );
 
 /** Live polling starts this many minutes before the connecting train leaves. */
-export const POLL_WINDOW_MINUTES = BASE_LIVE_CONFIG.monitoring.liveChecksStartMinutes;
+export const POLL_WINDOW_MINUTES = LIVE_POLLING_POLICY.windowStartMinutes;
 
 /**
  * Train 2 is fetched (for its platform and its own delay) inside this window.

@@ -75,6 +75,8 @@ export interface FogModeConfig {
   userAlertsTopicName: string;
   allowedOrigins: string[];
   monitorShards: number;
+  /** Optional JSON overrides for the adaptive RailRadar polling policy (RAIL_POLLING_POLICY). */
+  railPollingPolicy?: string;
 }
 
 export interface FogModeStackProps extends StackProps {
@@ -266,6 +268,7 @@ export class FogModeStack extends Stack {
       NODE_OPTIONS: "--enable-source-maps",
       ALLOW_ILLUSTRATIVE_LAYOUTS: String(cfg.allowIllustrativeLayouts),
       ...(cfg.engineConfigOverrides ? { ENGINE_CONFIG_OVERRIDES: cfg.engineConfigOverrides } : {}),
+      ...(cfg.railPollingPolicy ? { RAIL_POLLING_POLICY: cfg.railPollingPolicy } : {}),
     };
 
     const fn = (name: string, file: string, opts: { timeout: number; env?: Record<string, string>; async?: boolean }) => {
@@ -313,6 +316,7 @@ export class FogModeStack extends Stack {
       RAIL_API_BASE_URL: cfg.railApiBaseUrl,
       RAIL_API_KEY_PARAMETER: cfg.railApiKeyParameterName,
     };
+    // Polling policy overrides are read by everything that plans polls or shows the next check.
     // The journey API looks up timetables (train identification, station
     // suggestions, checks on save), so it reads the RailRadar key too.
     const snsEnv = { NOTIFICATIONS_MODE: cfg.notificationsMode, ...(topic ? { ALERTS_TOPIC_ARN: topic.topicArn } : {}) };
@@ -360,6 +364,8 @@ export class FogModeStack extends Stack {
     geminiKey.grantRead(assistant);
 
     journeys.grantReadWriteData(dispatcher);
+    // The train-run registry and the quota state live in the observations table.
+    observations.grantReadWriteData(dispatcher);
     bus.grantPutEventsTo(dispatcher);
 
     observations.grantReadWriteData(fetchStatus);
@@ -368,7 +374,8 @@ export class FogModeStack extends Stack {
 
     journeys.grantReadWriteData(evaluate);
     alerts.grantReadWriteData(evaluate);
-    observations.grantReadData(evaluate);
+    // Reads observations and the shared train-run state; deletes a finished journey's run watchers.
+    observations.grantReadWriteData(evaluate);
     transfers.grantReadData(evaluate);
     bus.grantPutEventsTo(evaluate);
 
@@ -448,6 +455,7 @@ export class FogModeStack extends Stack {
     route(HttpMethod.PUT, "/journeys/{journeyId}");
     route(HttpMethod.DELETE, "/journeys/{journeyId}");
     route(HttpMethod.GET, "/journeys/{journeyId}/risk");
+    route(HttpMethod.POST, "/journeys/{journeyId}/refresh");
     route(HttpMethod.GET, "/journeys/{journeyId}/alerts");
     route(HttpMethod.GET, "/journeys/{journeyId}/history");
     route(HttpMethod.POST, "/alerts/read");

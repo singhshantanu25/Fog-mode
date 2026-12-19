@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { AlertOctagon, AlertTriangle, Check, Eye, Flag, Plus } from "lucide-react";
-import type { Journey, RiskAssessment, RiskState } from "@fog-mode/shared";
+import type { Journey, RiskAssessment, RiskState, TrainDataStatus } from "@fog-mode/shared";
 import { RISK_META } from "@/components/signal/signal";
 import { PASSENGER_STATUS } from "@/lib/passenger";
 import { EASE_OUT } from "@/lib/motion";
@@ -27,7 +27,17 @@ const LEVEL_DOT: Record<RiskState, string> = { CLEAR: "#35c27a", WATCH: "#f0b400
  * The focal panel: the connection state from the deterministic risk engine
  * for one journey, on deep forest green with a railway clock.
  */
-export function StatusPanel({ journey, assessment, className }: { journey?: Journey; assessment?: RiskAssessment; className?: string }) {
+export function StatusPanel({
+  journey,
+  assessment,
+  dataStatus,
+  className,
+}: {
+  journey?: Journey;
+  assessment?: RiskAssessment;
+  dataStatus?: TrainDataStatus[];
+  className?: string;
+}) {
   const reduce = useReducedMotion();
   if (!journey || !assessment) {
     return (
@@ -48,15 +58,20 @@ export function StatusPanel({ journey, assessment, className }: { journey?: Jour
     );
   }
   const a = assessment;
-  const feed = feedLabel(journey, a);
+  const feed = feedLabel(journey, a, dataStatus);
   const ended = journey.status !== "MONITORING";
+  // Never CLEAR just because recent information is missing: the timetable says
+  // there's time, but nothing has confirmed it.
+  const unconfirmed = !ended && a.uncertain && a.state === "CLEAR";
   const Icon = ended ? Flag : ICON[a.state];
-  const word = ended ? (journey.status === "COMPLETED" ? "ENDED" : "STOPPED") : RISK_META[a.state].label.toUpperCase();
+  const word = ended ? (journey.status === "COMPLETED" ? "ENDED" : "STOPPED") : unconfirmed ? "UNCONFIRMED" : RISK_META[a.state].label.toUpperCase();
   const message = ended
     ? journey.status === "COMPLETED"
       ? "Monitoring has finished for this journey. The figures below are its last estimate."
       : "This journey isn't being monitored. The figures below are its last estimate."
-    : PASSENGER_STATUS[a.state].message;
+    : unconfirmed
+      ? `${a.headline}.`
+      : PASSENGER_STATUS[a.state].message;
   const transferMinutes = a.transfer.minutes;
 
   return (

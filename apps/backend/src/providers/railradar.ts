@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { istDate } from "@fog-mode/shared";
-import { ProviderError, type RunRequest, type StopStatus, type TrainDataProvider, type TrainRunSnapshot } from "./types";
+import { ProviderError, type ProviderResponseInfo, type RateLimitInfo, type RunRequest, type StopStatus, type TrainDataProvider, type TrainRunSnapshot } from "./types";
 
 /**
  * RailRadar live train status client.
@@ -112,9 +112,10 @@ function breaksRoute(live: RailRadarLive): boolean {
 
 export class RailRadarProvider implements TrainDataProvider {
   readonly name = "RAILRADAR";
-  /** Remaining calls RailRadar reported on the last response, for logging. */
-  lastRateLimit?: { limit?: number; remaining?: number };
+  /** RailRadar's rate-limit headers on the last response. */
+  lastRateLimit?: RateLimitInfo;
   callsMade = 0;
+  private responses: ProviderResponseInfo[] = [];
   private readonly fetchImpl: typeof fetch;
   private readonly startDates = new Map<string, string>();
 
@@ -130,7 +131,7 @@ export class RailRadarProvider implements TrainDataProvider {
     const cacheKey = `${req.trainNumber}#${istDate(req.scheduledAt)}#${req.stationCode}`;
     const knownStart = req.startDate ?? this.startDates.get(cacheKey);
 
-    let live = await this.fetchLive(req.trainNumber, knownStart);
+    let live = await this.fetchLive(req.trainNumber, knownStart, req.authoritative);
     let stop = this.matchStop(live, req);
     if (!stop && !knownStart) {
       // The current run isn't the one the journey is on (e.g. tomorrow's
@@ -157,9 +158,18 @@ export class RailRadarProvider implements TrainDataProvider {
     return this.toSnapshot(live);
   }
 
-  private async fetchLive(trainNumber: string, date?: string): Promise<RailRadarLive> {
+  drainResponses(): ProviderResponseInfo[] {
+    const out = this.responses;
+    this.responses = [];
+    return out;
+  }
+
+  private async fetchLive(trainNumber: string, date?: string, authoritative?: boolean): Promise<RailRadarLive> {
     const url = new URL(`/v1/trains/${encodeURIComponent(trainNumber)}/live`, this.opts.baseUrl);
     if (date) url.searchParams.set("date", date);
+    // Routine polls use RailRadar's default (cached) response. Bypassing the
+    // cache is reserved for justified CRITICAL checks; see the polling policy.
+    if (authoritative) url.searchParams.set("authoritative", "true");
     const key = await this.opts.apiKey();
     let res: Response;
     this.callsMade++;
@@ -172,10 +182,8 @@ export class RailRadarProvider implements TrainDataProvider {
       const timedOut = err instanceof Error && (err.name === "TimeoutError" || err.name === "AbortError");
       throw new ProviderError(timedOut ? "TIMEOUT" : "UPSTREAM_ERROR", `RailRadar request failed: ${(err as Error).message}`);
     }
-    this.lastRateLimit = {
-      limit: numberHeader(res, "x-ratelimit-limit"),
-      remaining: numberHeader(res, "x-ratelimit-remaining"),
-    };
+    this.lastRateLimit = readRateLimit(res);
+    this.responses.push({ status: res.status, at: (this.opts.clock ?? (() => new Date().toISOString()))(), rateLimit: this.lastRateLimit });
     const body: unknown = await res.json().catch(() => undefined);
     if (!res.ok) throw railRadarError(res, body);
     const parsed = liveResponseSchema.safeParse(body);
@@ -243,6 +251,16 @@ function locationStatus(s: string | undefined): "APPROACHING" | "ARRIVED" | "DEP
   if (v.includes("at-station") || v.includes("arrived")) return "ARRIVED";
   if (v.includes("depart")) return "DEPARTED";
   return "APPROACHING";
+}
+
+/** RailRadar's documented rate-limit headers (names are case-insensitive). */
+export function readRateLimit(res: Response): RateLimitInfo {
+  return {
+    limitMonth: numberHeader(res, "x-ratelimit-limit-month"),
+    remainingMonth: numberHeader(res, "x-ratelimit-remaining-month"),
+    limitMin: numberHeader(res, "x-ratelimit-limit-min"),
+    remainingMin: numberHeader(res, "x-ratelimit-remaining-min"),
+  };
 }
 
 function numberHeader(res: Response, name: string): number | undefined {

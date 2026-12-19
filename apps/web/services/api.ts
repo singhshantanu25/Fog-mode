@@ -1,11 +1,12 @@
 import { isDemoRoute } from "./demo/demo-journey";
-import type { AlertRecord, Journey } from "@fog-mode/shared";
+import type { AlertRecord, DisclosureContext, Journey } from "@fog-mode/shared";
 import type { JourneyInput } from "@/lib/journey-schema";
 import type {
   AlertQuery,
   ChatMessage,
   JourneyDetail,
   JourneySummary,
+  RefreshResult,
   SimulationAction,
   SimulationResult,
   SimulationSource,
@@ -28,7 +29,9 @@ export interface FogModeApi {
   listAlerts(query?: AlertQuery): Promise<AlertRecord[]>;
   /** Mark alerts as read; with no ids, every unread alert. */
   markAlertsRead(ids?: string[]): Promise<void>;
-  chat(journeyId: string, message: string): Promise<ChatMessage>;
+  chat(journeyId: string, message: string, context?: DisclosureContext): Promise<ChatMessage>;
+  /** Ask for a fresh railway update now, if the quota allows. */
+  refreshJourney(id: string): Promise<RefreshResult>;
   /** Identify a train from RailRadar's timetable, through the backend. */
   lookupTrain(trainNumber: string): Promise<TrainLookup>;
   /** Demo-only controls. */

@@ -22,6 +22,7 @@ import { handleAccount } from "./account";
 import { ConflictError, type JourneyRecord } from "../repositories/types";
 import { awsDeps, type Deps } from "../services/deps";
 import { lookupTrain } from "../services/train-lookup";
+import { journeyMonitoring, unregisterJourney } from "../services/runs";
 
 const SOURCE = "fog-mode.api" as const;
 
@@ -39,21 +40,28 @@ async function loadOwned(deps: Deps, id: string, ownerId: string): Promise<Journ
 }
 
 async function summarise(deps: Deps, r: JourneyRecord, now: string) {
-  const [observations, layout, alerts] = await Promise.all([
+  const [observations, layout, alerts, monitoring] = await Promise.all([
     deps.observations.forJourney(r.journey),
     deps.layouts.get(r.journey.transferStation.code),
     deps.alerts.listByJourney(r.journey.id),
+    journeyMonitoring(deps, r.journey, r.lastAssessment, now),
   ]);
   // Recomputed on read so freshness reflects the time of the request.
   // Reads never write: alert memory only changes in the event pipeline.
+  const firstPlan = monitoring.plans.find((p) => p.role === "FIRST");
   const assessment = assessRisk({
     journey: r.journey, observations, layout, now,
     previousState: r.alertMemory?.lastState ?? null, config: LIVE_ENGINE_CONFIG,
+    pollIntervalMinutes: firstPlan?.decision.poll ? firstPlan.decision.everyMinutes : undefined,
   });
+  const live = r.journey.status === "MONITORING";
   return {
     summary: {
       journey: r.journey,
       assessment,
+      // Per-train data freshness and monitoring state: RailRadar's own update time,
+      // Fog Mode's last fetch, the age, and the next planned check.
+      dataStatus: live ? monitoring.trains : monitoring.trains.map((t) => ({ ...t, monitoringStatus: "ENDED" as const, nextCheckAt: undefined })),
       latestAlert: alerts.find((a) => a.alertStatus === "SENT") && publicAlert(alerts.find((a) => a.alertStatus === "SENT")!),
       latestObservation: latestObservation(observations, "ARRIVAL_STATUS"),
       latestLocation: latestObservation(observations, "LOCATION"),
@@ -71,7 +79,7 @@ function parseJourneyInput(body: unknown) {
 /** Look up a train for a journey, naming the form field if it's unknown. */
 async function lookupFor(deps: Deps, now: string, trainNumber: string, field: "firstTrainNumber" | "secondTrainNumber") {
   try {
-    return await lookupTrain({ cache: deps.cache, source: deps.schedules!, now, limits: deps.lookupLimits }, trainNumber);
+    return await lookupTrain({ cache: deps.cache, source: deps.schedules!, now, limits: deps.lookupLimits, quota: deps.quota }, trainNumber);
   } catch (err) {
     if (err instanceof HttpError && err.status === 404) throw new HttpError(422, err.message, { [field]: err.fieldErrors?.trainNumber ?? err.message });
     throw err;
@@ -126,6 +134,8 @@ function forAccount(journey: Journey, input: JourneyInput): Journey {
 }
 
 const trainParam = z.string().regex(/^\d{5}$/);
+/** A train run is fetched by hand at most this often (seconds), however many people press refresh. */
+const MANUAL_MIN_GAP_S = 180;
 
 const cancelSchema = z.object({ status: z.literal("CANCELLED") }).strict();
 const readSchema = z.object({ alertIds: z.union([z.literal("ALL"), z.array(z.string().max(80)).max(500)]) });
@@ -168,6 +178,7 @@ export function makeApiHandler(deps: Deps) {
             assertEditable(r.journey.status);
             journey = { ...r.journey, status: "CANCELLED", updatedAt: now };
             await deps.journeys.save({ ...r, journey, nextCheckAt: undefined });
+            await unregisterJourney(deps, r.journey);
             await deps.events.publish([createEvent("JourneyCompleted", SOURCE, { journeyId: journey.id, reason: "CANCELLED" }, { eventId: newId("evt"), occurredAt: now })]);
             return ok(journey);
           }
@@ -176,11 +187,14 @@ export function makeApiHandler(deps: Deps) {
           journey = await verifiedJourney(deps, input, { id: r.journey.id, now, base: r.journey });
           const changes = changedFields(r.journey, journey);
           await deps.journeys.save({ ...r, journey, nextCheckAt: initialNextCheckAt(journey, now) });
+          // Trains or dates may have changed: it re-registers on its next dispatch.
+          if (changes.length) await unregisterJourney(deps, r.journey);
           await deps.events.publish([createEvent("JourneyUpdated", SOURCE, { journeyId: journey.id, changes }, { eventId: newId("evt"), occurredAt: now })]);
           return ok(journey);
         }
         case "DELETE /journeys/{journeyId}": {
-          await loadOwned(deps, id!, owner);
+          const gone = await loadOwned(deps, id!, owner);
+          await unregisterJourney(deps, gone.journey);
           await deps.alerts.deleteForJourney(id!);
           await deps.journeys.delete(id!);
           return ok(undefined, 204);
@@ -188,6 +202,43 @@ export function makeApiHandler(deps: Deps) {
         case "GET /journeys/{journeyId}/risk": {
           const r = await loadOwned(deps, id!, owner);
           return ok((await summarise(deps, r, now)).summary.assessment);
+        }
+        case "POST /journeys/{journeyId}/refresh": {
+          // Manual refresh: one quota-checked fetch per train run, shared with
+          // everyone on it, and never more often than every 3 minutes per run.
+          const r = await loadOwned(deps, id!, owner);
+          if (r.journey.status !== "MONITORING") throw new HttpError(409, "This journey isn't being monitored any more, so there's nothing to refresh.");
+          const m = await journeyMonitoring(deps, r.journey, r.lastAssessment, now);
+          const wanted = m.plans.filter((p) => p.decision.poll);
+          if (!wanted.length) {
+            throw new HttpError(409, m.plans[0]!.decision.tier === "far" ? "Live checks haven't started for this journey yet." : "Neither train needs checking any more.");
+          }
+          const permit = await deps.quota.permit("MANUAL", now);
+          if (!permit.allowed) throw new HttpError(429, permit.note ?? "A manual refresh isn't possible right now.");
+          const requested: string[] = [];
+          const recent: string[] = [];
+          for (const p of wanted) {
+            const run = m.runs.get(`${p.run.trainNumber}#${p.run.serviceDate}`);
+            if (run?.lastAttemptAt && Date.parse(now) - Date.parse(run.lastAttemptAt) < MANUAL_MIN_GAP_S * 1000) {
+              recent.push(p.run.trainNumber);
+              continue;
+            }
+            await deps.runs.register(p.run.trainNumber, p.run.serviceDate, p.watcher);
+            const { until: _u, ...watch } = p.watcher;
+            await deps.events.publish([createEvent("TrainStatusCheckRequested", SOURCE, {
+              trainNumber: p.run.trainNumber, serviceDate: p.run.serviceDate, ...(p.run.startDate ? { startDate: p.run.startDate } : {}),
+              watches: [watch], priority: "MANUAL", minGapSeconds: MANUAL_MIN_GAP_S,
+            }, { eventId: newId("evt"), occurredAt: now })]);
+            requested.push(p.run.trainNumber);
+          }
+          log.info("Manual refresh", { journeyId: r.journey.id, requested, recent });
+          return ok({
+            requested,
+            recent,
+            message: requested.length
+              ? "Asking RailRadar for the latest update now."
+              : "Both trains were checked in the last 3 minutes, so Fog Mode is using that update.",
+          }, 202);
         }
         case "GET /journeys/{journeyId}/alerts": {
           await loadOwned(deps, id!, owner);
@@ -200,7 +251,7 @@ export function makeApiHandler(deps: Deps) {
         }
         case "GET /trains/{trainNumber}": {
           if (!deps.schedules) throw new HttpError(503, "Train lookups need the RailRadar provider, which isn't set up here.");
-          const result = await lookupTrain({ cache: deps.cache, source: deps.schedules, now, limits: deps.lookupLimits }, event.pathParameters?.trainNumber ?? "");
+          const result = await lookupTrain({ cache: deps.cache, source: deps.schedules, now, limits: deps.lookupLimits, quota: deps.quota }, event.pathParameters?.trainNumber ?? "");
           return ok(result);
         }
         case "GET /connections": {

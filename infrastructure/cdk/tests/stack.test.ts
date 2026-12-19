@@ -151,6 +151,7 @@ describe("FogModeStack (notifications disabled, the default)", () => {
       "POST /ai/chat",
       "POST /alerts/read",
       "POST /journeys",
+      "POST /journeys/{journeyId}/refresh",
       "POST /me/email-alerts",
       "POST /me/email-alerts/test",
       "PUT /journeys/{journeyId}",
@@ -180,7 +181,9 @@ describe("FogModeStack (notifications disabled, the default)", () => {
     expect(ai).not.toContain("events:PutEvents");
 
     const dispatch = JSON.stringify(policiesFor(t, "fog-mode-dispatch"));
-    expect(dispatch).not.toMatch(/ssm:|AlertLedger|TrainObservations/);
+    // The dispatcher reads the train-run registry and quota state (TrainObservations), never keys or alerts.
+    expect(dispatch).not.toMatch(/ssm:|AlertLedger/);
+    expect(dispatch).toMatch(/TrainObservations/);
 
     for (const f of ["fog-mode-api", "fog-mode-dispatch", "fog-mode-fetch-train-status", "fog-mode-evaluate-connection", "fog-mode-send-notification", "fog-mode-ai-chat"]) {
       const all = JSON.stringify(policiesFor(t, f));
@@ -305,5 +308,19 @@ describe("FogModeStack with SNS email turned on", () => {
       PreventUserExistenceErrors: "ENABLED",
       EnableTokenRevocation: true,
     });
+  });
+});
+
+describe("v17 quota-aware monitoring adds no billable resources", () => {
+  it("keeps five tables, one queue, one schedule, and passes polling overrides through", () => {
+    const t = synth({ railPollingPolicy: '{"firstTrain":{"near":10}}' });
+    t.resourceCountIs("AWS::DynamoDB::Table", 5);
+    t.resourceCountIs("AWS::SQS::Queue", 1);
+    t.resourceCountIs("AWS::Scheduler::Schedule", 1);
+    t.hasResourceProperties("AWS::Lambda::Function", {
+      FunctionName: "fog-mode-dispatch",
+      Environment: { Variables: Match.objectLike({ RAIL_POLLING_POLICY: '{"firstTrain":{"near":10}}' }) },
+    });
+    expect(() => synth({ railPollingPolicy: "{not json" })).toThrow(/railPollingPolicy must be JSON/);
   });
 });

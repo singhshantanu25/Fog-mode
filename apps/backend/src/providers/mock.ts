@@ -1,5 +1,5 @@
 import { addMinutes } from "@fog-mode/shared";
-import type { RunRequest, TrainDataProvider, TrainRunSnapshot } from "./types";
+import type { ProviderResponseInfo, RateLimitInfo, RunRequest, TrainDataProvider, TrainRunSnapshot } from "./types";
 import { ProviderError } from "./types";
 
 /**
@@ -13,8 +13,34 @@ export class MockTrainProvider implements TrainDataProvider {
   private delays = new Map<string, number>();
   private platforms = new Map<string, string>();
   private failures = new Map<string, ProviderError>();
+  private failureInfo = new Map<string, { status: number; rateLimit: RateLimitInfo }>();
+  private providerTimes = new Map<string, string>();
+  private responses: ProviderResponseInfo[] = [];
+  /** Rate-limit headers the mock pretends RailRadar sent on each successful response. */
+  rateLimit: RateLimitInfo = {};
+  /** Milliseconds each call takes, to let tests overlap calls. */
+  latencyMs = 0;
 
   constructor(private readonly clock: () => string = () => new Date().toISOString()) {}
+
+  get callsMade() {
+    return this.calls.length;
+  }
+  drainResponses() {
+    const out = this.responses;
+    this.responses = [];
+    return out;
+  }
+  private extraStops = new Map<string, Array<{ stationCode: string; scheduledArrival: string }>>();
+  /** Tests only: the run also calls at this station (RailRadar returns the whole route). */
+  addStop(trainNumber: string, stationCode: string, scheduledArrival: string) {
+    this.extraStops.set(trainNumber, [...(this.extraStops.get(trainNumber) ?? []), { stationCode, scheduledArrival }]);
+  }
+  /** Keep reporting this provider update time (as RailRadar does when nothing new came in). */
+  setProviderUpdatedAt(trainNumber: string, iso: string | undefined) {
+    if (iso) this.providerTimes.set(trainNumber, iso);
+    else this.providerTimes.delete(trainNumber);
+  }
 
   setDelay(trainNumber: string, minutes: number) {
     this.delays.set(trainNumber, minutes);
@@ -27,18 +53,24 @@ export class MockTrainProvider implements TrainDataProvider {
   patchNext(trainNumber: string, patch: Partial<TrainRunSnapshot>) {
     this.patches.set(trainNumber, patch);
   }
-  failNext(trainNumber: string, error: ProviderError) {
+  failNext(trainNumber: string, error: ProviderError, response?: { status: number; rateLimit?: RateLimitInfo }) {
     this.failures.set(trainNumber, error);
+    if (response) this.failureInfo.set(trainNumber, { status: response.status, rateLimit: response.rateLimit ?? {} });
   }
 
   async getRun(req: RunRequest): Promise<TrainRunSnapshot> {
     this.calls.push(req);
+    if (this.latencyMs) await new Promise((r) => setTimeout(r, this.latencyMs));
     const failure = this.failures.get(req.trainNumber);
     if (failure) {
       this.failures.delete(req.trainNumber);
+      const info = this.failureInfo.get(req.trainNumber);
+      this.failureInfo.delete(req.trainNumber);
+      if (info) this.responses.push({ status: info.status, at: this.clock(), rateLimit: info.rateLimit });
       throw failure;
     }
     const now = this.clock();
+    this.responses.push({ status: 200, at: now, rateLimit: { ...this.rateLimit } });
     const delay = this.delays.get(req.trainNumber) ?? 0;
     const patch = this.patches.get(req.trainNumber) ?? {};
     this.patches.delete(req.trainNumber);
@@ -47,7 +79,7 @@ export class MockTrainProvider implements TrainDataProvider {
       trainNumber: req.trainNumber,
       trainName: `Mock train ${req.trainNumber}`,
       startDate: req.scheduledAt.slice(0, 10),
-      providerUpdatedAt: now,
+      providerUpdatedAt: this.providerTimes.get(req.trainNumber) ?? now,
       fetchedAt: now,
       isLive: true,
       delayMinutes: delay,
@@ -59,6 +91,13 @@ export class MockTrainProvider implements TrainDataProvider {
           platform: this.platforms.get(`${req.trainNumber}#${req.stationCode}`),
           status: "upcoming",
         },
+        ...(this.extraStops.get(req.trainNumber) ?? []).map((x) => ({
+          stationCode: x.stationCode,
+          scheduledArrival: x.scheduledArrival,
+          scheduledDeparture: addMinutes(x.scheduledArrival, 5),
+          platform: this.platforms.get(`${req.trainNumber}#${x.stationCode}`),
+          status: "upcoming",
+        })),
       ],
       ...patch,
     };

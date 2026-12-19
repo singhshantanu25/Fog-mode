@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { ArrowUp, Bot, FlaskConical, RotateCcw, Sparkles } from "lucide-react";
+import { ArrowUp, Bot, Clock, FlaskConical, RotateCcw, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/input";
 import { clearChat, finishStreaming, sendChat, useChat } from "@/lib/chat-store";
@@ -82,6 +82,13 @@ function Message({ m, streaming }: { m: ChatMessage; streaming: boolean }) {
         >
           {mine ? <p className="whitespace-pre-line">{m.content}</p> : <StreamedText id={m.id} text={m.content} live={streaming} />}
         </div>
+        {!mine && m.freshnessDisclosure && !streaming ? (
+          // Only when old railway data matters to this answer; never appended to the answer text.
+          <p className="mt-1.5 flex items-start gap-1.5 px-1 text-xs text-muted-foreground">
+            <Clock className="mt-0.5 size-3 shrink-0" aria-hidden />
+            <span>{m.freshnessDisclosure}</span>
+          </p>
+        ) : null}
         {!mine ? (
           <AnimatePresence>
             {!streaming ? (

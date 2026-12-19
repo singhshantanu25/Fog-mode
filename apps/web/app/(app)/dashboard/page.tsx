@@ -46,7 +46,7 @@ export default function PlanJourneyHome() {
       <Hero />
       <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(22rem,26rem)]">
         <PlannerCard />
-        {journeys.isPending ? <Skeleton className="h-[290px] rounded-[14px]" /> : <StatusPanel journey={selected?.journey} assessment={selected?.assessment} />}
+        {journeys.isPending ? <Skeleton className="h-[290px] rounded-[14px]" /> : <StatusPanel journey={selected?.journey} assessment={selected?.assessment} dataStatus={selected?.dataStatus} />}
       </div>
       {journeys.isError ? (
         <div role="alert" className="rounded-xl border border-critical/20 bg-critical-tint px-4 py-3 text-sm text-critical">

@@ -3,7 +3,8 @@ import { idToken, signOut } from "@/lib/auth/session";
 
 export type AccountView = AccountProfile & { emailAlertsAvailable: boolean };
 import type { JourneyInput } from "@/lib/journey-schema";
-import type { AlertQuery, ChatMessage, JourneyDetail, JourneySummary, SimulationResult, TrainLookup } from "@/types/api";
+import type { AlertQuery, ChatMessage, JourneyDetail, JourneySummary, RefreshResult, SimulationResult, TrainLookup } from "@/types/api";
+import type { DisclosureContext } from "@fog-mode/shared";
 import { ApiError, type FogModeApi } from "./api";
 
 /**
@@ -98,9 +99,12 @@ export class HttpApi implements FogModeApi {
   async markAlertsRead(ids?: string[]) {
     await this.request<void>("/alerts/read", { method: "POST", body: JSON.stringify({ alertIds: ids ?? "ALL" }) });
   }
-  async chat(journeyId: string, message: string) {
-    const reply = await this.request<ChatMessage>("/ai/chat", { method: "POST", body: JSON.stringify({ journeyId, message }) });
+  async chat(journeyId: string, message: string, context?: DisclosureContext) {
+    const reply = await this.request<ChatMessage>("/ai/chat", { method: "POST", body: JSON.stringify({ journeyId, message, ...(context ? { context } : {}) }) });
     return { ...reply, source: "ai" as const };
+  }
+  refreshJourney(id: string) {
+    return this.request<RefreshResult>(`/journeys/${encodeURIComponent(id)}/refresh`, { method: "POST" });
   }
   lookupTrain(trainNumber: string) {
     return this.request<TrainLookup>(`/trains/${encodeURIComponent(trainNumber)}`);

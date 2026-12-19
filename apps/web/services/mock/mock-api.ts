@@ -5,8 +5,13 @@ import {
   type RouteStop,
   findStation,
   latestObservation,
+  dataFreshness,
   type AlertRecord,
+  type DisclosureContext,
   type Journey,
+  type RiskAssessment,
+  type TrainDataStatus,
+  type TrainObservation,
 } from "@fog-mode/shared";
 import type {
   ActivityEntry,
@@ -15,6 +20,7 @@ import type {
   ChatMessage,
   JourneyDetail,
   JourneySummary,
+  RefreshResult,
   SimulationAction,
   SimulationResult,
   SimulationSource,
@@ -76,13 +82,46 @@ const delay = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const latency = () => delay(120 + Math.random() * 180);
 const nowIso = () => new Date().toISOString();
 
+/**
+ * The demo's equivalent of the live per-train data status: the newest
+ * simulated update for each train, aged against now. Simulated, so the demo
+ * banner and DEMO labels stay; the freshness rules are the live ones.
+ */
+export function demoDataStatus(journey: Journey, observations: TrainObservation[], a: RiskAssessment, now: string): TrainDataStatus[] {
+  const newest = (train: string) =>
+    observations
+      .filter((o) => o.trainNumber === train && !o.ignoredReason)
+      .sort((x, y) => y.observedAt.localeCompare(x.observedAt))[0];
+  const live = journey.status === "MONITORING";
+  return (["FIRST", "SECOND"] as const).map((role) => {
+    const train = role === "FIRST" ? journey.firstTrain.number : journey.secondTrain.number;
+    const o = newest(train);
+    const f = dataFreshness(o?.observedAt, now);
+    return {
+      role,
+      trainNumber: train,
+      providerUpdatedAt: o?.observedAt,
+      lastFetchedAt: o?.receivedAt,
+      lastSuccessAt: o?.receivedAt,
+      ageMinutes: f.ageMinutes,
+      freshness: f.category,
+      monitoringStatus: live ? (role === "FIRST" && a.arrivalConfirmed ? "ENDED" : "ACTIVE") : "ENDED",
+      nextCheckAt: live ? a.nextCheckAt : undefined,
+      delayMinutes: o?.delayMinutes,
+      observationVersion: o?.observedAt,
+    };
+  });
+}
+
 function summary(state: DemoState, journey: Journey, now: string): JourneySummary {
   const alerts = state.alerts
     .filter((a) => a.journeyId === journey.id && a.alertStatus === "SENT")
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  const assessment = assess(state, journey, now);
   return {
     journey,
-    assessment: assess(state, journey, now),
+    assessment,
+    dataStatus: demoDataStatus(journey, observationsFor(state, journey.id), assessment, now),
     latestAlert: alerts[0],
     latestObservation: latestObservation(observationsFor(state, journey.id), "ARRIVAL_STATUS"),
     latestLocation: latestObservation(observationsFor(state, journey.id), "LOCATION"),
@@ -184,10 +223,10 @@ export class MockApi implements FogModeApi {
     throw new ApiError("Train lookup uses RailRadar's timetables and is only available in the live app.", 503);
   }
 
-  async chat(journeyId: string, message: string): Promise<ChatMessage> {
+  async chat(journeyId: string, message: string, context?: DisclosureContext): Promise<ChatMessage> {
     await delay(500 + Math.random() * 500);
     const detail = await this.getJourney(journeyId);
-    const reply = answer(message, detail);
+    const reply = answer(message, detail, context);
     return {
       id: newId("msg"),
       role: "assistant",
@@ -196,7 +235,16 @@ export class MockApi implements FogModeApi {
       grounding: reply.grounding,
       cards: reply.cards,
       source: "mock",
+      questionKind: reply.questionKind,
+      freshnessDisclosure: reply.freshnessDisclosure,
+      context: reply.context,
     };
+  }
+
+  /** The demo has no railway feed to ask: its updates come from the simulator. */
+  async refreshJourney(): Promise<RefreshResult> {
+    await latency();
+    return { requested: [], recent: [], message: "This is the demo: there's no live railway feed to refresh. Use the simulator to send an update." };
   }
 
   async simulate(journeyId: string, action: SimulationAction, source: SimulationSource = "DEMO_SIMULATOR"): Promise<SimulationResult> {

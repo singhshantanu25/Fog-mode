@@ -3,6 +3,7 @@ import { HttpError } from "../lib/http";
 import type { ScheduleSource } from "../providers/railradar-schedule";
 import { ProviderError } from "../providers/types";
 import type { ProviderCache } from "../repositories/types";
+import type { QuotaManager } from "./quota";
 
 /**
  * Train identification from the provider's timetable, with a cache and a
@@ -45,7 +46,7 @@ export function istMonth(now: string): string {
 const inFlight = new Map<string, Promise<LookupResult>>();
 
 export async function lookupTrain(
-  ctx: { cache: ProviderCache; source: ScheduleSource; now: string; limits?: LookupLimits },
+  ctx: { cache: ProviderCache; source: ScheduleSource; now: string; limits?: LookupLimits; quota?: QuotaManager },
   trainNumber: string,
 ): Promise<LookupResult> {
   const number = trainNumber.trim();
@@ -60,7 +61,7 @@ export async function lookupTrain(
   return p;
 }
 
-async function doLookup(ctx: { cache: ProviderCache; source: ScheduleSource; now: string; limits?: LookupLimits }, number: string): Promise<LookupResult> {
+async function doLookup(ctx: { cache: ProviderCache; source: ScheduleSource; now: string; limits?: LookupLimits; quota?: QuotaManager }, number: string): Promise<LookupResult> {
   const { cache, source, now } = ctx;
   const limits = ctx.limits ?? DEFAULT_LOOKUP_LIMITS;
   const hit = await cache.getTimetable(number);
@@ -81,11 +82,23 @@ async function doLookup(ctx: { cache: ProviderCache; source: ScheduleSource; now
     );
   }
 
-  await cache.countCalls(month, "schedule");
+  if (ctx.quota) {
+    // The central quota manager: monthly pause, per-minute budget, and the reserve for live monitoring.
+    const permit = await ctx.quota.permit("LOOKUP", now);
+    if (!permit.allowed || !(await ctx.quota.takeSlot(now))) {
+      if (hit?.schedule) return { schedule: hit.schedule, cached: true, fetchedAt: hit.cachedAt };
+      throw new HttpError(429, permit.note ?? "RailRadar's per-minute limit was reached. Try again in a minute.");
+    }
+    await ctx.quota.count(now, "schedule");
+  } else {
+    await cache.countCalls(month, "schedule");
+  }
   let schedule: TrainSchedule;
   try {
     schedule = await source.getSchedule(number);
+    await ctx.quota?.afterResponses(source.drainResponses?.() ?? []);
   } catch (err) {
+    await ctx.quota?.afterResponses(source.drainResponses?.() ?? []).catch(() => undefined);
     if (err instanceof ProviderError) {
       if (err.code === "NOT_FOUND") {
         await cache.putTimetable({ trainNumber: number, notFound: true, cachedAt: now, freshUntil: addMinutes(now, NOT_FOUND_FRESH_HOURS * 60) });

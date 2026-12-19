@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { parseRunDays, type ScheduleStop, type TrainSchedule } from "@fog-mode/shared";
-import { ProviderError } from "./types";
-import { railRadarError } from "./railradar";
+import { ProviderError, type ProviderResponseInfo } from "./types";
+import { railRadarError, readRateLimit } from "./railradar";
 
 /**
  * RailRadar train schedule (timetable) client.
@@ -111,10 +111,18 @@ export function normaliseSchedule(body: RailRadarSchedule, fetchedAt: string, pr
 export interface ScheduleSource {
   readonly name: string;
   getSchedule(trainNumber: string): Promise<TrainSchedule>;
+  /** Every response seen since the last drain, for the quota manager. */
+  drainResponses?(): ProviderResponseInfo[];
 }
 
 export class RailRadarScheduleClient implements ScheduleSource {
   readonly name = "RAILRADAR";
+  private responses: ProviderResponseInfo[] = [];
+  drainResponses(): ProviderResponseInfo[] {
+    const out = this.responses;
+    this.responses = [];
+    return out;
+  }
   constructor(
     private readonly opts: {
       baseUrl: string;
@@ -142,6 +150,7 @@ export class RailRadarScheduleClient implements ScheduleSource {
       const timedOut = err instanceof Error && (err.name === "TimeoutError" || err.name === "AbortError");
       throw new ProviderError(timedOut ? "TIMEOUT" : "UPSTREAM_ERROR", `RailRadar schedule request failed: ${(err as Error).message}`);
     }
+    this.responses.push({ status: res.status, at: (this.opts.clock ?? (() => new Date().toISOString()))(), rateLimit: readRateLimit(res) });
     const body: unknown = await res.json().catch(() => undefined);
     if (!res.ok) throw railRadarError(res, body);
     const parsed = scheduleResponseSchema.safeParse(body);

@@ -49,7 +49,7 @@ const req = { trainNumber: "12417", stationCode: "PRYJ", scheduledAt: "2026-12-2
 
 describe("RailRadarProvider (fake HTTP, documented schema)", () => {
   it("calls the documented endpoint with a bearer key and parses the run", async () => {
-    const f = fakeFetch([{ status: 200, body: liveBody({ pryjPlatform: "4" }), headers: { "x-ratelimit-remaining": "481" } }]);
+    const f = fakeFetch([{ status: 200, body: liveBody({ pryjPlatform: "4" }), headers: { "X-RateLimit-Limit-Month": "500", "X-RateLimit-Remaining-Month": "481", "X-RateLimit-Limit-Min": "30", "X-RateLimit-Remaining-Min": "29" } }]);
     const p = provider(f.impl);
     const snap = await p.getRun(req);
     expect(f.calls[0]!.url).toBe("https://api.railradar.in/v1/trains/12417/live");
@@ -58,7 +58,11 @@ describe("RailRadarProvider (fake HTTP, documented schema)", () => {
     expect(snap.delayMinutes).toBe(18);
     expect(snap.providerUpdatedAt).toBe("2026-12-20T04:28:00.000Z");
     expect(snap.stops.find((s) => s.stationCode === "PRYJ")?.platform).toBe("4");
-    expect(p.lastRateLimit?.remaining).toBe(481);
+    // RailRadar's documented header names (docs/rate-limits), read case-insensitively.
+    expect(p.lastRateLimit).toEqual({ limitMonth: 500, remainingMonth: 481, limitMin: 30, remainingMin: 29 });
+    expect(p.drainResponses()).toEqual([{ status: 200, at: "2026-12-20T04:30:00.000Z", rateLimit: { limitMonth: 500, remainingMonth: 481, limitMin: 30, remainingMin: 29 } }]);
+    // Routine polls never bypass RailRadar's cache.
+    expect(f.calls[0]!.url).not.toContain("authoritative");
   });
 
   it("asks for the right run by date when the current run doesn't call near the journey's time", async () => {

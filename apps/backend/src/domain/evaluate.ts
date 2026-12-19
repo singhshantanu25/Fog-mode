@@ -55,6 +55,8 @@ export function evaluateConnection(input: {
   now: string;
   trigger: EvaluationTrigger;
   config?: EngineConfig;
+  /** How often the first train is being polled for this journey now (adaptive policy). */
+  pollIntervalMinutes?: number;
 }): ConnectionEvaluation {
   const config = input.config ?? LIVE_ENGINE_CONFIG;
   const memory = input.memory ?? emptyAlertMemory();
@@ -65,6 +67,7 @@ export function evaluateConnection(input: {
     now: input.now,
     previousState: memory.lastState,
     config,
+    pollIntervalMinutes: input.pollIntervalMinutes,
   });
   const result = evaluateAlerts({
     journey: input.journey,

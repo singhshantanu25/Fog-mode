@@ -1,11 +1,13 @@
 import { createEvent, type DomainEvent } from "@fog-mode/event-contracts";
 import type { EvaluationTrigger } from "@fog-mode/shared";
-import { evaluateConnection, nextCheckAfter } from "../domain/evaluate";
+import { evaluateConnection } from "../domain/evaluate";
+import { journeyNextCheck, planJourney } from "../domain/run-plan";
 import { initialNextCheckAt } from "../domain/monitoring";
 import { shouldComplete } from "../domain/journey";
 import { newId } from "../lib/ids";
 import { ConflictError, type JourneyRecord } from "../repositories/types";
 import type { Deps } from "./deps";
+import { journeyMonitoring, unregisterJourney } from "./runs";
 
 const SOURCE = "fog-mode.risk" as const;
 /** A PENDING alert older than this is requested again on the next evaluation. */
@@ -51,6 +53,7 @@ export async function evaluateJourney(deps: Deps, journeyId: string, opts: Evalu
 
 async function complete(deps: Deps, record: JourneyRecord, now: string) {
   await deps.journeys.save({ ...record, journey: { ...record.journey, status: "COMPLETED", updatedAt: now }, nextCheckAt: undefined });
+  await unregisterJourney(deps, record.journey);
   await deps.events.publish([
     createEvent("JourneyCompleted", "fog-mode.dispatcher", { journeyId: record.journey.id, reason: "DEPARTED" }, { eventId: newId("evt"), occurredAt: now }),
   ]);
@@ -58,30 +61,38 @@ async function complete(deps: Deps, record: JourneyRecord, now: string) {
 
 async function evaluateOnce(deps: Deps, record: JourneyRecord, now: string, opts: EvaluateOptions) {
   const { journey } = record;
-  const [observations, layout] = await Promise.all([
+  const [observations, layout, monitoring] = await Promise.all([
     deps.observations.forJourney(journey),
     deps.layouts.get(journey.transferStation.code),
+    journeyMonitoring(deps, journey, record.lastAssessment, now),
   ]);
-  const result = evaluateConnection({ journey, observations, layout, memory: record.alertMemory, now, trigger: opts.trigger });
+  // Freshness is judged against how often the first train is really being
+  // polled for this journey now, not a fixed schedule.
+  const firstPlan = monitoring.plans.find((p) => p.role === "FIRST");
+  const pollIntervalMinutes = firstPlan?.decision.poll ? firstPlan.decision.everyMinutes : undefined;
+  const result = evaluateConnection({ journey, observations, layout, memory: record.alertMemory, now, trigger: opts.trigger, pollIntervalMinutes });
 
-
-  // A new or edited journey with no train data yet is fetched as soon as
-  // its polling window is open, rather than waiting a full interval.
-  const neverFetched = !observations.some((o) => o.kind === "ARRIVAL_STATUS");
+  // Next check: when the earliest of this journey's train runs is due under
+  // the adaptive policy (re-planned with the new assessment), never before
+  // the monitoring window opens or a pause the provider or quota asked for.
+  const plans = planJourney({
+    journey, assessment: result.assessment, runs: {
+      first: monitoring.runs.get(`${monitoring.plans[0]!.run.trainNumber}#${monitoring.plans[0]!.run.serviceDate}`),
+      second: monitoring.runs.get(`${monitoring.plans[1]!.run.trainNumber}#${monitoring.plans[1]!.run.serviceDate}`),
+    }, now, policy: deps.policy,
+  });
   const windowOpens = Date.parse(initialNextCheckAt(journey, now));
   const backoffUntil = opts.retryAfterSeconds
     ? new Date(Date.parse(now) + opts.retryAfterSeconds * 1000).toISOString()
     : record.backoffUntil && Date.parse(record.backoffUntil) > Date.parse(now)
       ? record.backoffUntil
       : undefined;
+  const planned = journeyNextCheck(plans, monitoring.runs, now);
+  // Nothing left to poll (first train arrived, connecting train not yet due): look again
+  // when the connecting train should have gone, so the journey completes on time.
+  const fallback = Date.parse(journey.secondTrain.scheduledDeparture) + 31 * 60_000;
   const nextCheckAt = new Date(
-    opts.trigger === "journey-change" && neverFetched
-      ? windowOpens
-      : Math.max(
-          Date.parse(nextCheckAfter(result.assessment, now, opts.retryAfterSeconds)),
-          windowOpens,
-          backoffUntil ? Date.parse(backoffUntil) : 0,
-        ),
+    Math.max(planned ? Date.parse(planned) : fallback, windowOpens, backoffUntil ? Date.parse(backoffUntil) : 0, Date.parse(now) + 60_000),
   ).toISOString();
   // Journey memory and new alerts are written in one transaction, so an
   // alert exists if and only if the saved memory accounts for it.

@@ -20,7 +20,7 @@ function DemoPanels() {
     <div className="mb-6 grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(22rem,26rem)]">
       <JourneyOverview journey={d.journey} assessment={d.assessment} now={now} location={d.latestLocation} />
       <div className="flex min-w-0 flex-col gap-5">
-        <StatusPanel journey={d.journey} assessment={d.assessment} />
+        <StatusPanel journey={d.journey} assessment={d.assessment} dataStatus={d.dataStatus} />
         <ActiveAlerts alerts={alerts.data ?? []} journeys={[d.journey]} now={now} />
       </div>
     </div>

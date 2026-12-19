@@ -55,7 +55,19 @@ export function readConfig(ctx: Ctx): FogModeConfig {
     }
   }
   const allowIllustrativeLayouts = String(ctx("allowIllustrativeLayouts") ?? "false") === "true";
+  // Optional adaptive polling overrides (JSON), validated by the Lambdas at start-up.
+  const pollingRaw = ctx("railPollingPolicy");
+  const railPollingPolicy =
+    pollingRaw === undefined || pollingRaw === null || pollingRaw === "" ? undefined : typeof pollingRaw === "string" ? pollingRaw : JSON.stringify(pollingRaw);
+  if (railPollingPolicy) {
+    try {
+      JSON.parse(railPollingPolicy);
+    } catch {
+      throw new Error("railPollingPolicy must be JSON");
+    }
+  }
   return {
+    railPollingPolicy,
     engineConfigOverrides,
     allowIllustrativeLayouts,
     notificationsMode,

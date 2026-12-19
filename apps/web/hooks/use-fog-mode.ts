@@ -82,6 +82,23 @@ export function useCancelJourney() {
   });
 }
 
+/**
+ * Ask for a fresh railway update now. The backend checks the quota and
+ * shares the fetch with everyone on the same trains; the result arrives
+ * a few seconds later, so the journey is read again shortly after.
+ */
+export function useRefreshJourney() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (id: string) => (await getApi()).refreshJourney(id),
+    onSuccess: (_r, id) => {
+      const again = () => qc.invalidateQueries({ queryKey: queryKeys.journey(id) });
+      void again();
+      setTimeout(() => void again(), 6_000);
+    },
+  });
+}
+
 export function useDeleteJourney() {
   const qc = useQueryClient();
   return useMutation({

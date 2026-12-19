@@ -99,21 +99,45 @@ describe("live pipeline (mock provider, in-memory tables)", () => {
     await h.dispatch();
     await h.drain();
     const check = h.events.published.find((e) => e.eventType === "TrainStatusCheckRequested")!;
+    // EventBridge redelivers the same request at once: the run's lease stops a second RailRadar call.
+    const calls = h.provider.calls.length;
+    expect(await h.fetch(ebEvent(check))).toEqual({ skipped: "lease" });
+    expect(h.provider.calls.length).toBe(calls);
+  });
+
+  it("stores nothing new when RailRadar repeats the same update", async () => {
+    const h = harness();
+    await createJourney(h);
+    await h.drain();
+    h.provider.setProviderUpdatedAt("12417", "2026-12-20T03:00:30.000Z");
+    h.clock.advance(1);
+    await h.dispatch();
+    await h.drain();
+    const check = h.events.published.find((e) => e.eventType === "TrainStatusCheckRequested" && (e.payload as { trainNumber: string }).trainNumber === "12417")!;
+    h.clock.advance(20); // past the run's minimum gap (its poll interval)
     const again = await h.fetch(ebEvent(check));
-    expect(again).toEqual({ stored: 0, ignored: 2 }); // the arrival and its run status, both already stored (the mock reports no position)
+    // The arrival and its run status repeat with the same ids (the mock reports no position).
+    expect(again).toEqual({ stored: 0, ignored: 2, unchanged: true, journeys: 1 });
+    const run = await h.deps.runs.get("12417", "2026-12-20");
+    expect(run?.unchangedRepeats).toBe(1);
+    expect(run?.providerUpdatedAt).toBe("2026-12-20T03:00:30.000Z"); // RailRadar's time, not ours
   });
 
   it("turns a provider outage into TrainStatusUnavailable and backs off", async () => {
     const h = harness();
     const id = await createJourney(h);
     await h.drain();
-    h.provider.failNext("12417", new ProviderError("RATE_LIMITED", "429", 1800));
+    h.provider.failNext("12417", new ProviderError("TIMEOUT", "RailRadar request failed: timeout"));
     h.clock.advance(1);
     await h.dispatch();
     await h.drain();
     expect(h.types()).toContain("TrainStatusUnavailable");
+    const run = await h.deps.runs.get("12417", "2026-12-20");
+    expect(run?.monitoringStatus).toBe("RETRYING");
+    expect(run?.consecutiveFailures).toBe(1);
     const rec = await h.deps.journeys.get(id);
-    expect(rec!.nextCheckAt).toBe("2026-12-20T03:31:00.000Z"); // 30 min later, as RailRadar asked
+    // Not hammered: the next try waits for the run's next poll, never sooner than a minute.
+    expect(Date.parse(rec!.nextCheckAt!)).toBeGreaterThanOrEqual(Date.parse("2026-12-20T03:02:00.000Z"));
   });
 
   it("doesn't dispatch a journey again while its check is in flight", async () => {
