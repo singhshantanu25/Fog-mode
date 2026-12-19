@@ -7,7 +7,7 @@
     "railApiKeyParameterName": "/fog-mode/railradar/api-key",
     "geminiApiKeyParameterName": "/fog-mode/gemini/api-key",
     "alertsTopicName": "FogModeAlerts",
-    "allowedOrigins": "http://localhost:3000",
+    "allowedOrigins": "https://main.dvqdxng66jjjf.amplifyapp.com,http://localhost:3000",
     "monitorShards": "4",
     "cli-telemetry": false,
     "geminiModel": "gemini-3.1-flash-lite,gemini-3.5-flash-lite"
