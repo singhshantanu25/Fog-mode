@@ -10,10 +10,10 @@ journey planning, live train intelligence and complete dummy-data removal".
 | Implemented locally | **Yes**: all four phases, committed |
 | Unit-tested | **Yes**: 247 tests pass (shared 117, backend 100, web 9, contracts 5, infra 16); typecheck clean; production web build passes |
 | Integration-tested | **Timetables: yes** (19 Dec, 16:33 IST, your terminal): 12488 and 15484 parsed from RailRadar, 12 shared stations found by code |
-| Connected to the real RailRadar timetable API | **Yes, from the check script**; not yet through the deployed API |
-| Deployed to AWS | **No**: needs your approval and `cdk deploy` (no new billable resources) |
-| Verified against live train data | **Partly**: live status was verified on 19 Dec (v11); timetables and run status not yet |
-| Verified end to end in the frontend | **No**: after deploy, I check the live site in a browser |
+| Connected to the real RailRadar timetable API | **Yes**: from the check script and through the deployed API (`check:pipeline` and the live site) |
+| Deployed to AWS | **Yes** (19 Dec, v13b): `cdk deploy` succeeded; Amplify job 3 succeeded |
+| Verified against live train data | **Partly**: live status (v11) and timetables (v13b, 11/11 pipeline check) verified; run-status exceptions (cancelled, diverted) not yet seen in a real response |
+| Verified end to end in the frontend | **Yes** (19 Dec, ~16:45 IST): train lookup, boarding stops, 11 real change stations and the PRYJ plan on the live site; /demo isolated. No journey was submitted from the browser |
 
 Nothing in this report claims a live result that hasn't happened.
 
@@ -251,7 +251,7 @@ error), five existing tests that counted observations before run status
 existed, and a "departed" boundary (arrival exactly at the departure time
 now counts as missed).
 
-## 13. AWS resources changed (not deployed yet)
+## 13. AWS resources changed (deployed 19 Dec, v13b)
 
 No new table, function, queue, topic, schedule or alarm. In the FogMode stack:
 
@@ -267,7 +267,15 @@ tier and the always-free DynamoDB capacity; the zero-spend budget stays on.
 
 ## 14. Deployment status
 
-Not deployed. Order proposed:
+Deployed on 19 Dec. Results:
+
+- `--schedule 12488,15484`: 3/3 passed; fields match the docs.
+- `cdk diff` as expected (no replacements, no CORS change); `cdk deploy` succeeded.
+- `deploy-web.sh`: Amplify job 3 succeeded. Its closing "-c allowedOrigins" hint is stale: `cdk.json` now holds the Amplify origin, and the live site's lookups confirm CORS works.
+- `check:pipeline`: 11/11 (both trains looked up, CNB chosen, journey created 201, MONITORING_STARTED after 1 s, assessment CLEAR, 5/5 assistant answers, test journey deleted).
+- Browser check on the live site: 12488 and 15484 identified, 11 change stations listed (GZB left out as over 12 h), PRYJ plan shown (arr 16:55, dep 17:45, about 31 min spare). /demo shows the DEMO banner and only the demo journey; its alerts say nothing was sent.
+
+The order that was followed:
 
 1. `--schedule 12488,15484` integration check from your terminal (2 RailRadar
    calls). This checks the real timetable fields against the docs before
