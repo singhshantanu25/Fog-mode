@@ -1,16 +1,4 @@
 #!/usr/bin/env bash
-# Build the Fog Mode web app against the live API and publish it on AWS
-# Amplify Hosting (manual deploy: no Git connection, no build servers).
-#
-#   export AWS_PROFILE=fog-mode-tools AWS_REGION=ap-south-1
-#   bash scripts/deploy-web.sh
-#
-# What it creates the first time: one Amplify app named "fog-mode" with one
-# branch "main". Later runs reuse them and only upload a new version.
-# It reads the API address from the FogMode stack, so nothing is typed by hand.
-# The built site contains only the public API address: no keys. The script
-# checks that before uploading and stops if it finds anything that looks
-# like a key.
 set -euo pipefail
 R="${AWS_REGION:-ap-south-1}"
 APP_NAME="fog-mode"
