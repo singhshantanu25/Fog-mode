@@ -1,14 +1,4 @@
 #!/usr/bin/env bash
-# Read-only evidence for the readiness report. Lists what is deployed and
-# whether events have flowed. It creates, changes and deletes nothing, sends
-# nothing, makes no RailRadar or Gemini call, and never prints a parameter
-# value. Every command here is a Describe/List/Get call on the AWS free tier.
-#
-#   export AWS_PROFILE=fog-mode-tools AWS_REGION=ap-south-1
-#   bash scripts/aws-evidence.sh > aws-evidence.txt
-#
-# Then share aws-evidence.txt. It contains your account number and resource
-# names, but no keys, emails or phone numbers.
 set -u
 R="${AWS_REGION:-ap-south-1}"
 DAY_AGO_MS=$(( ($(date +%s) - 86400) * 1000 ))
