@@ -1,20 +1,12 @@
 #!/usr/bin/env bash
-# Copy the three Pexels files from your Downloads folder into the web app
-# (apps/web/public/media) under the names the site expects, shrink the photos,
-# and check the video. Run from the repo root before scripts/deploy-web.sh:
-#
-#   bash scripts/add-media.sh            # looks in ~/Downloads
-#   bash scripts/add-media.sh /some/dir  # or another folder
-#
-# It finds each file by its Pexels number, which Pexels puts in the name of
-# every download: 33496319 (video), 19419456 (viaduct), 33238166 (clock).
+
 set -euo pipefail
 SRC="${1:-$HOME/Downloads}"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 DEST="$ROOT/apps/web/public/media"
 mkdir -p "$DEST"
 
-pick() { # newest file in $SRC whose name has the Pexels number and extension
+pick() { 
   ls -t "$SRC"/*"$1"*."$2" 2>/dev/null | head -1 || true
 }
 
@@ -27,8 +19,6 @@ if [ -n "$VID" ]; then
     ffmpeg -loglevel error -y -ss 2 -i "$DEST/hero.mp4" -frames:v 1 -q:v 3 "$DEST/hero-poster.jpg"
   else
     cp "$VID" "$DEST/hero.mp4"
-    # No ffmpeg: make the still that shows while the video loads with macOS's
-    # own Quick Look and sips (both built in).
     if command -v qlmanage >/dev/null 2>&1 && command -v sips >/dev/null 2>&1; then
       TMPD=$(mktemp -d)
       qlmanage -t -s 1600 -o "$TMPD" "$DEST/hero.mp4" >/dev/null 2>&1 || true
@@ -54,7 +44,6 @@ for spec in "19419456:viaduct.jpg" "33238166:station-clock.jpg"; do
   f=$(pick "$id" jpg); [ -n "$f" ] || f=$(pick "$id" jpeg)
   if [ -n "$f" ]; then
     cp "$f" "$DEST/$name"
-    # sips ships with macOS: cap the long side at 1800 px so the page stays light.
     if command -v sips >/dev/null 2>&1; then sips -Z 1800 "$DEST/$name" >/dev/null; fi
     echo "Photo: $name from $(basename "$f"), $(( $(wc -c < "$DEST/$name") / 1024 )) KB"
     ok=$((ok+1))
