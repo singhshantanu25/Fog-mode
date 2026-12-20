@@ -326,22 +326,4 @@ RailRadar is an independent railway-data provider. Fog Mode is not affiliated wi
 
 Third-party libraries and assets retain their respective licences.
 
-## Project information
-
-**Project:** Fog Mode
-
-**Tagline:** Never miss a connection because of uncertainty.
-
-**Event:** Winter Hacks 2026 — WeMakeDevs × AWS Builder Center
-
-**GitHub:** https://github.com/singhshantanu25/Fog-mode
-
-**Live application:** [Add deployed application URL]
-
-**Demo video:** [Add YouTube URL]
-
-**Team:** [Add team and member names]
-
----
-
 *Fog Mode — Helping passengers make better decisions when railway journeys become uncertain.*
