@@ -3,7 +3,7 @@
 Built on v16b, 19 Dec 2026. Status words used below:
 
 - **Implemented**: the code is written and its tests pass here.
-- **Deployed**: running in AWS account 331528410944.
+- **Deployed**: running in AWS account <your-account-id>.
 - **Connected**: talking to the real RailRadar or Gemini.
 - **Verified**: seen working live.
 
