@@ -2,22 +2,6 @@ import { z } from "zod";
 import { istDate } from "@fog-mode/shared";
 import { ProviderError, type ProviderResponseInfo, type RateLimitInfo, type RunRequest, type StopStatus, type TrainDataProvider, type TrainRunSnapshot } from "./types";
 
-/**
- * RailRadar live train status client.
- *
- * Built from RailRadar's published documentation
- * (https://railradar.in/docs/live-train-status, read 18 Dec 2026):
- *   GET https://api.railradar.in/v1/trains/{number}/live[?date=YYYY-MM-DD]
- *   Authorization: Bearer <key>
- * `date` is the day the train leaves its origin; omitted, RailRadar returns
- * the current run. Route times are ISO-8601 with a +05:30 offset.
- *
- * NOT YET VERIFIED against a live response: there is no API key in this
- * environment. The schema below is deliberately lenient (unknown fields are
- * kept, most fields optional) and every response is validated before use.
- * RailRadar is an independent service, not Indian Railways, CRIS or NTES.
- */
-
 const iso = z.string().refine((v) => !Number.isNaN(Date.parse(v)), "not a date-time");
 
 const stopSchema = z.looseObject({
@@ -57,8 +41,6 @@ export const liveResponseSchema = z.looseObject({
       })
       .optional(),
     route: z.array(stopSchema),
-    // Documented as "cancellations, partial cancellations, diversions and
-    // reschedules for this run"; item fields aren't documented, so lenient.
     exceptions: z.array(z.looseObject({ type: z.string().optional(), message: z.string().optional() })).optional(),
   }),
   meta: z.looseObject({ timestamp: iso.optional() }).optional(),
@@ -104,7 +86,6 @@ export function railRadarError(res: Response, body: unknown): ProviderError {
 }
 
 
-/** True when the run's own status or exceptions say it is cancelled, diverted or part-cancelled. */
 function breaksRoute(live: RailRadarLive): boolean {
   if (/cancel|divert/i.test(live.data.status ?? "")) return true;
   return (live.data.exceptions ?? []).some((e) => /cancel|divert/i.test(e.type ?? ""));
@@ -112,7 +93,6 @@ function breaksRoute(live: RailRadarLive): boolean {
 
 export class RailRadarProvider implements TrainDataProvider {
   readonly name = "RAILRADAR";
-  /** RailRadar's rate-limit headers on the last response. */
   lastRateLimit?: RateLimitInfo;
   callsMade = 0;
   private responses: ProviderResponseInfo[] = [];
@@ -135,9 +115,6 @@ export class RailRadarProvider implements TrainDataProvider {
     let live = await this.fetchLive(req.trainNumber, knownStart, req.authoritative);
     let stop = this.matchStop(live, req);
     if (!stop && !knownStart) {
-      // The current run isn't the one the journey is on (e.g. tomorrow's
-      // train). Work out its start date from the stop's day offset and ask
-      // for that run explicitly: one extra call, no guessing.
       const start = this.inferStartDate(live, req);
       if (start && start !== live.data.startDate) {
         live = await this.fetchLive(req.trainNumber, start);
@@ -145,7 +122,6 @@ export class RailRadarProvider implements TrainDataProvider {
       }
     }
     if (!stop && knownStart && breaksRoute(live)) {
-      // The run is cancelled or no longer calls here: that is the news, not an error.
       this.startDates.set(cacheKey, live.data.startDate);
       return this.toSnapshot(live);
     }
@@ -159,7 +135,6 @@ export class RailRadarProvider implements TrainDataProvider {
     return this.toSnapshot(live);
   }
 
-  /** Same key and settings, its own call count and responses; shares the start-date memory. */
   fork(): RailRadarProvider {
     return new RailRadarProvider(this.opts, { startDates: this.startDates });
   }
@@ -173,8 +148,6 @@ export class RailRadarProvider implements TrainDataProvider {
   private async fetchLive(trainNumber: string, date?: string, authoritative?: boolean): Promise<RailRadarLive> {
     const url = new URL(`/v1/trains/${encodeURIComponent(trainNumber)}/live`, this.opts.baseUrl);
     if (date) url.searchParams.set("date", date);
-    // Routine polls use RailRadar's default (cached) response. Bypassing the
-    // cache is reserved for justified CRITICAL checks; see the polling policy.
     if (authoritative) url.searchParams.set("authoritative", "true");
     const key = await this.opts.apiKey();
     let res: Response;
@@ -212,7 +185,6 @@ export class RailRadarProvider implements TrainDataProvider {
     });
   }
 
-  /** Start date = journey's local date at the station minus the stop's day offset. */
   private inferStartDate(live: RailRadarLive, req: RunRequest): string | undefined {
     const stop = live.data.route.find((s) => s.stationCode.toUpperCase() === req.stationCode.toUpperCase());
     const day = stop?.arrivalDay ?? stop?.departureDay;
@@ -262,7 +234,6 @@ function locationStatus(s: string | undefined): "APPROACHING" | "ARRIVED" | "DEP
   return "APPROACHING";
 }
 
-/** RailRadar's documented rate-limit headers (names are case-insensitive). */
 export function readRateLimit(res: Response): RateLimitInfo {
   return {
     limitMonth: numberHeader(res, "x-ratelimit-limit-month"),
@@ -272,11 +243,6 @@ export function readRateLimit(res: Response): RateLimitInfo {
   };
 }
 
-/**
- * Request id and cache headers, kept only if present. RailRadar's docs name
- * neither, so nothing here is assumed to exist; they help match a log line
- * to RailRadar's side if RailRadar ever asks.
- */
 export function responseIds(res: Response): { traceId?: string; cacheHeader?: string } {
   const pick = (names: string[]) => {
     for (const n of names) {
@@ -300,6 +266,5 @@ function retryAfter(res: Response): number | undefined {
   if (ra !== undefined) return ra;
   const reset = numberHeader(res, "x-ratelimit-reset");
   if (reset === undefined) return undefined;
-  // Accept either seconds-from-now or a Unix timestamp.
   return reset > 1e9 ? Math.max(0, Math.round(reset - Date.now() / 1000)) : reset;
 }
