@@ -106,10 +106,8 @@ fog-mode/
 │   ├── shared/                  Domain types + deterministic engine (risk, freshness, transfer graph, alerts), tested
 │   └── event-contracts/         Domain event envelope (Phase 5)
 ├── infrastructure/cdk/          Phase 3+ (not started)
-├── docs/                        Architecture, API contract, risk engine, deployment
-├── amplify.yml                  Amplify Hosting build spec
-├── DESIGN.md                    Visual system
-└── PRODUCT.md                   Product truth
+├── docs/images/                 Architecture diagram
+└── amplify.yml                  Amplify Hosting build spec
 ```
 
 ## Swapping demo data for the real API
@@ -123,19 +121,8 @@ NEXT_PUBLIC_API_BASE_URL=https://<api-id>.execute-api.ap-south-1.amazonaws.com
 NEXT_PUBLIC_USE_MOCKS=false
 ```
 
-No UI component changes. See [docs/api.md](docs/api.md) for the contract.
+No UI component changes.
 
 ## Deployment
 
-See [docs/deployment.md](docs/deployment.md) for the exact Amplify Hosting
-steps (Mumbai, ap-south-1).
-
-## Docs
-
-- [Risk engine](docs/risk-engine.md): freshness, arrival window, transfer graph, risk states, alert decisions
-- [Architecture](docs/architecture.md): what runs today and the planned AWS design
-- [API contract](docs/api.md)
-- [Deployment](docs/deployment.md): frontend on Amplify
-- [Backend deployment](docs/backend-deployment.md): CDK stack, what is and isn't deployed, costs
-- [Database schema](docs/database-schema.md)
-- [Event flows](docs/event-flows.md)
+The frontend is hosted on AWS Amplify and the backend is deployed with AWS CDK, both in Mumbai (ap-south-1).
